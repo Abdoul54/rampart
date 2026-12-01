@@ -1,0 +1,38 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Env files (secrets). Only the example is committed.
+.env
+.env.*
+!.env.example
+
+# Runtime data: SQLite DB, generated auth secret, Trivy cache
+data/
+*.db
+*.db-shm
+*.db-wal
+.secret
+*.pem
+
+# Testing
+coverage
+
+# Turbo
+.turbo
+
+# Build outputs
+.next/
+out/
+build
+dist
+next-env.d.ts
+*.tsbuildinfo
+
+# Debug
+npm-debug.log*
+pnpm-debug.log*
+
+# Misc
+.DS_Store

@@ -1,0 +1,30 @@
+{
+  "name": "@bulkhead/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
+    "lint": "eslint . --max-warnings 0",
+    "check-types": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@bulkhead/eslint-config": "workspace:*",
+    "@bulkhead/typescript-config": "workspace:*",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "26.4.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.9.1",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@bulkhead/shared": "workspace:*",
+    "better-sqlite3": "13.2.0",
+    "drizzle-orm": "0.45.4"
+  }
+}

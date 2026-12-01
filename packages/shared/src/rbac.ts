@@ -1,0 +1,72 @@
+import { z } from "zod";
+
+export const ROLES = ["admin", "operator", "viewer"] as const;
+export type Role = (typeof ROLES)[number];
+export const roleSchema = z.enum(ROLES);
+
+export const ROLE_DEFINITIONS: Record<Role, { name: string; description: string }> = {
+  admin: {
+    name: "Admin",
+    description: "Full access, including users, roles and settings.",
+  },
+  operator: {
+    name: "Operator",
+    description: "Operate workloads: deploy, start, stop and inspect.",
+  },
+  viewer: {
+    name: "Viewer",
+    description: "Read-only access.",
+  },
+};
+
+/**
+ * Permission -> roles allowed. Deny by default: anything not listed here is
+ * refused, and a role only gets what a line below grants it.
+ * Each module adds its own permissions as it lands.
+ */
+export const PERMISSIONS = {
+  "users:read": ["admin"],
+  "users:manage": ["admin"],
+  "audit:read": ["admin"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof PERMISSIONS;
+
+/**
+ * A role granted to a user. `environmentId: null` is a global grant; otherwise
+ * the role only applies to that environment.
+ */
+export interface RoleAssignment {
+  role: Role;
+  environmentId: string | null;
+}
+
+export const roleAssignmentSchema = z.object({
+  role: roleSchema,
+  environmentId: z.string().nullable(),
+});
+
+/**
+ * Pure permission check, shared by the API (enforcement) and the web (hiding UI).
+ * - Unknown permissions are denied.
+ * - Global grants apply everywhere.
+ * - Environment-scoped grants apply only when the request targets that environment.
+ */
+export function can(
+  assignments: readonly RoleAssignment[],
+  permission: Permission,
+  environmentId: string | null = null,
+): boolean {
+  if (!Object.hasOwn(PERMISSIONS, permission)) return false;
+  const allowed: readonly Role[] = PERMISSIONS[permission];
+  return assignments.some(
+    (a) =>
+      allowed.includes(a.role) &&
+      (a.environmentId === null || (environmentId !== null && a.environmentId === environmentId)),
+  );
+}
+
+/** Permissions granted globally (not environment-scoped). */
+export function globalPermissions(assignments: readonly RoleAssignment[]): Permission[] {
+  return (Object.keys(PERMISSIONS) as Permission[]).filter((p) => can(assignments, p));
+}

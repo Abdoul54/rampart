@@ -1,0 +1,129 @@
+@import "tailwindcss";
+/* Self-hosted fonts (Fontsource): no third-party requests, builds work offline. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@source "../../../../apps/**/*.{ts,tsx}";
+@source "../**/*.{ts,tsx}";
+
+/* Bulkhead is dark-only: `dark:` variants always apply (html has class="dark"). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Source of truth: CLAUDE.md, "UI design".
+ * Colour is reserved for meaning (risk, status), not decoration.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --background: #08090a;
+  --panel: #0f1011;
+  --group-header: #131416;
+
+  /* Borders */
+  --border: #1e1f22;
+  --border-strong: #2a2b2f;
+
+  /* Text: muted is the dimmest colour allowed for readable text */
+  --foreground: #e4e5e8;
+  --muted-foreground: #8a8f98;
+
+  /* Accent: primary buttons, the active state and the score bar only */
+  --primary: #5e64e6;
+  --primary-foreground: #ffffff;
+
+  /* Severity: always shown with a label, never colour alone */
+  --severity-critical: #f2777a;
+  --severity-high: #f0a35e;
+  --severity-medium: #e3c55b;
+  --severity-low: #6fa8ff;
+
+  /* Container status dots */
+  --status-running: #3dcb8c;
+  --status-restarting: #f0a35e;
+  --status-exited: #62666d;
+
+  /* shadcn semantic names, mapped onto the tokens above */
+  --card: var(--panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--group-header);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--group-header);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--group-header);
+  /* shadcn "accent" is the hover surface, not the brand accent */
+  --accent: var(--group-header);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--severity-critical);
+  --input: var(--border-strong);
+  --ring: var(--primary);
+
+  --radius: 6px;
+  --radius-panel: 12px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
+  --color-group-header: var(--group-header);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-severity-critical: var(--severity-critical);
+  --color-severity-high: var(--severity-high);
+  --color-severity-medium: var(--severity-medium);
+  --color-severity-low: var(--severity-low);
+  --color-status-running: var(--status-running);
+  --color-status-restarting: var(--status-restarting);
+  --color-status-exited: var(--status-exited);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: var(--radius-panel);
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Dense type scale: 13px is the UI base, so `text-sm` = 13px. */
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+}

@@ -1,0 +1,38 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createDb, migrationsFolder, runMigrations, seedRoles } from "@bulkhead/db";
+import { loadConfig } from "./env.ts";
+import { createAuth } from "./lib/auth.ts";
+import { resolveAuthSecret } from "./lib/secret.ts";
+
+/**
+ * Shared startup for the server and the CLI: config, DB (migrated + seeded),
+ * auth secret and Better Auth. Both must hash passwords and open the DB the
+ * same way.
+ */
+export function bootstrap() {
+  if (existsSync(".env")) process.loadEnvFile(".env");
+  const config = loadConfig();
+
+  // The production bundle ships migrations next to it (tsdown copies them).
+  const bundledMigrations = fileURLToPath(new URL("./drizzle", import.meta.url));
+  const db = createDb(config.databasePath);
+  runMigrations(db, existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder);
+  seedRoles(db);
+
+  const secret = resolveAuthSecret({ envSecret: config.auth.secret, dataDir: config.dataDir });
+  if (secret.source === "generated") {
+    console.log(
+      `[auth] Generated an auth secret at ${secret.path} (mode 600). Back it up with the database: losing it signs everyone out.`,
+    );
+  }
+
+  const auth = createAuth({
+    db,
+    secret: secret.secret,
+    baseUrl: config.auth.baseUrl,
+    trustedOrigins: config.auth.trustedOrigins,
+  });
+
+  return { config, db, auth };
+}

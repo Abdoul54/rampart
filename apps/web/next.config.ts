@@ -1,0 +1,19 @@
+import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+
+const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3000";
+
+export default function nextConfig(phase: string): NextConfig {
+  return {
+    // Ships inside the single Bulkhead image; Hono proxies to it (CLAUDE.md rule 8).
+    output: "standalone",
+    transpilePackages: ["@bulkhead/ui", "@bulkhead/shared"],
+    poweredByHeader: false,
+    async rewrites() {
+      // Dev only: you browse Next on :3001 (hot reload) and /api goes to Hono.
+      // In production Hono owns the public port and proxies the other way.
+      if (phase !== PHASE_DEVELOPMENT_SERVER) return [];
+      return [{ source: "/api/:path*", destination: `${apiInternalUrl}/api/:path*` }];
+    },
+  };
+}

@@ -1,0 +1,131 @@
+# Bulkhead
+
+Open-source Docker management UI focused on DevSecOps. It's an alternative to Portainer CE (frozen at 2.x), and the angle is that it is secure by default: it shows what is running **and** what is insecure.
+
+Tagline: *Contain the breach.*
+
+## Stack
+
+- **Monorepo:** Turborepo, pnpm workspaces, TypeScript everywhere (strict)
+- **Web:** Next.js, **App Router only** (no Pages Router), Tailwind CSS
+- **API:** Hono running on **Node** via `@hono/node-server`. Never edge or serverless: it needs the Docker socket, child processes and long-lived WebSockets.
+- **Docker:** `dockerode` over `/var/run/docker.sock` or `DOCKER_HOST` (socket proxy)
+- **DB:** Drizzle ORM + **SQLite by default** (Postgres optional later)
+- **Auth:** Better Auth (sessions now, OIDC/SSO in Phase 2)
+- **Validation:** Zod schemas shared between API and web
+- **API client:** Hono RPC (`hc<AppType>`) for end-to-end types. No codegen, no hand-written fetch wrappers.
+- **Realtime:** Hono `upgradeWebSocket` (node) + xterm.js in the UI
+- **Scanning:** Trivy binary, spawned with `--format json`
+
+## Repo layout
+
+```
+apps/
+  web/      Next.js UI
+  api/      Hono API: Docker, scans, auth, audit
+  agent/    (Phase 2) lightweight Hono agent for remote hosts
+  cli/      (Phase 2) CI gate: `bulkhead deploy --policy strict`
+packages/
+  shared/   Zod schemas + shared types (the API contract)
+  policy/   security rules engine (pure functions, no I/O)
+  db/       Drizzle schema, migrations, client
+  ui/       shared React components
+```
+
+## Non-negotiable rules
+
+1. **Audit everything that mutates.** Every POST/PUT/PATCH/DELETE route and every WebSocket `exec` goes through the audit middleware. `audit_log` is append-only: no update or delete routes, ever.
+2. **Docker is the source of truth.** Never mirror containers, images, volumes or networks into the DB. Query Docker live, and persist only what Docker doesn't know (stacks, scans, findings, policies, users, audit).
+3. **Scans are keyed by image digest**, not tag. Never rescan the same digest unless forced or the Trivy DB updated.
+4. **Permission check on every route.** Use the RBAC helper, deny by default. Roles: admin / operator / viewer, optionally scoped per environment.
+5. **Never log or return secrets.** Redact env vars that look like secrets in API responses and logs.
+6. **The policy engine is pure.** `packages/policy` takes container inspect JSON and returns findings. No Docker calls and no DB inside it, so it stays easy to unit test.
+7. **Dogfood.** Bulkhead itself must pass its own default policy, apart from the documented socket-access exception.
+8. **Ships as one image.** Next runs as `output: 'standalone'` on an internal port, and Hono owns the public port (`/api/*`, `/ws/*`, everything else proxied to Next). Use s6-overlay to run both.
+
+## Data model (MVP)
+
+- `users`, `roles`, `user_roles` (with optional `environmentId` scope)
+- `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt
+- `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt
+- `scans`: id, environmentId, imageRef, imageDigest, scanner, status, startedAt, finishedAt, summary (json)
+- `vulnerabilities`: id, scanId, cveId, pkg, installedVersion, fixedVersion, severity
+- `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed), acceptedBy?, reason?
+- `policies`: id, name, rules (json), mode (warn | block)
+- `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
+
+## Modules and build order
+
+### Phase 1: MVP (build in this order)
+1. **Auth & Access**: login, sessions, roles, permission helper
+2. **Environments**: local socket first, health check
+3. **Containers**: list, inspect, start/stop/restart/remove, live stats
+4. **Audit Log**: middleware + viewer (built early so later modules log from day one)
+5. **Logs & Terminal**: streamed logs, `exec` over WebSocket
+6. **Stacks**: compose create/edit/deploy/redeploy/down
+7. **Resources**: images, volumes, networks (list, pull, prune, remove)
+8. **Posture**: rules → findings → score per container/stack
+9. **Scanner**: Trivy job queue, CVEs by digest, "fixed in" hints
+10. **Dashboard**: overview of hosts, containers, open findings, criticals, recent activity
+
+### Phase 2: DevSecOps depth
+Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC)
+
+### Phase 3: Differentiators
+AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
+
+**Don't build Phase 2/3 features until Phase 1 is done**, unless explicitly asked.
+
+## Posture rules (initial set)
+
+Flag on container inspect:
+- `Privileged: true`
+- running as root (no `User`, or `User` = 0/root)
+- `/var/run/docker.sock` mounted
+- `NetworkMode: host`, `PidMode: host`, `IpcMode: host`
+- added capabilities (`CapAdd`), especially `SYS_ADMIN`, `NET_ADMIN`
+- no memory or CPU limits
+- no healthcheck
+- writable root filesystem (`ReadonlyRootfs: false`) → low severity
+- image tag `latest` or no tag
+- plaintext secret-looking env vars (`*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_KEY`)
+
+Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `description`, `remediation`.
+
+## UI design
+
+Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, status), not decoration.
+
+- **Fonts:** Inter for the UI (13px base, 500 for emphasis). JetBrains Mono for anything technical: container names, images, digests, CVE IDs, ports, env names. Both are self-hosted via Fontsource (`@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`, imported in `packages/ui/src/styles/globals.css`). Never use `next/font/google` or any Google Fonts URL: no third-party requests at build or runtime, and builds must work offline.
+- **Colours:**
+  - background `#08090A`, main panel `#0F1011`, group header `#131416`
+  - borders `#1E1F22` (strong `#2A2B2F`)
+  - text `#E4E5E8`, muted `#8A8F98` (never dimmer for readable text)
+  - accent `#5E64E6`, used for primary buttons, the active state and the score bar only
+- **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
+- **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#62666D`
+- **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
+- **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
+- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards.
+- **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name before any destructive action (remove, prune, down).
+
+## Skills to use
+
+When relevant, load: `turborepo`, `nextjs`, `shadcn`, `create-auth`, `better-auth-best-practices`, `better-auth-security-best-practices`, `docker-compose-patterns`, `docker-build-strategies`, `docker-destructive-guardrails`, `tanstack-query`, `tanstack-table` and `semgrep` (scan our own code before each PR).
+
+Don't use the Vercel deploy/runtime skills or the Expo skills: Bulkhead is self-hosted on Node. For UI work, follow the **UI design** section above rather than generic design-taste skills.
+
+## Conventions
+
+- Feature folders in the API: `apps/api/src/modules/<module>/{routes,service,schema}.ts`
+- Web routes mirror modules: `apps/web/app/(dashboard)/<module>/...`
+- Server components by default; `"use client"` only where interactivity needs it
+- Long-running Docker operations stream progress (pull, deploy, scan); don't block requests
+- Tests: Vitest. `packages/policy` needs unit tests for every rule.
+- Conventional commits (`feat(scanner): ...`)
+
+## Deployment
+
+- Image exposes one port (3000), with volume `/data` for SQLite and the Trivy cache
+- The recommended `compose.yml` runs `tecnativa/docker-socket-proxy` and points Bulkhead at it via `DOCKER_HOST`, instead of mounting the raw socket
+- License: decide before the first public release (AGPL vs MIT)

@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+
+# Supply-chain hardening (semgrep: pnpm-* rules).
+# Only registry packages, even for transitive deps (no git/tarball URLs).
+blockExoticSubdeps: true
+# Don't resolve versions published less than 7 days ago (minutes).
+minimumReleaseAge: 10080
+# Refuse a version whose trust evidence (e.g. provenance) is weaker than earlier ones.
+trustPolicy: no-downgrade

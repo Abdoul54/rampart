@@ -1,0 +1,81 @@
+import { join, resolve } from "node:path";
+import { z } from "zod";
+
+const booleanString = z
+  .enum(["true", "false", "1", "0"])
+  .transform((value) => value === "true" || value === "1");
+
+/** Treat `FOO=` (empty) in .env files as unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  HOST: z.string().min(1).optional(),
+  BULKHEAD_DATA_DIR: z.string().min(1).default("./data"),
+  DATABASE_PATH: z.string().min(1).optional(),
+  /** Trust the right-most X-Forwarded-For entry (exactly one reverse proxy in front). */
+  TRUST_PROXY: booleanString.default(false),
+  /** Where the Next.js server listens; Hono proxies every non-API path to it. */
+  NEXT_INTERNAL_URL: z.url().default("http://127.0.0.1:3001"),
+  /** If unset, a secret is generated once and persisted in the data dir (mode 600). */
+  BETTER_AUTH_SECRET: optional(z.string().min(32, "must be at least 32 characters")),
+  /** Public URL users reach Bulkhead on. Defaults to http://localhost:$PORT. */
+  BETTER_AUTH_URL: optional(z.url()),
+  /** Comma-separated extra origins allowed to call the auth API (CSRF/origin check). */
+  BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
+});
+
+const DEV_TRUSTED_ORIGINS = ["http://localhost:3001", "http://127.0.0.1:3001"];
+
+export interface Config {
+  env: "development" | "production" | "test";
+  isProduction: boolean;
+  port: number;
+  host: string;
+  dataDir: string;
+  databasePath: string;
+  trustProxy: boolean;
+  nextInternalUrl: string;
+  auth: {
+    /** From env; undefined means "use or create the persisted secret". */
+    secret: string | undefined;
+    baseUrl: string;
+    trustedOrigins: string[];
+  };
+}
+
+/** Parse and validate process env once at startup. Fails fast with readable errors. */
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    // Zod 4 issues never include the input value, so secrets cannot leak here.
+    throw new Error(`Invalid environment configuration:\n${z.prettifyError(parsed.error)}`);
+  }
+  const env = parsed.data;
+  const isProduction = env.NODE_ENV === "production";
+  const dataDir = resolve(env.BULKHEAD_DATA_DIR);
+
+  return {
+    env: env.NODE_ENV,
+    isProduction,
+    port: env.PORT,
+    // Loopback in dev; the container needs to listen on all interfaces.
+    host: env.HOST ?? (isProduction ? "0.0.0.0" : "127.0.0.1"),
+    dataDir,
+    databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "bulkhead.db"),
+    trustProxy: env.TRUST_PROXY,
+    nextInternalUrl: env.NEXT_INTERNAL_URL,
+    auth: {
+      secret: env.BETTER_AUTH_SECRET,
+      baseUrl: env.BETTER_AUTH_URL ?? `http://localhost:${env.PORT}`,
+      trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS
+        ? env.BETTER_AUTH_TRUSTED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
+        : // The dev UI runs on Next's port; production is same-origin with baseUrl.
+          env.NODE_ENV === "development"
+          ? DEV_TRUSTED_ORIGINS
+          : [],
+    },
+  };
+}
