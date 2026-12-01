@@ -12,3 +12,9 @@ blockExoticSubdeps: true
 minimumReleaseAge: 10080
 # Refuse a version whose trust evidence (e.g. provenance) is weaker than earlier ones.
 trustPolicy: no-downgrade
+# Deliberate, version-pinned exceptions. Each entry must say why; remove it once
+# the version is older than the window.
+minimumReleaseAgeExclude:
+  # Security release (TrieRouter __proto__ method, mount path guard). Downgrading
+  # to satisfy the age rule would reintroduce the vulnerabilities.
+  - hono@4.13.23
