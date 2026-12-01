@@ -32,6 +32,10 @@ export const PERMISSIONS = {
   // Global grants only (routes check it without an environment scope): a
   // scoped admin could otherwise repoint "their" environment at another host.
   "environments:manage": ["admin"],
+  // Checked per environment: environment-scoped grants count.
+  "containers:read": ["admin", "operator", "viewer"],
+  "containers:operate": ["admin", "operator"],
+  "containers:manage": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

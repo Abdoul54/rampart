@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { ENV_COOKIE } from "@/lib/environments";
 import { Logo } from "@/components/brand/logo";
 import { EnvironmentSwitcher } from "./environment-switcher";
+import { SearchButton } from "./search-button";
 import { SessionWatch } from "./session-watch";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
@@ -17,7 +18,8 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
       <div className="flex h-[52px] items-center px-4">
         <Logo />
       </div>
-      <div className="px-2 pb-3">
+      <div className="flex flex-col gap-1.5 px-2 pb-3">
+        <SearchButton />
         <EnvironmentSwitcher
           initial={environments}
           canManage={canManageEnvironments}

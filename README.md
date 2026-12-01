@@ -43,6 +43,18 @@ An environment is a Docker Engine Bulkhead connects to. On first run (while no a
 - **Socket proxy:** with `tecnativa/docker-socket-proxy`, this step needs `INFO=1` and `VERSION=1` (ping is always allowed).
 - **Permissions:** `environments:read` covers all roles, scoped per environment. `environments:manage` is for global admins only. Raw endpoints and raw connection errors are only returned to admins.
 
+### Containers
+
+Listed live from Docker and never stored. Open them from **Containers** in the sidebar or with ⌘K / Ctrl+K.
+
+- **Permissions** (checked per environment): `containers:read` covers all roles, `containers:operate` (start, stop, restart, kill) is for operator and admin, and `containers:manage` (remove, reveal a secret) is for admin. Every action is audited with the container's name and image.
+- **Secrets:** environment variables, labels and command arguments that look like secrets are masked for everyone, in every view including raw inspect. That covers PASSWORD, SECRET, TOKEN, KEY, CREDENTIAL, AUTH, DSN and SALT names, passwords inside URLs, and `Password=…;` connection strings. Admins can reveal a single value; each reveal is audited (the variable name only) and served with `Cache-Control: no-store`.
+- **Remove** requires typing the container's name. "Remove volumes" only deletes the container's anonymous volumes; named volumes are never touched.
+- **Bulkhead's own container** (label `bulkhead.self=true`, or detected by its container ID) can't be stopped, restarted, killed or removed without an explicit confirmation that sends `force`.
+- **Stats:** the list shows CPU and memory from one shared sample per environment, refreshed every 10 seconds with at most 8 concurrent Docker calls. CPU appears from the second sample.
+
+**Keyboard:** ⌘K / Ctrl+K opens the command palette. In the container list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it.
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:

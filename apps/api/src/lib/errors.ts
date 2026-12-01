@@ -29,6 +29,8 @@ export const errors = {
   notFound: (message = "Not found") => new AppError(404, "not_found", message),
   conflict: (message: string) => new AppError(409, "conflict", message),
   payloadTooLarge: () => new AppError(413, "payload_too_large", "Request body is too large"),
+  dockerUnavailable: (message = "The Docker engine for this environment is unreachable") =>
+    new AppError(503, "docker_unavailable", message),
 };
 
 export function errorBody(code: ErrorCode, message: string, issues?: ApiIssue[]): ApiError {

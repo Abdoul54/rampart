@@ -11,6 +11,8 @@ import { SetupService } from "../modules/auth/service.ts";
 import { type DockerClient, DockerClients } from "../modules/environments/docker.ts";
 import { HealthMonitor } from "../modules/environments/health.ts";
 import { EnvironmentService } from "../modules/environments/service.ts";
+import { ContainerService } from "../modules/containers/service.ts";
+import { StatsSampler } from "../modules/containers/stats.ts";
 
 export const TEST_IP = "203.0.113.10";
 export const ORIGIN = "http://localhost:3000";
@@ -37,20 +39,180 @@ export const FAKE_INFO = {
   RegistryConfig: { IndexConfigs: { "registry.internal": { Mirrors: ["https://mirror"] } } },
 };
 
-export function onlineDocker(overrides: Partial<DockerClient> = {}): DockerClient {
+type Json = Record<string, unknown>;
+type DockerError = Error & { code?: string; statusCode?: number; json?: { message: string } };
+
+export const dockerHttpError = (statusCode: number, message: string): DockerError =>
+  Object.assign(new Error(`(HTTP code ${statusCode}) ${message}`), { statusCode, json: { message } });
+
+export interface FakeContainerSpec {
+  id?: string;
+  name: string;
+  image?: string;
+  state?: "running" | "exited" | "paused" | "created" | "restarting";
+  status?: string;
+  labels?: Record<string, string>;
+  env?: string[];
+  cmd?: string[];
+  entrypoint?: string[] | null;
+  healthcheck?: string[];
+  health?: "healthy" | "unhealthy" | "starting";
+  ports?: { IP?: string; PrivatePort: number; PublicPort?: number; Type?: string }[];
+}
+
+/** An in-memory Docker Engine: containers, recorded calls, injectable failures. */
+export class FakeEngine {
+  readonly containers = new Map<string, { spec: Required<Pick<FakeContainerSpec, "id" | "name">> & FakeContainerSpec; cpuTotal: number }>();
+  readonly calls: { id: string; op: string; opts?: unknown }[] = [];
+  readonly failNext = new Map<string, DockerError>();
+  statsGate: (() => Promise<void>) | null = null;
+  statsInFlight = 0;
+  statsMaxInFlight = 0;
+  statsCalls = 0;
+  systemCpu = 1_000_000_000;
+
+  add(spec: FakeContainerSpec) {
+    const id = spec.id ?? `${spec.name.replace(/[^a-f0-9]/g, "a").padEnd(12, "0")}${"0".repeat(52)}`.slice(0, 64);
+    this.containers.set(id, { spec: { ...spec, id }, cpuTotal: 0 });
+    return id;
+  }
+
+  #find(ref: string) {
+    for (const entry of this.containers.values()) {
+      if (entry.spec.id === ref || entry.spec.name === ref || entry.spec.id.startsWith(ref)) return entry;
+    }
+    throw dockerHttpError(404, `No such container: ${ref}`);
+  }
+
+  #summary({ spec }: { spec: FakeContainerSpec & { id: string } }): Json {
+    const state = spec.state ?? "running";
+    return {
+      Id: spec.id,
+      Names: [`/${spec.name}`],
+      Image: spec.image ?? "nginx:1.27",
+      ImageID: "sha256:abc",
+      State: state,
+      Status: spec.status ?? (state === "running" ? "Up 3 hours" : "Exited (0) 2 days ago"),
+      Created: 1_764_000_000,
+      Ports: spec.ports ?? [],
+      Labels: spec.labels ?? {},
+      ...(spec.health ? { Health: { Status: spec.health, FailingStreak: 0 } } : {}),
+    };
+  }
+
+  #inspect({ spec }: { spec: FakeContainerSpec & { id: string } }): Json {
+    return {
+      Id: spec.id,
+      Name: `/${spec.name}`,
+      Created: "2026-11-24T10:00:00Z",
+      Image: "sha256:abc",
+      RestartCount: 0,
+      State: {
+        Status: spec.state ?? "running",
+        StartedAt: "2026-11-30T09:00:00Z",
+        FinishedAt: "0001-01-01T00:00:00Z",
+        ExitCode: 0,
+        OOMKilled: false,
+        ...(spec.health ? { Health: { Status: spec.health, FailingStreak: 0 } } : {}),
+      },
+      Config: {
+        Image: spec.image ?? "nginx:1.27",
+        Env: spec.env ?? [],
+        Cmd: spec.cmd ?? [],
+        Entrypoint: spec.entrypoint ?? null,
+        Labels: spec.labels ?? {},
+        User: "",
+        ...(spec.healthcheck ? { Healthcheck: { Test: spec.healthcheck } } : {}),
+      },
+      HostConfig: {
+        RestartPolicy: { Name: "unless-stopped", MaximumRetryCount: 0 },
+        Memory: 0,
+        NanoCpus: 0,
+        Privileged: false,
+        ReadonlyRootfs: false,
+        LogConfig: { Type: "splunk", Config: { "splunk-token": "log-driver-secret-value" } },
+      },
+      NetworkSettings: { Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] }, Networks: { bridge: { IPAddress: "172.17.0.2", Gateway: "172.17.0.1", Aliases: null } } },
+      Mounts: [{ Type: "volume", Name: "data", Source: "/var/lib/docker/volumes/data/_data", Destination: "/data", RW: true }],
+    };
+  }
+
+  client(): Pick<DockerClient, "listContainers" | "getContainer"> {
+    return {
+      listContainers: async ({ all }) =>
+        [...this.containers.values()]
+          .filter((c) => all || (c.spec.state ?? "running") === "running")
+          .map((c) => this.#summary(c)),
+      getContainer: (ref) => {
+        const op = async (name: string, opts?: unknown) => {
+          const entry = this.#find(ref);
+          this.calls.push({ id: entry.spec.id, op: name, ...(opts !== undefined ? { opts } : {}) });
+          const fail = this.failNext.get(name);
+          if (fail) {
+            this.failNext.delete(name);
+            throw fail;
+          }
+          return entry;
+        };
+        return {
+          inspect: async () => this.#inspect(this.#find(ref)),
+          start: () => op("start"),
+          stop: (o) => op("stop", o),
+          restart: (o) => op("restart", o),
+          kill: (o) => op("kill", o),
+          remove: async (o) => {
+            const entry = await op("remove", o);
+            this.containers.delete(entry.spec.id);
+          },
+          stats: async (o) => {
+            const entry = this.#find(ref);
+            this.statsCalls++;
+            this.statsInFlight++;
+            this.statsMaxInFlight = Math.max(this.statsMaxInFlight, this.statsInFlight);
+            try {
+              if (this.statsGate) await this.statsGate();
+              entry.cpuTotal += 50_000_000; // 5% of one CPU per 1e9 system ns
+              this.systemCpu += 1_000_000_000;
+              const cpu = { cpu_usage: { total_usage: entry.cpuTotal }, system_cpu_usage: this.systemCpu, online_cpus: 1 };
+              return {
+                cpu_stats: cpu,
+                precpu_stats: o["one-shot"] ? {} : { cpu_usage: { total_usage: entry.cpuTotal - 50_000_000 }, system_cpu_usage: this.systemCpu - 1_000_000_000, online_cpus: 1 },
+                memory_stats: { usage: 300 * 1024 ** 2, limit: 2 * 1024 ** 3, stats: { inactive_file: 100 * 1024 ** 2 } },
+                networks: { eth0: { rx_bytes: 1000, tx_bytes: 2000 } },
+                blkio_stats: { io_service_bytes_recursive: [{ op: "read", value: 10 }, { op: "write", value: 20 }] },
+                pids_stats: { current: 4 },
+              };
+            } finally {
+              this.statsInFlight--;
+            }
+          },
+        };
+      },
+    };
+  }
+}
+
+export function onlineDocker(overrides: Partial<DockerClient> = {}, engine = new FakeEngine()): DockerClient {
   return {
     ping: async () => Buffer.from("OK"),
     version: async () => ({ ...FAKE_VERSION }),
     info: async () => ({ ...FAKE_INFO }),
+    ...engine.client(),
     ...overrides,
   };
 }
 
-export function failingDocker(error: Error & { code?: string; statusCode?: number }): DockerClient {
+export function failingDocker(error: DockerError): DockerClient {
   const fail = async (): Promise<never> => {
     throw error;
   };
-  return { ping: fail, version: fail, info: fail };
+  return {
+    ping: fail,
+    version: fail,
+    info: fail,
+    listContainers: fail,
+    getContainer: () => ({ inspect: fail, start: fail, stop: fail, restart: fail, kill: fail, remove: fail, stats: fail }),
+  };
 }
 
 export const errno = (code: string, message = code) => Object.assign(new Error(message), { code });
@@ -64,13 +226,20 @@ export class FakeDocker {
   }
   factory = (endpoint: string): DockerClient => {
     this.created.push(endpoint);
-    const host = () => this.hosts.get(endpoint) ?? failingDocker(errno("ECONNREFUSED", `connect ECONNREFUSED ${endpoint}`));
-    return { ping: () => host().ping(), version: () => host().version(), info: () => host().info() };
+    const host = () =>
+      this.hosts.get(endpoint) ?? failingDocker(errno("ECONNREFUSED", `connect ECONNREFUSED ${endpoint}`));
+    return {
+      ping: () => host().ping(),
+      version: () => host().version(),
+      info: () => host().info(),
+      listContainers: (o) => host().listContainers(o),
+      getContainer: (id) => host().getContainer(id),
+    };
   };
 }
 
 /** Real stack on an in-memory DB: migrations, Better Auth, middleware, routes. */
-export function createHarness(opts: { rateLimit?: boolean } = {}) {
+export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: string } = {}) {
   const db = createDb(IN_MEMORY);
   runMigrations(db);
   seedRoles(db);
@@ -90,6 +259,14 @@ export function createHarness(opts: { rateLimit?: boolean } = {}) {
   const clients = new DockerClients(docker.factory);
   const monitor = new HealthMonitor({ db, clients, now: () => new Date(clock.now), log: () => {} });
   const environments = new EnvironmentService({ db, monitor, clients, now: () => new Date(clock.now) });
+  const sampler = new StatsSampler({ now: () => clock.now });
+  const containers = new ContainerService({
+    environments,
+    clients,
+    sampler,
+    selfContainerId: opts.selfContainerId ?? null,
+    now: () => new Date(clock.now),
+  });
   const deps = {
     db,
     config,
@@ -98,6 +275,8 @@ export function createHarness(opts: { rateLimit?: boolean } = {}) {
     setup,
     environments,
     monitor,
+    containers,
+    revealLimit: { max: 30, windowMs: 60_000, now: () => clock.now },
     testConnectionLimit: { max: 10, windowMs: 60_000, now: () => clock.now },
     auditLimiter: new UnauthenticatedAuditLimiter({ now: () => clock.now }),
     // Tests pick the "socket" IP with x-test-ip; real deployments use the socket.
@@ -192,6 +371,8 @@ export function createHarness(opts: { rateLimit?: boolean } = {}) {
     clients,
     monitor,
     environments,
+    containers,
+    sampler,
     createUser,
     request,
     login,

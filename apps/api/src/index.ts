@@ -2,7 +2,10 @@ import { serve } from "@hono/node-server";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
+import { detectSelfContainerId } from "./lib/self-container.ts";
 import { SetupService } from "./modules/auth/service.ts";
+import { ContainerService } from "./modules/containers/service.ts";
+import { StatsSampler } from "./modules/containers/stats.ts";
 import { DockerClients } from "./modules/environments/docker.ts";
 import { HealthMonitor } from "./modules/environments/health.ts";
 import { EnvironmentService } from "./modules/environments/service.ts";
@@ -13,6 +16,12 @@ const setup = new SetupService({ db, auth });
 const clients = new DockerClients();
 const monitor = new HealthMonitor({ db, clients });
 const environments = new EnvironmentService({ db, monitor, clients });
+const containers = new ContainerService({
+  environments,
+  clients,
+  sampler: new StatsSampler(),
+  selfContainerId: detectSelfContainerId(),
+});
 
 // First run only: while no admin exists, add "local" if Docker is reachable.
 if (setup.needsSetup()) await environments.detectLocal(config.dockerHost);
@@ -35,7 +44,7 @@ if (setupToken) {
   );
 }
 
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers });
 monitor.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

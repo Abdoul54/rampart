@@ -40,3 +40,19 @@ export const getEnvironment = cache(async (envId: string) => {
   }
   return (await res.json()).environment;
 });
+
+/** Live container list, or null when Docker is unreachable (the client shows why). */
+export const getContainers = cache(async (envId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].containers.$get({ param: { envId } });
+  if (!res.ok) return null;
+  return (await res.json()).containers;
+});
+
+/** One container (reduced, redacted view), or null if missing or forbidden. */
+export const getContainer = cache(async (envId: string, id: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].containers[":id"].$get({ param: { envId, id } });
+  if (!res.ok) return null;
+  return (await res.json()).container;
+});

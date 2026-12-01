@@ -13,6 +13,8 @@ import { sessionMiddleware } from "./lib/session.ts";
 import { UnauthenticatedAuditLimiter } from "./modules/audit/limiter.ts";
 import { auditMiddleware } from "./modules/audit/middleware.ts";
 import { meRoutes, setupRoutes } from "./modules/auth/routes.ts";
+import { containerRoutes } from "./modules/containers/routes.ts";
+import type { ContainerService } from "./modules/containers/service.ts";
 import type { HealthMonitor } from "./modules/environments/health.ts";
 import { environmentRoutes } from "./modules/environments/routes.ts";
 import type { EnvironmentService } from "./modules/environments/service.ts";
@@ -27,6 +29,9 @@ export interface AppDeps {
   setup: SetupService;
   environments: EnvironmentService;
   monitor: HealthMonitor;
+  containers: ContainerService;
+  /** Injected in tests. */
+  revealLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   testConnectionLimit?: { max: number; windowMs: number; now?: () => number };
   auditLimiter?: UnauthenticatedAuditLimiter;
@@ -50,6 +55,13 @@ function buildApi(deps: AppDeps) {
         monitor: deps.monitor,
         dockerHost: deps.config.dockerHost,
         ...(deps.testConnectionLimit ? { testConnectionLimit: deps.testConnectionLimit } : {}),
+      }),
+    )
+    .route(
+      "/environments/:envId/containers",
+      containerRoutes({
+        containers: deps.containers,
+        ...(deps.revealLimit ? { revealLimit: deps.revealLimit } : {}),
       }),
     );
 }

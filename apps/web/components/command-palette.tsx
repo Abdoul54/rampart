@@ -1,0 +1,252 @@
+"use client";
+
+import type { ContainerAction, ContainerSummary } from "@bulkhead/shared";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@bulkhead/ui/components/command";
+import { useQuery } from "@tanstack/react-query";
+import {
+  BoxIcon,
+  ExternalLinkIcon,
+  LayoutGridIcon,
+  PlayIcon,
+  RotateCwIcon,
+  ServerIcon,
+  SettingsIcon,
+  SquareIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useContainerActions } from "@/components/containers/actions";
+import { StatusDot } from "@/components/environments/status";
+import { containersQuery, isRunning } from "@/lib/containers";
+import { environmentsQuery } from "@/lib/environments";
+import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
+
+export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
+
+export function openCommandPalette() {
+  window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));
+}
+
+/** ⌘K / Ctrl+K: jump to environments, containers and settings; act on a container. */
+export function CommandPalette() {
+  const router = useRouter();
+  const me = useMe();
+  const { envId } = useParams<{ envId?: string }>();
+  const actions = useContainerActions();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<ContainerSummary | null>(null);
+
+  const canRead = useCan("containers:read", envId ?? null);
+  const canOperate = useCan("containers:operate", envId ?? null);
+  const canManage = useCan("containers:manage", envId ?? null);
+  const canManageEnvs = me.permissions.includes("environments:manage");
+
+  const { data: environments = [] } = useQuery({
+    ...environmentsQuery(),
+    enabled: open,
+  });
+  const { data: containers = [] } = useQuery({
+    ...containersQuery(envId ?? ""),
+    enabled: open && Boolean(envId) && canRead,
+  });
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setOpen((o) => !o);
+      }
+    }
+    const onOpen = () => setOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_PALETTE_EVENT, onOpen);
+    };
+  }, []);
+
+  function setOpenState(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setSelected(null);
+      setSearch("");
+    }
+  }
+
+  function go(href: string) {
+    setOpenState(false);
+    router.push(href);
+  }
+
+  function run(action: ContainerAction) {
+    if (!selected || !actions) return;
+    actions.act(selected, action);
+    setOpenState(false);
+  }
+
+  const reason = (permission: "containers:operate" | "containers:manage") => (
+    <CommandShortcut>needs {REQUIRED_ROLE[permission]}</CommandShortcut>
+  );
+
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpenState}
+      title="Command palette"
+      description="Jump to a page or act on a container"
+    >
+      {/* CommandDialog is only the dialog shell; cmdk needs its <Command> root. */}
+      <Command>
+        <CommandInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder={
+            selected
+              ? `Actions for ${selected.name}…`
+              : "Search environments, containers, settings…"
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && search === "" && selected) {
+              e.preventDefault();
+              setSelected(null);
+            }
+          }}
+        />
+        <CommandList>
+          <CommandEmpty>No results.</CommandEmpty>
+
+          {selected ? (
+            <CommandGroup heading={selected.name}>
+              <CommandItem
+                onSelect={() => go(`/env/${envId}/containers/${selected.id}`)}
+              >
+                <ExternalLinkIcon />
+                Open
+              </CommandItem>
+              <CommandItem
+                disabled={!canOperate || isRunning(selected)}
+                onSelect={() => run("start")}
+              >
+                <PlayIcon />
+                Start
+                {!canOperate && reason("containers:operate")}
+              </CommandItem>
+              <CommandItem
+                disabled={!canOperate || !isRunning(selected)}
+                onSelect={() => run("stop")}
+              >
+                <SquareIcon />
+                Stop
+                {!canOperate && reason("containers:operate")}
+              </CommandItem>
+              <CommandItem
+                disabled={!canOperate || !isRunning(selected)}
+                onSelect={() => run("restart")}
+              >
+                <RotateCwIcon />
+                Restart
+                {!canOperate && reason("containers:operate")}
+              </CommandItem>
+              <CommandItem
+                disabled={!canManage}
+                onSelect={() => {
+                  if (!actions) return;
+                  actions.remove(selected);
+                  setOpenState(false);
+                }}
+              >
+                <Trash2Icon />
+                Remove…
+                {!canManage && reason("containers:manage")}
+              </CommandItem>
+            </CommandGroup>
+          ) : (
+            <>
+              <CommandGroup heading="Go to">
+                {envId && (
+                  <>
+                    <CommandItem
+                      value="overview"
+                      onSelect={() => go(`/env/${envId}`)}
+                    >
+                      <LayoutGridIcon />
+                      Overview
+                    </CommandItem>
+                    <CommandItem
+                      value="containers list"
+                      onSelect={() => go(`/env/${envId}/containers`)}
+                    >
+                      <BoxIcon />
+                      Containers
+                    </CommandItem>
+                  </>
+                )}
+                {canManageEnvs && (
+                  <CommandItem
+                    value="settings environments"
+                    onSelect={() => go("/settings/environments")}
+                  >
+                    <SettingsIcon />
+                    Settings: Environments
+                  </CommandItem>
+                )}
+              </CommandGroup>
+              {environments.length > 0 && (
+                <CommandGroup heading="Environments">
+                  {environments.map((env) => (
+                    <CommandItem
+                      key={env.id}
+                      value={`environment ${env.name}`}
+                      onSelect={() => go(`/env/${env.id}`)}
+                    >
+                      <ServerIcon />
+                      <span className="font-mono text-xs">{env.name}</span>
+                      <CommandShortcut className="flex items-center gap-1.5">
+                        <StatusDot status={env.status} />
+                        {env.status}
+                      </CommandShortcut>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {containers.length > 0 && (
+                <CommandGroup heading="Containers">
+                  {containers.map((c) => (
+                    <CommandItem
+                      key={c.id}
+                      value={`container ${c.name} ${c.image} ${c.id.slice(0, 12)}`}
+                      onSelect={() => {
+                        setSelected(c);
+                        setSearch("");
+                      }}
+                    >
+                      <BoxIcon />
+                      <span className="truncate font-mono text-xs">
+                        {c.name}
+                      </span>
+                      <CommandShortcut className="truncate font-mono">
+                        {c.image}
+                      </CommandShortcut>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+            </>
+          )}
+        </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}

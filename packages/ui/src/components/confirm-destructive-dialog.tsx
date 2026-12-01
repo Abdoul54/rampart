@@ -26,6 +26,7 @@ export function ConfirmDestructiveDialog({
   confirmName,
   actionLabel,
   onConfirm,
+  children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -36,6 +37,8 @@ export function ConfirmDestructiveDialog({
   actionLabel: string
   /** Receives the typed name; throw to show an error and keep the dialog open. */
   onConfirm: (typedName: string) => Promise<void>
+  /** Extra options shown above the name field (e.g. checkboxes). */
+  children?: React.ReactNode
 }) {
   const [typed, setTyped] = React.useState("")
   const [pending, setPending] = React.useState(false)
@@ -74,6 +77,7 @@ export function ConfirmDestructiveDialog({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
+          {children}
           <Field data-invalid={Boolean(error)}>
             <FieldLabel htmlFor={inputId}>
               Type <span className="font-mono text-foreground">{confirmName}</span> to confirm

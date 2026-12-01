@@ -5,26 +5,52 @@ import { Button } from "@bulkhead/ui/components/button";
 import { Spinner } from "@bulkhead/ui/components/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
+import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
 import { ConnectionError } from "./connection-error";
 import { EnvironmentStatusLabel } from "./status";
 
-function SummaryStrip({ host }: { host: HostInfo }) {
+function ContainerCounts({ envId, host }: { envId: string; host: HostInfo }) {
   const { running, paused, stopped } = host.containers;
+  const base = `/env/${envId}/containers`;
+  const link = "hover:text-foreground hover:underline underline-offset-4";
+  return (
+    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3">
+      <dt className="text-xs text-muted-foreground">
+        <Link href={base} className={link}>
+          Containers
+        </Link>
+      </dt>
+      <dd className="flex items-baseline gap-1.5">
+        <Link href={`${base}?filter=running`} className="text-base font-medium tabular-nums text-foreground hover:underline underline-offset-4">
+          {running}
+        </Link>
+        <span className="text-xs text-muted-foreground">
+          <Link href={`${base}?filter=running`} className={link}>
+            running
+          </Link>{" "}
+          ·{" "}
+          <Link href={`${base}?filter=stopped`} className={link}>
+            {stopped} stopped
+          </Link>
+          {paused > 0 && ` · ${paused} paused`}
+        </span>
+      </dd>
+    </div>
+  );
+}
+
+function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
   const cells: { label: string; value: string; detail?: string }[] = [
-    {
-      label: "Containers",
-      value: String(running),
-      detail: `running · ${stopped} stopped${paused ? ` · ${paused} paused` : ""}`,
-    },
     { label: "Images", value: String(host.images) },
     { label: "CPUs", value: String(host.cpus) },
     { label: "Memory", value: formatBytes(host.memoryBytes) },
   ];
   return (
     <dl className="grid grid-cols-2 border-b border-border md:grid-cols-4">
+      <ContainerCounts envId={envId} host={host} />
       {cells.map((cell) => (
         <div key={cell.label} className="flex flex-col gap-0.5 border-r border-border px-4 py-3 last:border-r-0">
           <dt className="text-xs text-muted-foreground">{cell.label}</dt>
@@ -111,7 +137,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
         {host && (
           <>
             <div className="border-t border-border">
-              <SummaryStrip host={host} />
+              <SummaryStrip envId={env.id} host={host} />
             </div>
             <DetailRows
               rows={[

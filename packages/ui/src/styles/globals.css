@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Enter/exit animations used by shadcn components (animate-in, fade-in-0, ...). */
+@import "tw-animate-css";
+/* shadcn's custom variants and utilities (vendored, see the file header). */
+@import "./shadcn.css";
 /* Self-hosted fonts (Fontsource): no third-party requests, builds work offline. */
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";

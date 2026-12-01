@@ -1,23 +1,43 @@
 import type { ConnectionErrorCode } from "@bulkhead/shared";
 import Docker from "dockerode";
 
+/** Bound for reads (ping, info, list, inspect, stats). */
 export const DOCKER_TIMEOUT_MS = 5_000;
+/** Bound for lifecycle actions: a graceful stop alone may take Docker's 10 s grace period. */
+export const DOCKER_ACTION_TIMEOUT_MS = 30_000;
+
+type Json = Record<string, unknown>;
+
+/** The slice of a dockerode Container Bulkhead uses. */
+export interface DockerContainer {
+  inspect(): Promise<Json>;
+  start(): Promise<unknown>;
+  stop(opts?: { t?: number }): Promise<unknown>;
+  restart(opts?: { t?: number }): Promise<unknown>;
+  kill(opts?: { signal?: string }): Promise<unknown>;
+  remove(opts: { force: boolean; v: boolean }): Promise<unknown>;
+  stats(opts: { stream: false; "one-shot"?: boolean }): Promise<Json>;
+}
 
 /** The slice of dockerode Bulkhead uses; lets tests swap in a fake. */
 export interface DockerClient {
   ping(): Promise<unknown>;
-  version(): Promise<Record<string, unknown>>;
-  info(): Promise<Record<string, unknown>>;
+  version(): Promise<Json>;
+  info(): Promise<Json>;
+  listContainers(opts: { all: boolean }): Promise<Json[]>;
+  getContainer(id: string): DockerContainer;
 }
 
 export type DockerClientFactory = (endpoint: string) => DockerClient;
 
 export function dockerodeOptions(endpoint: string): Docker.DockerOptions {
   if (endpoint.startsWith("unix://")) {
-    return { socketPath: endpoint.slice("unix://".length), timeout: DOCKER_TIMEOUT_MS };
+    return { socketPath: endpoint.slice("unix://".length) };
   }
   const url = new URL(endpoint.replace(/^tcp:/, "http:"));
-  return { protocol: "http", host: url.hostname, port: Number(url.port), timeout: DOCKER_TIMEOUT_MS };
+  // No modem-wide timeout: every call is bounded by withTimeout() with a
+  // per-operation limit (a 5 s socket timeout would abort graceful stops).
+  return { protocol: "http", host: url.hostname, port: Number(url.port) };
 }
 
 export const createDockerode: DockerClientFactory = (endpoint) =>

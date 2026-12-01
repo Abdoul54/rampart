@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   "conflict",
   "payload_too_large",
   "rate_limited",
+  "docker_unavailable",
   "internal",
 ] as const;
 
