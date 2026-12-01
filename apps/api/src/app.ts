@@ -13,6 +13,9 @@ import { sessionMiddleware } from "./lib/session.ts";
 import { UnauthenticatedAuditLimiter } from "./modules/audit/limiter.ts";
 import { auditMiddleware } from "./modules/audit/middleware.ts";
 import { meRoutes, setupRoutes } from "./modules/auth/routes.ts";
+import type { HealthMonitor } from "./modules/environments/health.ts";
+import { environmentRoutes } from "./modules/environments/routes.ts";
+import type { EnvironmentService } from "./modules/environments/service.ts";
 import type { SetupService } from "./modules/auth/service.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 
@@ -22,6 +25,10 @@ export interface AppDeps {
   version: string;
   auth: Auth;
   setup: SetupService;
+  environments: EnvironmentService;
+  monitor: HealthMonitor;
+  /** Injected in tests. */
+  testConnectionLimit?: { max: number; windowMs: number; now?: () => number };
   auditLimiter?: UnauthenticatedAuditLimiter;
   /** Override for tests; defaults to socket / trusted-proxy resolution. */
   resolveClientIp?: ClientIpResolver;
@@ -35,7 +42,16 @@ function buildApi(deps: AppDeps) {
     .basePath("/api")
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
-    .route("/me", meRoutes());
+    .route("/me", meRoutes())
+    .route(
+      "/environments",
+      environmentRoutes({
+        environments: deps.environments,
+        monitor: deps.monitor,
+        dockerHost: deps.config.dockerHost,
+        ...(deps.testConnectionLimit ? { testConnectionLimit: deps.testConnectionLimit } : {}),
+      }),
+    );
 }
 
 /**

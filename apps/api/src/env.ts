@@ -25,6 +25,8 @@ const envSchema = z.object({
   BETTER_AUTH_URL: optional(z.url()),
   /** Comma-separated extra origins allowed to call the auth API (CSRF/origin check). */
   BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
+  /** Docker endpoint for first-run detection (e.g. tcp://socket-proxy:2375). */
+  DOCKER_HOST: optional(z.string().max(512)),
 });
 
 const DEV_TRUSTED_ORIGINS = ["http://localhost:3001", "http://127.0.0.1:3001"];
@@ -38,6 +40,7 @@ export interface Config {
   databasePath: string;
   trustProxy: boolean;
   nextInternalUrl: string;
+  dockerHost: string | undefined;
   auth: {
     /** From env; undefined means "use or create the persisted secret". */
     secret: string | undefined;
@@ -67,6 +70,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "bulkhead.db"),
     trustProxy: env.TRUST_PROXY,
     nextInternalUrl: env.NEXT_INTERNAL_URL,
+    dockerHost: env.DOCKER_HOST,
     auth: {
       secret: env.BETTER_AUTH_SECRET,
       baseUrl: env.BETTER_AUTH_URL ?? `http://localhost:${env.PORT}`,

@@ -3,10 +3,20 @@ import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
 import { SetupService } from "./modules/auth/service.ts";
+import { DockerClients } from "./modules/environments/docker.ts";
+import { HealthMonitor } from "./modules/environments/health.ts";
+import { EnvironmentService } from "./modules/environments/service.ts";
 
 const { config, db, auth } = bootstrap();
 
 const setup = new SetupService({ db, auth });
+const clients = new DockerClients();
+const monitor = new HealthMonitor({ db, clients });
+const environments = new EnvironmentService({ db, monitor, clients });
+
+// First run only: while no admin exists, add "local" if Docker is reachable.
+if (setup.needsSetup()) await environments.detectLocal(config.dockerHost);
+
 const setupToken = setup.start();
 if (setupToken) {
   // Intentionally printed: whoever can read the server logs is trusted to
@@ -25,7 +35,8 @@ if (setupToken) {
   );
 }
 
-const app = createApp({ db, config, version: pkg.version, auth, setup });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor });
+monitor.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`[api] Bulkhead API listening on http://${info.address}:${info.port}`);
@@ -33,6 +44,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 
 function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
+  monitor.stop();
   server.close(() => {
     db.$client.close();
     process.exit(0);

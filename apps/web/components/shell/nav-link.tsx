@@ -14,7 +14,8 @@ export function NavLink({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+  // Env overview (/env/:id) is exact; other sections match their subtree.
+  const active = /^\/env\/[^/]+$/.test(href) ? pathname === href : pathname.startsWith(href);
 
   return (
     <Link

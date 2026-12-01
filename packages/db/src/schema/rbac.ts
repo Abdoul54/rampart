@@ -2,6 +2,7 @@ import type { Role } from "@bulkhead/shared";
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { users } from "./auth.ts";
+import { environments } from "./environments.ts";
 
 /** The three built-in roles, seeded on startup. `id` is the role key ("admin", ...). */
 export const roles = sqliteTable("roles", {
@@ -13,8 +14,7 @@ export const roles = sqliteTable("roles", {
 
 /**
  * Role grants. `environmentId = null` is a global grant; otherwise the role is
- * scoped to that environment. No FK on environmentId yet: the environments
- * table arrives with the Environments module.
+ * scoped to that environment, and is deleted with it.
  */
 export const userRoles = sqliteTable(
   "user_roles",
@@ -27,7 +27,9 @@ export const userRoles = sqliteTable(
       .$type<Role>()
       .notNull()
       .references(() => roles.id, { onDelete: "restrict" }),
-    environmentId: text("environment_id"),
+    environmentId: text("environment_id").references(() => environments.id, {
+      onDelete: "cascade",
+    }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     /** Who granted it; null for the first admin created by setup. */
     createdBy: text("created_by"),

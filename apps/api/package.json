@@ -23,6 +23,7 @@
     "@hono/zod-validator": "0.9.1",
     "better-auth": "1.7.27",
     "better-sqlite3": "13.2.0",
+    "dockerode": "5.0.1",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "zod": "4.6.7"
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@bulkhead/eslint-config": "workspace:*",
     "@bulkhead/typescript-config": "workspace:*",
+    "@types/dockerode": "4.0.2",
     "@types/node": "26.4.1",
     "eslint": "10.9.1",
     "tsdown": "0.23.7",

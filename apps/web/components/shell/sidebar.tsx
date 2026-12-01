@@ -1,21 +1,33 @@
-import type { Me } from "@bulkhead/shared";
-import { LayoutGridIcon } from "lucide-react";
+import type { EnvironmentView, Me } from "@bulkhead/shared";
+import { cookies } from "next/headers";
+import { ENV_COOKIE } from "@/lib/environments";
 import { Logo } from "@/components/brand/logo";
-import { NavLink } from "./nav-link";
+import { EnvironmentSwitcher } from "./environment-switcher";
 import { SessionWatch } from "./session-watch";
+import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
 
-export function Sidebar({ me }: { me: Me }) {
+export async function Sidebar({ me, environments }: { me: Me; environments: EnvironmentView[] }) {
+  const canManageEnvironments = me.permissions.includes("environments:manage");
+  // Outside /env/:id (e.g. settings), keep showing the last environment, if still readable.
+  const remembered = (await cookies()).get(ENV_COOKIE)?.value;
+  const fallbackEnvId = environments.find((e) => e.id === remembered)?.id ?? environments[0]?.id;
   return (
     <aside className="flex w-56 shrink-0 flex-col">
-      <div className="flex h-[60px] items-center px-4">
+      <div className="flex h-[52px] items-center px-4">
         <Logo />
       </div>
-      <nav aria-label="Main" className="flex flex-col gap-px px-2">
-        <NavLink href="/" icon={<LayoutGridIcon />}>
-          Overview
-        </NavLink>
-      </nav>
+      <div className="px-2 pb-3">
+        <EnvironmentSwitcher
+          initial={environments}
+          canManage={canManageEnvironments}
+          {...(fallbackEnvId ? { fallbackEnvId } : {})}
+        />
+      </div>
+      <SidebarNav
+        canManageEnvironments={canManageEnvironments}
+        {...(fallbackEnvId ? { fallbackEnvId } : {})}
+      />
       <div className="mt-auto p-2">
         <UserMenu me={me} />
       </div>

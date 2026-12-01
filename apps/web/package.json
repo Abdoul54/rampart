@@ -13,6 +13,7 @@
   "dependencies": {
     "@bulkhead/shared": "workspace:*",
     "@bulkhead/ui": "workspace:*",
+    "@tanstack/react-query": "5.108.4",
     "better-auth": "1.7.27",
     "hono": "4.13.23",
     "lucide-react": "1.79.0",

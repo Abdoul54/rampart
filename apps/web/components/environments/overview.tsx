@@ -1,0 +1,132 @@
+"use client";
+
+import type { EnvironmentView, HostInfo } from "@bulkhead/shared";
+import { Button } from "@bulkhead/ui/components/button";
+import { Spinner } from "@bulkhead/ui/components/spinner";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
+import { RelativeTime } from "@/components/relative-time";
+import { PageHeader } from "@/components/shell/page-header";
+import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
+import { ConnectionError } from "./connection-error";
+import { EnvironmentStatusLabel } from "./status";
+
+function SummaryStrip({ host }: { host: HostInfo }) {
+  const { running, paused, stopped } = host.containers;
+  const cells: { label: string; value: string; detail?: string }[] = [
+    {
+      label: "Containers",
+      value: String(running),
+      detail: `running · ${stopped} stopped${paused ? ` · ${paused} paused` : ""}`,
+    },
+    { label: "Images", value: String(host.images) },
+    { label: "CPUs", value: String(host.cpus) },
+    { label: "Memory", value: formatBytes(host.memoryBytes) },
+  ];
+  return (
+    <dl className="grid grid-cols-2 border-b border-border md:grid-cols-4">
+      {cells.map((cell) => (
+        <div key={cell.label} className="flex flex-col gap-0.5 border-r border-border px-4 py-3 last:border-r-0">
+          <dt className="text-xs text-muted-foreground">{cell.label}</dt>
+          <dd className="flex items-baseline gap-1.5">
+            <span className="text-base font-medium tabular-nums text-foreground">{cell.value}</span>
+            {cell.detail && <span className="text-xs text-muted-foreground">{cell.detail}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function DetailRows({ rows }: { rows: { label: string; value: React.ReactNode; mono?: boolean }[] }) {
+  return (
+    <section aria-labelledby="host-heading">
+      <h2 id="host-heading" className="flex h-8 items-center bg-group-header px-4 text-xs font-medium text-muted-foreground">
+        Host
+      </h2>
+      <dl>
+        {rows.map((row) => (
+          <div key={row.label} className="flex h-10 items-center gap-4 border-b border-border px-4 text-sm">
+            <dt className="w-40 shrink-0 text-muted-foreground">{row.label}</dt>
+            <dd className={row.mono ? "truncate font-mono text-xs text-foreground" : "truncate text-foreground"}>
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function EnvironmentOverview({ initial, canManage }: { initial: EnvironmentView; canManage: boolean }) {
+  const queryClient = useQueryClient();
+  const { data: env } = useQuery({ ...environmentQuery(initial.id), initialData: initial });
+  const check = useMutation({
+    mutationFn: () => environmentApi.check(env.id),
+    onSuccess: ({ environment }) => {
+      queryClient.setQueryData(environmentKeys.detail(env.id), environment);
+      void queryClient.invalidateQueries({ queryKey: environmentKeys.list() });
+    },
+  });
+
+  const health = env.health;
+  const host = health?.host ?? null;
+
+  return (
+    <>
+      <PageHeader title="Overview">
+        <EnvironmentStatusLabel status={env.status} />
+        {health && (
+          <span className="text-xs text-muted-foreground">
+            Checked <RelativeTime iso={health.checkedAt} />
+          </span>
+        )}
+        <Button variant="secondary" size="sm" onClick={() => check.mutate()} disabled={check.isPending}>
+          {check.isPending ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+          Check now
+        </Button>
+      </PageHeader>
+
+      <div className="flex flex-1 flex-col overflow-y-auto">
+        <div className="flex items-baseline gap-2 px-4 pt-4 pb-3">
+          <span className="font-mono text-sm text-foreground">{env.name}</span>
+          <span className="text-xs text-muted-foreground">
+            {env.endpointKind === "socket" ? "Docker socket" : "TCP"} · last seen{" "}
+            <RelativeTime iso={env.lastSeenAt} />
+          </span>
+        </div>
+
+        {!health && (
+          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+            <Spinner /> Checking the connection…
+          </div>
+        )}
+
+        {health?.error && (
+          <div className="px-4 pb-4">
+            <ConnectionError error={health.error} showHint={canManage} />
+          </div>
+        )}
+
+        {host && (
+          <>
+            <div className="border-t border-border">
+              <SummaryStrip host={host} />
+            </div>
+            <DetailRows
+              rows={[
+                { label: "Docker version", value: host.dockerVersion, mono: true },
+                { label: "API version", value: host.apiVersion, mono: true },
+                { label: "Operating system", value: host.os },
+                { label: "Kernel", value: host.kernel, mono: true },
+                { label: "Architecture", value: host.architecture, mono: true },
+                ...(canManage && env.endpoint ? [{ label: "Endpoint", value: env.endpoint, mono: true }] : []),
+                ...(health?.latencyMs != null ? [{ label: "Latency", value: `${health.latencyMs} ms`, mono: true }] : []),
+              ]}
+            />
+          </>
+        )}
+      </div>
+    </>
+  );
+}

@@ -3,7 +3,10 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  cpu-features: false
   esbuild: true
+  protobufjs: false
+  ssh2: false
 
 # Supply-chain hardening (semgrep: pnpm-* rules).
 # Only registry packages, even for transitive deps (no git/tarball URLs).

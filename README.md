@@ -34,6 +34,15 @@ While no user exists, the API prints a one-time **setup token** to its logs:
 
 Open http://localhost:3001/setup (dev) and paste it to create the first admin. The token changes on every restart, and `/setup` closes for good once the admin exists. Public sign-up is disabled.
 
+### Environments
+
+An environment is a Docker Engine Bulkhead connects to. On first run (while no admin exists), Bulkhead creates `local` automatically if Docker answers at `DOCKER_HOST` or `/var/run/docker.sock`. Admins add, edit and delete environments under **Settings → Environments**. Deleting one only removes Bulkhead's record and any roles scoped to it; nothing on the Docker host changes.
+
+- **Supported endpoints:** `unix:///path/to/docker.sock` (or `/path/to/docker.sock`) and `tcp://host:port`. TLS and SSH arrive with the remote agent in Phase 2. Plain TCP has no authentication, so only use it for a socket proxy on a private network.
+- **Health checks:** every 30 seconds (ping, version and info), each bounded by a 5-second timeout. Host details are kept in memory, never in the database.
+- **Socket proxy:** with `tecnativa/docker-socket-proxy`, this step needs `INFO=1` and `VERSION=1` (ping is always allowed).
+- **Permissions:** `environments:read` covers all roles, scoped per environment. `environments:manage` is for global admins only. Raw endpoints and raw connection errors are only returned to admins.
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:

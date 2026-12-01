@@ -1,0 +1,104 @@
+import type { ConnectionErrorCode } from "@bulkhead/shared";
+import Docker from "dockerode";
+
+export const DOCKER_TIMEOUT_MS = 5_000;
+
+/** The slice of dockerode Bulkhead uses; lets tests swap in a fake. */
+export interface DockerClient {
+  ping(): Promise<unknown>;
+  version(): Promise<Record<string, unknown>>;
+  info(): Promise<Record<string, unknown>>;
+}
+
+export type DockerClientFactory = (endpoint: string) => DockerClient;
+
+export function dockerodeOptions(endpoint: string): Docker.DockerOptions {
+  if (endpoint.startsWith("unix://")) {
+    return { socketPath: endpoint.slice("unix://".length), timeout: DOCKER_TIMEOUT_MS };
+  }
+  const url = new URL(endpoint.replace(/^tcp:/, "http:"));
+  return { protocol: "http", host: url.hostname, port: Number(url.port), timeout: DOCKER_TIMEOUT_MS };
+}
+
+export const createDockerode: DockerClientFactory = (endpoint) =>
+  new Docker(dockerodeOptions(endpoint)) as unknown as DockerClient;
+
+/** One client per environment, rebuilt when its endpoint changes. */
+export class DockerClients {
+  readonly #factory: DockerClientFactory;
+  readonly #cache = new Map<string, { endpoint: string; client: DockerClient }>();
+
+  constructor(factory: DockerClientFactory = createDockerode) {
+    this.#factory = factory;
+  }
+
+  get(env: { id: string; endpoint: string }): DockerClient {
+    const cached = this.#cache.get(env.id);
+    if (cached?.endpoint === env.endpoint) return cached.client;
+    const client = this.#factory(env.endpoint);
+    this.#cache.set(env.id, { endpoint: env.endpoint, client });
+    return client;
+  }
+
+  /** Uncached client, e.g. to test an endpoint that isn't saved. */
+  ephemeral(endpoint: string): DockerClient {
+    return this.#factory(endpoint);
+  }
+
+  forget(envId: string): void {
+    this.#cache.delete(envId);
+  }
+}
+
+export class DockerTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`Docker did not answer within ${ms} ms`);
+    this.name = "DockerTimeoutError";
+  }
+}
+
+/** Hard upper bound on any Docker call, even if the socket accepts and then hangs. */
+export function withTimeout<T>(promise: Promise<T>, ms = DOCKER_TIMEOUT_MS): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new DockerTimeoutError(ms)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+export class NotDockerError extends Error {
+  constructor() {
+    super("The endpoint answered, but not like a Docker Engine");
+    this.name = "NotDockerError";
+  }
+}
+
+const UNREACHABLE = new Set([
+  "ECONNREFUSED",
+  "ENOENT",
+  "ENOTSOCK",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNRESET",
+  "EPIPE",
+]);
+
+/** Map a Docker/network error to a safe code; `message` is for admins only. */
+export function classifyDockerError(error: unknown): { code: ConnectionErrorCode; message: string } {
+  const err = error as { code?: unknown; statusCode?: unknown; message?: unknown } | undefined;
+  const message = String(err?.message ?? error).slice(0, 300);
+  const code = typeof err?.code === "string" ? err.code : undefined;
+  const status = typeof err?.statusCode === "number" ? err.statusCode : undefined;
+
+  if (error instanceof DockerTimeoutError || code === "ETIMEDOUT" || /timeout/i.test(message)) {
+    return { code: "timeout", message };
+  }
+  if (code === "EACCES" || code === "EPERM") return { code: "permission_denied", message };
+  // A socket proxy answers 403 for API sections it doesn't allow.
+  if (status === 401 || status === 403) return { code: "permission_denied", message };
+  if (code && UNREACHABLE.has(code)) return { code: "unreachable", message };
+  if (error instanceof NotDockerError || status !== undefined) return { code: "not_docker", message };
+  return { code: "unknown", message };
+}

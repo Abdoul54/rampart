@@ -1,17 +1,22 @@
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@bulkhead/ui/components/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@bulkhead/ui/components/empty";
 import { ServerIcon } from "lucide-react";
-import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
+import { ENV_COOKIE } from "@/lib/environments";
+import { getEnvironments, getMe } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Overview" };
+/**
+ * Entry point: open the environment used last, if the user can still read it
+ * (the list only contains readable environments), else the first one.
+ */
+export default async function Home() {
+  const [me, environments] = await Promise.all([getMe(), getEnvironments()]);
+  const remembered = (await cookies()).get(ENV_COOKIE)?.value;
+  const target = environments.find((e) => e.id === remembered) ?? environments[0];
+  if (target) redirect(`/env/${target.id}`);
+  if (me?.permissions.includes("environments:manage")) redirect("/settings/environments");
 
-export default function OverviewPage() {
   return (
     <>
       <PageHeader title="Overview" />
@@ -21,9 +26,10 @@ export default function OverviewPage() {
             <EmptyMedia variant="icon">
               <ServerIcon />
             </EmptyMedia>
-            <EmptyTitle>No environments yet</EmptyTitle>
+            <EmptyTitle>No environments available</EmptyTitle>
             <EmptyDescription>
-              Connect a Docker host to see its containers, images and security findings here.
+              You don&apos;t have access to any Docker environment yet. Ask an admin to grant you
+              access.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
