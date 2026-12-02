@@ -18,6 +18,8 @@ import {
   LayoutGridIcon,
   PlayIcon,
   RotateCwIcon,
+  ScrollTextIcon,
+  ShieldCheckIcon,
   ServerIcon,
   SettingsIcon,
   SquareIcon,
@@ -27,6 +29,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useContainerActions } from "@/components/containers/actions";
 import { StatusDot } from "@/components/environments/status";
+import { toast } from "@bulkhead/ui/components/toast";
+import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
 import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
@@ -51,6 +55,25 @@ export function CommandPalette() {
   const canOperate = useCan("containers:operate", envId ?? null);
   const canManage = useCan("containers:manage", envId ?? null);
   const canManageEnvs = me.permissions.includes("environments:manage");
+  const canReadAudit = me.permissions.includes("audit:read");
+
+  async function verifyIntegrity() {
+    setOpenState(false);
+    try {
+      const result = await verifyAudit();
+      toast.add(
+        result.ok
+          ? { type: "success", title: "Audit log intact", description: `All ${result.rows} entries verify.` }
+          : {
+              type: "error",
+              title: "Audit chain broken",
+              description: `At entry #${result.brokenAt.seq ?? "?"}. Open the audit log for details.`,
+            },
+      );
+    } catch {
+      toast.add({ type: "error", title: "Couldn't verify the audit log" });
+    }
+  }
 
   const { data: environments = [] } = useQuery({
     ...environmentsQuery(),
@@ -190,6 +213,21 @@ export function CommandPalette() {
                     >
                       <BoxIcon />
                       Containers
+                    </CommandItem>
+                  </>
+                )}
+                {canReadAudit && (
+                  <>
+                    <CommandItem value="open audit log" onSelect={() => go("/audit")}>
+                      <ScrollTextIcon />
+                      Open audit log
+                    </CommandItem>
+                    <CommandItem
+                      value="verify audit integrity chain"
+                      onSelect={() => void verifyIntegrity()}
+                    >
+                      <ShieldCheckIcon />
+                      Verify audit integrity
                     </CommandItem>
                   </>
                 )}

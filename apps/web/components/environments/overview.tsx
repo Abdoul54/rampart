@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
+import { AuditPanel } from "@/components/audit/audit-panel";
 import { PageHeader } from "@/components/shell/page-header";
+import { useCan } from "@/lib/permissions";
 import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
 import { ConnectionError } from "./connection-error";
 import { EnvironmentStatusLabel } from "./status";
@@ -97,6 +99,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
 
   const health = env.health;
   const host = health?.host ?? null;
+  const canReadAudit = useCan("audit:read");
 
   return (
     <>
@@ -151,6 +154,15 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
               ]}
             />
           </>
+        )}
+
+        {canReadAudit && (
+          <section aria-labelledby="activity-heading" className="mt-4">
+            <h2 id="activity-heading" className="flex h-8 items-center bg-group-header px-4 text-xs font-medium text-muted-foreground">
+              Recent activity
+            </h2>
+            <AuditPanel filters={{ env: env.id }} limit={8} moreHref={`/audit?env=${env.id}`} />
+          </section>
         )}
       </div>
     </>

@@ -1,4 +1,14 @@
 export { createDb, IN_MEMORY, type Db } from "./client.ts";
+export {
+  AUDIT_GENESIS,
+  type AuditEntryInput,
+  appendAuditRow,
+  appendAuditRowInTransaction,
+  auditRowHash,
+  backfillAuditChain,
+  canonicalJson,
+  verifyAuditChain,
+} from "./audit-chain.ts";
 export { migrationsFolder, runMigrations } from "./migrate.ts";
 export { seedRoles } from "./seed.ts";
 export * as schema from "./schema/index.ts";
@@ -7,4 +17,21 @@ export type { EnvironmentRow } from "./schema/environments.ts";
 // Consumers import query helpers from here, never from "drizzle-orm" directly:
 // pnpm can create several peer-variants of drizzle-orm in a workspace, and
 // mixing them breaks type identity between `Db` and `sql`/operators.
-export { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+export {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";

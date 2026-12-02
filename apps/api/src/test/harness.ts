@@ -239,7 +239,7 @@ export class FakeDocker {
 }
 
 /** Real stack on an in-memory DB: migrations, Better Auth, middleware, routes. */
-export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: string } = {}) {
+export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: string; auditExportCap?: number } = {}) {
   const db = createDb(IN_MEMORY);
   runMigrations(db);
   seedRoles(db);
@@ -277,6 +277,7 @@ export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: str
     monitor,
     containers,
     revealLimit: { max: 30, windowMs: 60_000, now: () => clock.now },
+    ...(opts.auditExportCap ? { auditExportCap: opts.auditExportCap } : {}),
     testConnectionLimit: { max: 10, windowMs: 60_000, now: () => clock.now },
     auditLimiter: new UnauthenticatedAuditLimiter({ now: () => clock.now }),
     // Tests pick the "socket" IP with x-test-ip; real deployments use the socket.

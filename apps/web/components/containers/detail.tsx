@@ -13,6 +13,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { ApiRequestError } from "@/lib/api/errors";
 import { containerApi, containerDetailStatsQuery, containerQuery, formatPorts } from "@/lib/containers";
 import { formatBytes } from "@/lib/environments";
+import { AuditPanel } from "@/components/audit/audit-panel";
 import { useCan } from "@/lib/permissions";
 import { ContainerActionsMenu } from "./actions";
 import { ContainerStateLabel } from "./status";
@@ -176,17 +177,35 @@ function InspectTab({ c }: { c: ContainerDetail }) {
   );
 }
 
+function ActivityTab({ envId, c }: { envId: string; c: ContainerDetail }) {
+  // Matched by id OR name: a compose recreate gives the container a new id.
+  const filters = { targetType: "container", target: c.id, targetName: c.name, env: envId };
+  return (
+    <AuditPanel
+      filters={filters}
+      limit={50}
+      moreHref={`/audit?${new URLSearchParams({ env: envId, targetType: "container", target: c.id, targetName: c.name })}`}
+      compact
+      isPrevious={(e) => e.targetRef !== c.id}
+      emptyText="No recorded activity for this container."
+    />
+  );
+}
+
 /** Tabs are a list so later steps can add Logs (step 5) and Findings (step 8) here. */
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "env", label: "Env" },
   { id: "inspect", label: "Inspect" },
+  { id: "activity", label: "Activity", permission: "audit:read" },
 ] as const;
 
 export function ContainerDetailView({ envId, initial }: { envId: string; initial: ContainerDetail }) {
   const { data: c } = useQuery({ ...containerQuery(envId, initial.id), initialData: initial });
   const running = c.state.status === "running";
   const { data: stats } = useQuery({ ...containerDetailStatsQuery(envId, c.id), enabled: running });
+  const canReadAudit = useCan("audit:read");
+  const tabs = TABS.filter((t) => !("permission" in t) || canReadAudit);
 
   return (
     <>
@@ -238,7 +257,7 @@ export function ContainerDetailView({ envId, initial }: { envId: string; initial
 
         <Tabs defaultValue="overview" className="gap-0">
           <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b border-border px-4">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <TabsTrigger key={t.id} value={t.id} className="flex-none">
                 {t.label}
               </TabsTrigger>
@@ -253,6 +272,11 @@ export function ContainerDetailView({ envId, initial }: { envId: string; initial
           <TabsContent value="inspect">
             <InspectTab c={c} />
           </TabsContent>
+          {canReadAudit && (
+            <TabsContent value="activity">
+              <ActivityTab envId={envId} c={c} />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </>

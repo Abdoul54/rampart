@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, type Db, eq, schema } from "@bulkhead/db";
 import { emailSchema, passwordSchema } from "@bulkhead/shared";
 import type { Auth } from "../../lib/auth.ts";
-import { writeAudit } from "../audit/service.ts";
+import { writeAudit, writeAuditInTransaction } from "../audit/service.ts";
 
 export class ResetPasswordError extends Error {}
 
@@ -75,7 +75,7 @@ export async function resetPassword(
 
       const revoked = tx.delete(schema.sessions).where(eq(schema.sessions.userId, user.id)).run();
 
-      writeAudit(
+      writeAuditInTransaction(
         tx,
         {
           ...auditBase,

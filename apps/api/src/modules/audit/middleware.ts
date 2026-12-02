@@ -18,6 +18,14 @@ export function auditAction(action: string) {
   });
 }
 
+/** Like auditAction, for a read that must be audited too (e.g. an export). */
+export function auditRead(action: string) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    annotateAudit(c, { action, record: true });
+    await next();
+  });
+}
+
 /**
  * Records every mutating request after it completes, whatever the outcome
  * (CLAUDE.md rule 1). Register it before auth/permission middleware so denied
@@ -34,9 +42,10 @@ export function auditMiddleware(deps: {
   now?: () => Date;
 }) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    if (!MUTATING_METHODS.has(c.req.method)) return next();
-
+    const mutating = MUTATING_METHODS.has(c.req.method);
     await next();
+    // Reads are only recorded when a route opts in (auditRead).
+    if (!mutating && !c.get("audit")?.record) return;
 
     const status = c.res.status;
     const annotation = c.get("audit") ?? {};

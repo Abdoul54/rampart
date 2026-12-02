@@ -1,14 +1,16 @@
 "use client";
 
-import { BoxIcon, LayoutGridIcon, ServerIcon } from "lucide-react";
+import { BoxIcon, LayoutGridIcon, ScrollTextIcon, ServerIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { NavLink } from "./nav-link";
 
 export function SidebarNav({
   canManageEnvironments,
+  canReadAudit,
   fallbackEnvId,
 }: {
   canManageEnvironments: boolean;
+  canReadAudit: boolean;
   fallbackEnvId?: string;
 }) {
   const params = useParams<{ envId?: string }>();
@@ -22,6 +24,14 @@ export function SidebarNav({
           </NavLink>
           <NavLink href={`/env/${envId}/containers`} icon={<BoxIcon />}>
             Containers
+          </NavLink>
+        </div>
+      )}
+      {canReadAudit && (
+        <div className="flex flex-col gap-px">
+          <span className="px-2 pb-1 text-xs text-muted-foreground">Security</span>
+          <NavLink href="/audit" icon={<ScrollTextIcon />}>
+            Audit log
           </NavLink>
         </div>
       )}

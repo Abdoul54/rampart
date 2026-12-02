@@ -22,6 +22,8 @@ export interface AuditAnnotation {
   envId?: string;
   /** Must never contain secrets or request bodies. */
   metadata?: Record<string, unknown>;
+  /** Record this request even though its method doesn't mutate (e.g. exports). */
+  record?: boolean;
 }
 
 export interface AppVariables {

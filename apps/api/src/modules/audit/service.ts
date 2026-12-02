@@ -1,31 +1,26 @@
-import { randomUUID } from "node:crypto";
-import { type Db, schema } from "@bulkhead/db";
+import { appendAuditRow, appendAuditRowInTransaction, type AuditEntryInput, type Db } from "@bulkhead/db";
 import type { Context } from "hono";
 import { tryGetContext } from "hono/context-storage";
 import type { AppEnv, AuditAnnotation } from "../../lib/context.ts";
 
-export interface AuditEntry {
-  action: string;
-  userId: string | null;
-  targetType: string | null;
-  targetRef: string | null;
-  envId: string | null;
-  ip: string | null;
-  metadata: Record<string, unknown>;
-}
+export type AuditEntry = AuditEntryInput;
 
 /**
- * Append a row to audit_log. Insert-only by design: there is deliberately no
- * update or delete function here, and the DB rejects both via triggers.
+ * Append a row to the hash-chained audit_log (see @bulkhead/db audit-chain).
+ * Insert-only by design: there is deliberately no update or delete function,
+ * and the DB rejects both via triggers.
  */
-export function writeAudit(
-  db: Pick<Db, "insert">, // a Db or a transaction
+export function writeAudit(db: Db, entry: AuditEntry, now: Date = new Date()): void {
+  appendAuditRow(db, entry, now);
+}
+
+/** Same, for callers already inside an IMMEDIATE transaction. */
+export function writeAuditInTransaction(
+  tx: Parameters<typeof appendAuditRowInTransaction>[0],
   entry: AuditEntry,
   now: Date = new Date(),
 ): void {
-  db.insert(schema.auditLog)
-    .values({ id: randomUUID(), ...entry, createdAt: now })
-    .run();
+  appendAuditRowInTransaction(tx, entry, now);
 }
 
 /** Attach audit details to the current request; the audit middleware writes them. */

@@ -1,0 +1,117 @@
+"use client";
+
+import type { AuditEntryView, AuditOutcome } from "@bulkhead/shared";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@bulkhead/ui/components/tooltip";
+import { cn } from "@bulkhead/ui/lib/utils";
+import { RelativeTime } from "@/components/relative-time";
+import { actorLabel, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
+
+const DOT: Record<AuditOutcome, string> = {
+  success: "bg-status-running",
+  denied: "bg-severity-high",
+  error: "bg-severity-critical",
+};
+
+export function OutcomeLabel({ outcome }: { outcome: AuditOutcome }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground">
+      <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", DOT[outcome])} />
+      {OUTCOME_LABEL[outcome]}
+    </span>
+  );
+}
+
+/** Flood-cap rows: say plainly how many unauthenticated failures were folded in. */
+export function DroppedNote({ dropped }: { dropped: number }) {
+  if (dropped <= 0) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span />} className="shrink-0 rounded-sm bg-group-header px-1.5 text-xs text-severity-high">
+        +{dropped} dropped
+      </TooltipTrigger>
+      <TooltipContent>
+        {dropped} more unauthenticated failures from this source were not recorded one by one (flood cap: one row
+        per source per minute).
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export const AUDIT_GRID = "grid-cols-[6.5rem_minmax(8rem,0.9fr)_minmax(12rem,1.3fr)_minmax(8rem,1fr)_8rem_6rem]";
+
+/** One 40px audit row. `compact` drops the environment column (embedded panels). */
+export function AuditEntryRow({
+  entry,
+  onOpen,
+  compact = false,
+  previous = false,
+  active = false,
+}: {
+  entry: AuditEntryView;
+  onOpen: (entry: AuditEntryView) => void;
+  compact?: boolean;
+  /** Row belongs to an older container with the same name (compose recreate). */
+  previous?: boolean;
+  active?: boolean;
+}) {
+  const target = targetLabel(entry);
+  return (
+    <div
+      role="row"
+      tabIndex={0}
+      onClick={() => onOpen(entry)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onOpen(entry);
+      }}
+      className={cn(
+        "grid h-10 cursor-pointer items-center gap-3 border-b border-border px-4 text-sm outline-none",
+        compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
+        active ? "bg-group-header" : "hover:bg-group-header/60 focus-visible:bg-group-header",
+      )}
+    >
+      <span role="gridcell" className="truncate text-xs text-muted-foreground">
+        <RelativeTime iso={entry.createdAt} />
+      </span>
+      <span role="gridcell" className={cn("truncate", entry.actor.kind === "anonymous" ? "text-muted-foreground" : "text-foreground")}>
+        {actorLabel(entry.actor)}
+      </span>
+      <span role="gridcell" className="flex min-w-0 items-center gap-2">
+        <span className="truncate font-mono text-xs text-foreground">{entry.action}</span>
+        <DroppedNote dropped={entry.dropped} />
+        {previous && <span className="shrink-0 text-xs text-muted-foreground">previous container</span>}
+      </span>
+      {!compact && (
+        <>
+          <span role="gridcell" className="truncate font-mono text-xs text-muted-foreground">
+            {target ?? "—"}
+          </span>
+          <span role="gridcell" className="truncate text-muted-foreground">
+            {entry.envName ?? (entry.envId ? entry.envId.slice(0, 8) : "—")}
+          </span>
+        </>
+      )}
+      <span role="gridcell">
+        <OutcomeLabel outcome={entry.outcome} />
+      </span>
+    </div>
+  );
+}
+
+export function AuditHeaderRow({ compact = false }: { compact?: boolean }) {
+  const cols = compact ? ["Time", "Actor", "Action", "Outcome"] : ["Time", "Actor", "Action", "Target", "Environment", "Outcome"];
+  return (
+    <div
+      role="row"
+      className={cn(
+        "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground",
+        compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
+      )}
+    >
+      {cols.map((c) => (
+        <span key={c} role="columnheader">
+          {c}
+        </span>
+      ))}
+    </div>
+  );
+}

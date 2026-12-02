@@ -17,7 +17,10 @@ export function bootstrap() {
   // The production bundle ships migrations next to it (tsdown copies them).
   const bundledMigrations = fileURLToPath(new URL("./drizzle", import.meta.url));
   const db = createDb(config.databasePath);
-  runMigrations(db, existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder);
+  const { auditRowsBackfilled } = runMigrations(db, existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder);
+  if (auditRowsBackfilled > 0) {
+    console.log(`[audit] Added ${auditRowsBackfilled} existing audit entries to the tamper-evident chain.`);
+  }
   seedRoles(db);
 
   const secret = resolveAuthSecret({ envSecret: config.auth.secret, dataDir: config.dataDir });

@@ -55,6 +55,24 @@ Listed live from Docker and never stored. Open them from **Containers** in the s
 
 **Keyboard:** ⌘K / Ctrl+K opens the command palette. In the container list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it.
 
+### Audit log
+
+**Security → Audit log** (admins) lists every recorded action, newest first. You can filter by actor, action prefix (e.g. `containers.`), target, environment, outcome (success, denied, error) and date, and the filters live in the URL. Export to CSV or JSON uses the same filters, is capped at 50,000 rows and is itself audited. Containers have an **Activity** tab that matches by container id or name, so history survives compose recreates.
+
+**Tamper evidence.** Every entry is hash-chained: `hash = SHA-256(canonical JSON of the row + prev_hash)`. The first row links to a fixed genesis value, and writes are serialized in one transaction so the chain can't fork (`prev_hash` is also unique). **Verify integrity** (or ⌘K → "Verify audit integrity", or `POST /api/audit/verify`) walks the chain and reports the first broken entry. On top of that, the database rejects UPDATE and DELETE with triggers.
+
+What the chain **does** detect:
+- any edit to a stored entry
+- deletion of an entry in the middle of the log
+
+What it **does not** detect, on its own:
+- **Deletion of the newest entries.** The remaining chain still verifies. Verify shows the chain head (entry number + hash); note it somewhere outside Bulkhead and compare later.
+- **A full rewrite by someone who can edit the database file.** No secret is involved, so they can recompute every hash.
+
+Anchoring the chain head outside Bulkhead (syslog, webhook) closes both gaps and is planned for Phase 2.
+
+**Retention:** none yet. Everything is kept. A retention setting is planned for Phase 2.
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:

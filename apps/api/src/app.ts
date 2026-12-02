@@ -12,6 +12,8 @@ import { proxyToNext } from "./lib/next-proxy.ts";
 import { sessionMiddleware } from "./lib/session.ts";
 import { UnauthenticatedAuditLimiter } from "./modules/audit/limiter.ts";
 import { auditMiddleware } from "./modules/audit/middleware.ts";
+import { AuditService } from "./modules/audit/query.ts";
+import { auditRoutes } from "./modules/audit/routes.ts";
 import { meRoutes, setupRoutes } from "./modules/auth/routes.ts";
 import { containerRoutes } from "./modules/containers/routes.ts";
 import type { ContainerService } from "./modules/containers/service.ts";
@@ -31,6 +33,8 @@ export interface AppDeps {
   monitor: HealthMonitor;
   containers: ContainerService;
   /** Injected in tests. */
+  auditExportCap?: number;
+  /** Injected in tests. */
   revealLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   testConnectionLimit?: { max: number; windowMs: number; now?: () => number };
@@ -48,6 +52,15 @@ function buildApi(deps: AppDeps) {
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
     .route("/me", meRoutes())
+    .route(
+      "/audit",
+      auditRoutes({
+        audit: new AuditService({
+          db: deps.db,
+          ...(deps.auditExportCap ? { exportCap: deps.auditExportCap } : {}),
+        }),
+      }),
+    )
     .route(
       "/environments",
       environmentRoutes({
