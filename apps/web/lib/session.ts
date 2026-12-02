@@ -92,3 +92,49 @@ export const getStack = cache(async (envId: string, stackId: string) => {
   if (!res.ok) return null;
   return (await res.json()).stack;
 });
+
+/** Images, volumes or networks; null when Docker is unreachable or access is denied (the page says why). */
+export const getImages = cache(async (envId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].images.$get({ param: { envId } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  return res.ok ? (await res.json()).images : null;
+});
+
+export const getVolumes = cache(async (envId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].volumes.$get({ param: { envId } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  return res.ok ? (await res.json()).volumes : null;
+});
+
+export const getNetworks = cache(async (envId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].networks.$get({ param: { envId } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  return res.ok ? (await res.json()).networks : null;
+});
+
+export const getImage = cache(async (envId: string, id: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].images[":id"].$get({ param: { envId, id } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  if (!res.ok) return null;
+  return (await res.json()).image;
+});
+
+export const getVolume = cache(async (envId: string, name: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].volumes[":name"].$get({ param: { envId, name } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  if (!res.ok) return null;
+  return (await res.json()).volume;
+});
+
+export const getNetwork = cache(async (envId: string, id: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].networks[":id"].$get({ param: { envId, id } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  if (!res.ok) return null;
+  return (await res.json()).network;
+});

@@ -27,6 +27,12 @@ import type { EnvironmentService } from "./modules/environments/service.ts";
 import type { SetupService } from "./modules/auth/service.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
 import { stackRoutes } from "./modules/stacks/routes.ts";
+import { imageRoutes } from "./modules/images/routes.ts";
+import type { ImageService } from "./modules/images/service.ts";
+import { networkRoutes } from "./modules/networks/routes.ts";
+import type { NetworkService } from "./modules/networks/service.ts";
+import { volumeRoutes } from "./modules/volumes/routes.ts";
+import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
 
 export interface AppDeps {
@@ -39,7 +45,12 @@ export interface AppDeps {
   monitor: HealthMonitor;
   containers: ContainerService;
   stacks: StackService;
+  images: ImageService;
+  volumes: VolumeService;
+  networks: NetworkService;
   sockets: SocketRegistry;
+  /** Injected in tests. */
+  pullLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   execTimeouts?: ExecTimeouts;
   /** Injected in tests. */
@@ -97,7 +108,13 @@ function buildApi(deps: AppDeps) {
         stacks: deps.stacks,
         ...(deps.stackValidateLimit ? { validateLimit: deps.stackValidateLimit } : {}),
       }),
-    );
+    )
+    .route(
+      "/environments/:envId/images",
+      imageRoutes({ images: deps.images, ...(deps.pullLimit ? { pullLimit: deps.pullLimit } : {}) }),
+    )
+    .route("/environments/:envId/volumes", volumeRoutes({ volumes: deps.volumes }))
+    .route("/environments/:envId/networks", networkRoutes({ networks: deps.networks }));
 }
 
 /**
@@ -162,6 +179,7 @@ export function createApp(deps: AppDeps) {
     db: deps.db,
     containers: deps.containers,
     stacks: deps.stacks,
+    images: deps.images,
     sockets: deps.sockets,
     upgradeWebSocket: ws.upgradeWebSocket,
     origins: [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins],

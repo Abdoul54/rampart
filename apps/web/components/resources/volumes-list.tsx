@@ -1,0 +1,201 @@
+"use client";
+
+import type { VolumeSummary } from "@bulkhead/shared";
+import { Button } from "@bulkhead/ui/components/button";
+import { Input } from "@bulkhead/ui/components/input";
+import { Spinner } from "@bulkhead/ui/components/spinner";
+import { useQuery } from "@tanstack/react-query";
+import { HardDriveIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RelativeTime } from "@/components/relative-time";
+import { PageHeader } from "@/components/shell/page-header";
+import { ApiRequestError } from "@/lib/api/errors";
+import { useCan } from "@/lib/permissions";
+import { formatSize, volumeSizesQuery, volumesQuery } from "@/lib/resources";
+import { PruneDialog } from "./prune-dialog";
+import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+
+type Row = VolumeSummary & { size: number | null };
+
+const GROUPS = ["In use", "Unused", "Unused anonymous"] as const;
+const groupOf = (v: Row) => (v.containers > 0 ? "In use" : v.anonymous ? "Unused anonymous" : "Unused");
+
+/** Anonymous volumes have 64-hex names: show the start. */
+const shortName = (v: VolumeSummary) => (v.anonymous && v.name.length === 64 ? `${v.name.slice(0, 12)}…` : v.name);
+
+const col = resourceColumns<Row>();
+const columns = col.columns([
+  col.accessor("name", {
+    header: "Volume",
+    sortFn: "alphanumeric",
+    cell: (info) => {
+      const v = info.row.original;
+      return (
+        <span className="flex min-w-0 items-center gap-2" title={v.name}>
+          <span className={v.anonymous ? "truncate font-mono text-xs text-muted-foreground" : "truncate font-mono text-xs text-foreground"}>{shortName(v)}</span>
+          {v.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Bulkhead</span>}
+        </span>
+      );
+    },
+  }),
+  col.accessor((v) => v.project ?? "", {
+    id: "project",
+    header: "Stack",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate font-mono text-xs text-muted-foreground">{info.getValue() || "—"}</span>,
+  }),
+  col.accessor("driver", {
+    header: "Driver",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor((v) => v.size ?? -1, {
+    id: "size",
+    header: "Size",
+    sortFn: "basic",
+    cell: (info) => <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatSize(info.row.original.size)}</span>,
+  }),
+  col.accessor((v) => v.created ?? "", {
+    id: "created",
+    header: "Created",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <span className="text-xs text-muted-foreground">
+        <RelativeTime iso={info.row.original.created} fallback="—" />
+      </span>
+    ),
+  }),
+  col.accessor("containers", {
+    header: "Containers",
+    sortFn: "basic",
+    cell: (info) => <span className="text-xs tabular-nums text-muted-foreground">{info.getValue() || "—"}</span>,
+  }),
+]);
+
+const GRID = "grid-cols-[minmax(12rem,2fr)_minmax(6rem,1fr)_5rem_6rem_7rem_6rem]";
+
+export function VolumesList({ envId, envName, initial }: { envId: string; envName: string; initial: VolumeSummary[] }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const canManage = useCan("resources:manage", envId);
+  const { data: volumes } = useQuery({ ...volumesQuery(envId), initialData: initial });
+  const [showSizes, setShowSizes] = useState(false);
+  const sizes = useQuery({ ...volumeSizesQuery(envId), enabled: showSizes });
+  const [search, setSearch] = useState("");
+  const [pruneOpen, setPruneOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const wantPrune = params.get("prune") === "1";
+  useEffect(() => {
+    if (!wantPrune) return;
+    if (canManage) setPruneOpen(true);
+    router.replace(pathname, { scroll: false });
+  }, [wantPrune, canManage, router, pathname]);
+
+  const data = useMemo<Row[]>(() => {
+    const q = search.trim().toLowerCase();
+    return volumes
+      .filter((v) => !q || v.name.toLowerCase().includes(q) || (v.project ?? "").includes(q))
+      .map((v) => ({ ...v, size: sizes.data?.sizes[v.name] ?? null }));
+  }, [volumes, search, sizes.data]);
+
+  const unused = volumes.filter((v) => v.containers === 0);
+  const total = sizes.data ? Object.values(sizes.data.sizes).reduce<number>((s, v) => s + (v ?? 0), 0) : null;
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <>
+      <PageHeader title="Volumes">
+        {canManage && (
+          <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
+            <Trash2Icon data-icon="inline-start" />
+            Prune…
+          </Button>
+        )}
+      </PageHeader>
+
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{volumes.length}</span> volumes
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{unused.length}</span> unused
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{unused.filter((v) => v.anonymous).length}</span> unused anonymous
+        </span>
+        {total !== null && (
+          <span>
+            <span className="font-medium text-foreground tabular-nums">{formatSize(total)}</span> on disk
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <div className="relative w-72">
+          <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={searchRef}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearch("");
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="Search name or stack  /"
+            aria-label="Search volumes"
+            className="h-7 pl-8 text-xs"
+          />
+        </div>
+        <Button variant="outline" size="sm" onClick={() => (showSizes ? void sizes.refetch() : setShowSizes(true))} disabled={sizes.isFetching}>
+          {sizes.isFetching ? <Spinner data-icon="inline-start" /> : <HardDriveIcon data-icon="inline-start" />}
+          {showSizes && sizes.data ? "Refresh sizes" : "Show sizes"}
+        </Button>
+        {sizes.error && (
+          <span className="text-xs text-severity-high">
+            {sizes.error instanceof ApiRequestError ? sizes.error.message : "Couldn't compute sizes"}
+          </span>
+        )}
+        {sizes.data && (
+          <span className="text-xs text-muted-foreground">
+            measured <RelativeTime iso={sizes.data.computedAt} />
+          </span>
+        )}
+        <span className="ml-auto text-xs text-muted-foreground">
+          <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
+        </span>
+      </div>
+
+      <ResourceTable
+        label="Volumes"
+        columns={columns}
+        data={data}
+        grid={GRID}
+        getRowId={(v) => v.name}
+        groupOf={groupOf}
+        groups={GROUPS}
+        onOpen={(v) => router.push(`/env/${envId}/volumes/${encodeURIComponent(v.name)}`)}
+        initialSorting={[{ id: "name", desc: false }]}
+        emptyTitle="No volumes"
+        emptyDescription={volumes.length ? "Nothing matches the search." : "This environment has no volumes."}
+      />
+
+      <PruneDialog envId={envId} envName={envName} kind="volumes" open={pruneOpen} onOpenChange={setPruneOpen} />
+    </>
+  );
+}

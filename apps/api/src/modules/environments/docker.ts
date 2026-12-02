@@ -52,6 +52,25 @@ export interface DockerContainer {
   exec(opts: ExecCreateOptions): Promise<DockerExec>;
 }
 
+/** Docker's prune/list filters: { dangling: ["true"] } (dockerode JSON-encodes them). */
+export type DockerFilters = Record<string, string[]>;
+
+export interface DockerImage {
+  inspect(): Promise<Json>;
+  history(): Promise<Json[]>;
+  remove(opts: { force: boolean; noprune: boolean }): Promise<Json[]>;
+}
+
+export interface DockerVolume {
+  inspect(): Promise<Json>;
+  remove(opts?: { force?: boolean }): Promise<unknown>;
+}
+
+export interface DockerNetwork {
+  inspect(): Promise<Json>;
+  remove(): Promise<unknown>;
+}
+
 /** The slice of dockerode Bulkhead uses; lets tests swap in a fake. */
 export interface DockerClient {
   ping(): Promise<unknown>;
@@ -59,6 +78,18 @@ export interface DockerClient {
   info(): Promise<Json>;
   listContainers(opts: { all: boolean }): Promise<Json[]>;
   getContainer(id: string): DockerContainer;
+  listImages(opts: { all: boolean; digests?: boolean }): Promise<Json[]>;
+  getImage(id: string): DockerImage;
+  /** POST /images/create: resolves with the JSON progress stream. */
+  createImage(opts: { fromImage: string; tag: string; abortSignal?: AbortSignal }): Promise<NodeJS.ReadableStream>;
+  pruneImages(opts: { filters: DockerFilters }): Promise<Json>;
+  listVolumes(opts?: { filters?: DockerFilters }): Promise<Json>;
+  getVolume(name: string): DockerVolume;
+  listNetworks(opts?: { filters?: DockerFilters }): Promise<Json[]>;
+  getNetwork(id: string): DockerNetwork;
+  pruneNetworks(opts: { filters: DockerFilters }): Promise<Json>;
+  /** GET /system/df: disk usage, including volume sizes (can be slow). */
+  df(opts?: { abortSignal?: AbortSignal }): Promise<Json>;
 }
 
 export type DockerClientFactory = (endpoint: string) => DockerClient;

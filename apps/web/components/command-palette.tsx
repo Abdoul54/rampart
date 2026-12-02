@@ -14,8 +14,12 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BoxIcon,
+  ArrowDownToLineIcon,
+  DatabaseIcon,
   ExternalLinkIcon,
   LayersIcon,
+  NetworkIcon,
+  PackageIcon,
   LayoutGridIcon,
   PlayIcon,
   RotateCwIcon,
@@ -39,6 +43,8 @@ import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
 import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
 import { stackApi, stackKeys, stacksQuery } from "@/lib/stacks";
+import { imagesQuery, networksQuery, volumesQuery } from "@/lib/resources";
+import { imageDisplayName } from "@bulkhead/shared";
 
 export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
 
@@ -67,6 +73,9 @@ export function CommandPalette() {
   const canReadStacks = useCan("stacks:read", envId ?? null);
   const canManageStacks = useCan("stacks:manage", envId ?? null);
   const queryClient = useQueryClient();
+  const canReadResources = useCan("resources:read", envId ?? null);
+  const canPull = useCan("images:pull", envId ?? null);
+  const canManageResources = useCan("resources:manage", envId ?? null);
 
   async function verifyIntegrity() {
     setOpenState(false);
@@ -100,6 +109,11 @@ export function CommandPalette() {
     enabled: open && Boolean(envId) && canReadStacks,
   });
   const stacks = stackList?.stacks ?? [];
+  // Resources load only while searching: hosts can have hundreds.
+  const searchResources = open && Boolean(envId) && canReadResources && search.length > 0;
+  const { data: images = [] } = useQuery({ ...imagesQuery(envId ?? ""), enabled: searchResources });
+  const { data: volumes = [] } = useQuery({ ...volumesQuery(envId ?? ""), enabled: searchResources });
+  const { data: networks = [] } = useQuery({ ...networksQuery(envId ?? ""), enabled: searchResources });
 
   /** Deploy from the palette, then follow its output. Stacks running Bulkhead itself need the detail page's confirm. */
   async function deployStack(stackId: string, name: string) {
@@ -262,6 +276,44 @@ export function CommandPalette() {
                         Stacks
                       </CommandItem>
                     )}
+                    {canReadResources && (
+                      <>
+                        <CommandItem value="images list" onSelect={() => go(`/env/${envId}/images`)}>
+                          <PackageIcon />
+                          Images
+                        </CommandItem>
+                        <CommandItem value="volumes list" onSelect={() => go(`/env/${envId}/volumes`)}>
+                          <DatabaseIcon />
+                          Volumes
+                        </CommandItem>
+                        <CommandItem value="networks list" onSelect={() => go(`/env/${envId}/networks`)}>
+                          <NetworkIcon />
+                          Networks
+                        </CommandItem>
+                      </>
+                    )}
+                    {canPull && (
+                      <CommandItem value="pull image docker" onSelect={() => go(`/env/${envId}/images?pull=1`)}>
+                        <ArrowDownToLineIcon />
+                        Pull image…
+                      </CommandItem>
+                    )}
+                    {canManageResources && (
+                      <>
+                        <CommandItem value="prune images unused dangling" onSelect={() => go(`/env/${envId}/images?prune=1`)}>
+                          <Trash2Icon />
+                          Prune images…
+                        </CommandItem>
+                        <CommandItem value="prune volumes unused" onSelect={() => go(`/env/${envId}/volumes?prune=1`)}>
+                          <Trash2Icon />
+                          Prune volumes…
+                        </CommandItem>
+                        <CommandItem value="prune networks unused" onSelect={() => go(`/env/${envId}/networks?prune=1`)}>
+                          <Trash2Icon />
+                          Prune networks…
+                        </CommandItem>
+                      </>
+                    )}
                     {canManageStacks && (
                       <CommandItem value="new stack create compose" onSelect={() => go(`/env/${envId}/stacks/new`)}>
                         <LayersIcon />
@@ -354,6 +406,32 @@ export function CommandPalette() {
                           {st.changedSinceDeploy && <CommandShortcut>changed</CommandShortcut>}
                         </CommandItem>
                       ))}
+                </CommandGroup>
+              )}
+              {searchResources && images.length + volumes.length + networks.length > 0 && (
+                <CommandGroup heading="Resources">
+                  {images
+                    .filter((i) => !i.dangling)
+                    .map((i) => (
+                      <CommandItem key={i.id} value={`image: ${i.tags.join(" ")} ${i.shortId}`} onSelect={() => go(`/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`)}>
+                        <PackageIcon />
+                        Image: <span className="truncate font-mono text-xs">{imageDisplayName(i)}</span>
+                      </CommandItem>
+                    ))}
+                  {volumes
+                    .filter((v) => !v.anonymous)
+                    .map((v) => (
+                      <CommandItem key={v.name} value={`volume: ${v.name}`} onSelect={() => go(`/env/${envId}/volumes/${encodeURIComponent(v.name)}`)}>
+                        <DatabaseIcon />
+                        Volume: <span className="truncate font-mono text-xs">{v.name}</span>
+                      </CommandItem>
+                    ))}
+                  {networks.map((n) => (
+                    <CommandItem key={n.id} value={`network: ${n.name}`} onSelect={() => go(`/env/${envId}/networks/${n.id}`)}>
+                      <NetworkIcon />
+                      Network: <span className="truncate font-mono text-xs">{n.name}</span>
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               )}
               {/* Only while searching, so the unfiltered list stays short. */}

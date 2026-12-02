@@ -1,6 +1,6 @@
 "use client";
 
-import { BoxIcon, LayersIcon, LayoutGridIcon, ScrollTextIcon, ServerIcon } from "lucide-react";
+import { BoxIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScrollTextIcon, ServerIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { NavLink } from "./nav-link";
 
@@ -27,6 +27,20 @@ export function SidebarNav({
           </NavLink>
           <NavLink href={`/env/${envId}/stacks`} icon={<LayersIcon />}>
             Stacks
+          </NavLink>
+        </div>
+      )}
+      {envId && (
+        <div className="flex flex-col gap-px">
+          <span className="px-2 pb-1 text-xs text-muted-foreground">Resources</span>
+          <NavLink href={`/env/${envId}/images`} icon={<PackageIcon />}>
+            Images
+          </NavLink>
+          <NavLink href={`/env/${envId}/volumes`} icon={<DatabaseIcon />}>
+            Volumes
+          </NavLink>
+          <NavLink href={`/env/${envId}/networks`} icon={<NetworkIcon />}>
+            Networks
           </NavLink>
         </div>
       )}

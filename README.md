@@ -105,6 +105,25 @@ Stacks are compose projects that Bulkhead manages (sidebar → Stacks, `n` for a
 - **Not managed by Bulkhead:** compose projects started elsewhere are listed read-only. You can't create a stack with the same name, and there's no adopt.
 - **Runtime:** Bulkhead runs the `docker compose` CLI (`DOCKER_CLI`, default `docker`; it needs the compose plugin) without a shell. It passes `DOCKER_HOST` for the environment and a minimal environment (`PATH`, `HOME`, `DOCKER_CONFIG`, `TMPDIR`, `LANG`), so a compose file can't interpolate Bulkhead's own secrets. The production image must ship the docker CLI and the compose plugin. Without them, stacks can still be edited but not deployed.
 
+### Images, volumes and networks
+
+Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volumes/networks…", or type a name to jump to it). Everything is read live from Docker. Lists are grouped as in use, unused and dangling/anonymous/built-in, and a detail page shows which containers use each one.
+
+- **Permissions** (per environment): `resources:read` (everyone) sees the lists and details. `images:pull` is for operator and admin. `resources:manage` (admin) can remove and prune.
+- **Pull** (`p` on the Images page) runs in the background, one at a time per image reference, and streams condensed progress (milestones and a throttled download summary). A reference without a tag pulls `:latest`, and the dialog says so. The output is kept in memory only. The audit log records `images.pull` (the request) and `images.pull_finished` (status, digest, duration). Pulls still running when the API stops are recorded as `interrupted` at the next start.
+- **Registries:** the Docker daemon does the pull, so it needs network access to the registry. Bulkhead doesn't store registry credentials yet, so private images fail with an explanatory message.
+- **Remove** requires typing the name. An image with several tags, or one used by stopped containers, needs **Force**. Volumes and networks that a container uses can't be removed, nor can Docker's built-in networks (`bridge`, `host`, `none`, …).
+- **Prune** first shows exactly what will be deleted and requires typing the **environment's name**.
+  - Images: dangling only (default) or all unused. This uses Docker's own prune. The size is an upper bound, because layers can be shared.
+  - Volumes: unused **anonymous** volumes by default. Unused named volumes are only included if you tick the box, because databases usually live in them.
+  - Networks: unused custom networks.
+  - Volumes and networks are removed one by one from the previewed list (not with Docker's prune, which on older engines also deletes named volumes). Anything that changed in the meantime is skipped and reported.
+  - The audit row (`images.prune`, `volumes.prune`, `networks.prune`) lists what was deleted and skipped, and the space reclaimed.
+- **Bulkhead's own image, volumes and networks** (those of the container labelled `bulkhead.self=true`, or detected by its container ID) can never be removed, even with force, and they are never included in a prune.
+- **Volume sizes** are computed on demand (**Show sizes**), because Docker has to walk every volume. The call times out after 20 seconds and its result is cached for 60 seconds.
+- **Secrets:** image environment variables and labels, history commands, and volume/network driver options that look like secrets are masked. A volume's host path is only shown to admins.
+- **Socket proxy:** these pages need `IMAGES=1`, `VOLUMES=1` and `NETWORKS=1`. Pull, remove and prune also need `POST=1`, and volume sizes need `SYSTEM=1` (for `/system/df`).
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:

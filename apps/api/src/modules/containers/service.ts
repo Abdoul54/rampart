@@ -1,5 +1,6 @@
 import type { ContainerAction, ContainerSummary } from "@bulkhead/shared";
-import { AppError, errors } from "../../lib/errors.ts";
+import { callDocker, mapDockerError as mapDockerErrorFor } from "../../lib/docker-call.ts";
+import { type AppError, errors } from "../../lib/errors.ts";
 import {
   DOCKER_ACTION_TIMEOUT_MS,
   DOCKER_TIMEOUT_MS,
@@ -16,29 +17,13 @@ import { toContainerStats } from "./stats.ts";
 
 type Json = Record<string, unknown>;
 
-function dockerMessage(error: unknown): string {
-  const e = error as { json?: { message?: unknown }; reason?: unknown; message?: unknown };
-  const message = e?.json?.message ?? e?.reason ?? e?.message ?? "Docker error";
-  return String(message).slice(0, 300);
-}
-
-/** Docker/network failure -> API error. */
+/** Docker/network failure -> API error (404 means the container is gone). */
 export function mapDockerError(error: unknown): AppError {
-  if (error instanceof AppError) return error;
-  const status = (error as { statusCode?: unknown })?.statusCode;
-  if (typeof status !== "number") return errors.dockerUnavailable();
-  if (status === 404) return errors.notFound("Container not found");
-  if (status === 409) return errors.conflict(dockerMessage(error));
-  if (status === 400) return errors.badRequest(dockerMessage(error));
-  return new AppError(502, "internal", `Docker refused the request: ${dockerMessage(error)}`);
+  return mapDockerErrorFor(error, "Container not found");
 }
 
 async function docker<T>(call: () => Promise<T>, ms = DOCKER_TIMEOUT_MS): Promise<T> {
-  try {
-    return await withTimeout(call(), ms);
-  } catch (error) {
-    throw mapDockerError(error);
-  }
+  return callDocker(call, { ms, notFound: "Container not found" });
 }
 
 /** A container that was looked up, ready to act on (and to name in the audit log). */

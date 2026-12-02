@@ -27,6 +27,11 @@ import { join } from "node:path";
 import type { ComposeResult, ComposeRunner, ComposeRunOptions } from "../modules/stacks/compose.ts";
 import { StackJobs } from "../modules/stacks/jobs.ts";
 import { StackService } from "../modules/stacks/service.ts";
+import { FakeResources } from "./fake-resources.ts";
+import { JobRunner } from "../lib/jobs.ts";
+import { ImageService } from "../modules/images/service.ts";
+import { NetworkService } from "../modules/networks/service.ts";
+import { VolumeService } from "../modules/volumes/service.ts";
 
 /**
  * Stands in for the docker compose CLI. Records every run; `handler` decides
@@ -102,6 +107,12 @@ export interface FakeContainerSpec {
   privileged?: boolean;
   user?: string;
   ports?: { IP?: string; PrivatePort: number; PublicPort?: number; Type?: string }[];
+  /** Image id it was created from (default sha256:abc). */
+  imageId?: string;
+  /** Named volumes it mounts. */
+  mounts?: string[];
+  /** Networks it's attached to, by name (default ["bridge"]). */
+  networks?: string[];
 }
 
 /** An in-memory Docker Engine: containers, recorded calls, injectable failures. */
@@ -154,6 +165,17 @@ export class FakeEngine {
   statsMaxInFlight = 0;
   statsCalls = 0;
   systemCpu = 1_000_000_000;
+  /** Images, volumes and networks; usage comes from the containers above. */
+  readonly resources = new FakeResources(() =>
+    [...this.containers.values()].map(({ spec }) => ({
+      id: spec.id,
+      name: spec.name,
+      state: spec.state ?? "running",
+      imageId: spec.imageId ?? "sha256:abc",
+      mounts: spec.mounts ?? [],
+      networks: spec.networks ?? ["bridge"],
+    })),
+  );
 
   add(spec: FakeContainerSpec) {
     const id = spec.id ?? `${spec.name.replace(/[^a-f0-9]/g, "a").padEnd(12, "0")}${"0".repeat(52)}`.slice(0, 64);
@@ -174,7 +196,11 @@ export class FakeEngine {
       Id: spec.id,
       Names: [`/${spec.name}`],
       Image: spec.image ?? "nginx:1.27",
-      ImageID: "sha256:abc",
+      ImageID: spec.imageId ?? "sha256:abc",
+      Mounts: (spec.mounts ?? []).map((name) => ({ Type: "volume", Name: name, Destination: `/mnt/${name}`, RW: true })),
+      NetworkSettings: {
+        Networks: Object.fromEntries((spec.networks ?? ["bridge"]).map((n) => [n, { NetworkID: this.resources.networkId(n) }])),
+      },
       State: state,
       Status: spec.status ?? (state === "running" ? "Up 3 hours" : "Exited (0) 2 days ago"),
       Created: 1_764_000_000,
@@ -223,8 +249,9 @@ export class FakeEngine {
     };
   }
 
-  client(): Pick<DockerClient, "listContainers" | "getContainer"> {
+  client(): Omit<DockerClient, "ping" | "version" | "info"> {
     return {
+      ...this.resources.client(),
       listContainers: async ({ all }) =>
         [...this.containers.values()]
           .filter((c) => all || (c.spec.state ?? "running") === "running")
@@ -346,23 +373,11 @@ export function failingDocker(error: DockerError): DockerClient {
   const fail = async (): Promise<never> => {
     throw error;
   };
-  return {
-    ping: fail,
-    version: fail,
-    info: fail,
-    listContainers: fail,
-    getContainer: () => ({
-      inspect: fail,
-      start: fail,
-      stop: fail,
-      restart: fail,
-      kill: fail,
-      remove: fail,
-      stats: fail,
-      logs: fail,
-      exec: fail,
-    }),
-  };
+  // Every method fails; get*() handles (container, image, ...) fail on every call too.
+  const handle = new Proxy({}, { get: (_t, prop) => (prop === "then" ? undefined : fail) });
+  return new Proxy({} as DockerClient, {
+    get: (_t, prop) => (prop === "then" ? undefined : typeof prop === "string" && prop.startsWith("get") ? () => handle : fail),
+  });
 }
 
 export const errno = (code: string, message = code) => Object.assign(new Error(message), { code });
@@ -378,13 +393,11 @@ export class FakeDocker {
     this.created.push(endpoint);
     const host = () =>
       this.hosts.get(endpoint) ?? failingDocker(errno("ECONNREFUSED", `connect ECONNREFUSED ${endpoint}`));
-    return {
-      ping: () => host().ping(),
-      version: () => host().version(),
-      info: () => host().info(),
-      listContainers: (o) => host().listContainers(o),
-      getContainer: (id) => host().getContainer(id),
-    };
+    // Forward every call to whatever host is registered at call time.
+    return new Proxy({} as DockerClient, {
+      get: (_t, prop) =>
+        prop === "then" ? undefined : (...args: unknown[]) => (host() as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[prop]?.(...args),
+    });
   };
 }
 
@@ -437,6 +450,10 @@ export function createHarness(
     stacksDir,
     now: () => new Date(clock.now),
   });
+  const selfContainerId = opts.selfContainerId ?? null;
+  const images = new ImageService({ db, environments, clients, jobs: new JobRunner<"pull">({ now: () => new Date(clock.now) }), selfContainerId });
+  const volumes = new VolumeService({ environments, clients, selfContainerId, now: () => clock.now });
+  const networks = new NetworkService({ environments, clients, selfContainerId });
   const deps = {
     db,
     config,
@@ -447,6 +464,10 @@ export function createHarness(
     monitor,
     containers,
     stacks,
+    images,
+    volumes,
+    networks,
+    pullLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     stackValidateLimit: { ...(opts.stackValidateLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     sockets: new SocketRegistry({ db, now: () => new Date(clock.now) }),
     ...(opts.execTimeouts ? { execTimeouts: opts.execTimeouts } : {}),
@@ -605,6 +626,9 @@ export function createHarness(
     stacks,
     compose,
     stacksDir,
+    images,
+    volumes,
+    networks,
     sockets: deps.sockets,
     listen,
     openSocket,

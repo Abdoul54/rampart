@@ -48,6 +48,12 @@ export const PERMISSIONS = {
   // Create, edit, deploy a changed file, down, delete: an arbitrary compose
   // file can mount / or run privileged, which is root on the host.
   "stacks:manage": ["admin"],
+  // Images, volumes and networks (checked per environment).
+  "resources:read": ["admin", "operator", "viewer"],
+  // Pulling doesn't run anything; operators already pull in stacks.
+  "images:pull": ["admin", "operator"],
+  // Remove and prune: data loss, admin only.
+  "resources:manage": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

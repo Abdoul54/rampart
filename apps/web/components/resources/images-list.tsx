@@ -1,0 +1,233 @@
+"use client";
+
+import { type ImagePullJob, type ImageSummary, imageDisplayName } from "@bulkhead/shared";
+import { Button } from "@bulkhead/ui/components/button";
+import { Input } from "@bulkhead/ui/components/input";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowDownToLineIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RelativeTime } from "@/components/relative-time";
+import { PageHeader } from "@/components/shell/page-header";
+import { useCan } from "@/lib/permissions";
+import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
+import { PruneDialog } from "./prune-dialog";
+import { PullDialog } from "./pull-dialog";
+import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+
+const GROUPS = ["In use", "Unused", "Dangling"] as const;
+const groupOf = (i: ImageSummary) => (i.containers > 0 ? "In use" : i.dangling ? "Dangling" : "Unused");
+
+const col = resourceColumns<ImageSummary>();
+const columns = col.columns([
+  col.accessor((i) => imageDisplayName(i), {
+    id: "name",
+    header: "Image",
+    sortFn: "alphanumeric",
+    cell: (info) => {
+      const i = info.row.original;
+      return (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={i.dangling ? "truncate font-mono text-xs text-muted-foreground" : "truncate font-mono text-xs text-foreground"}>
+            {i.dangling ? "<none>" : info.getValue()}
+          </span>
+          {i.tags.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">+{i.tags.length - 1}</span>}
+          {i.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Bulkhead</span>}
+        </span>
+      );
+    },
+  }),
+  col.accessor("shortId", {
+    header: "ID",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor("size", {
+    header: "Size",
+    sortFn: "basic",
+    cell: (info) => <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatSize(info.getValue())}</span>,
+  }),
+  col.accessor((i) => i.created ?? "", {
+    id: "created",
+    header: "Created",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <span className="text-xs text-muted-foreground">
+        <RelativeTime iso={info.row.original.created} fallback="—" />
+      </span>
+    ),
+  }),
+  col.accessor("containers", {
+    header: "Containers",
+    sortFn: "basic",
+    cell: (info) => {
+      const i = info.row.original;
+      if (!i.containers) return <span className="text-xs text-muted-foreground">—</span>;
+      return (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {i.containers}
+          {i.runningContainers !== i.containers && ` (${i.runningContainers} running)`}
+        </span>
+      );
+    },
+  }),
+]);
+
+const GRID = "grid-cols-[minmax(12rem,2fr)_7.5rem_6rem_7rem_8rem]";
+
+export function ImagesList({ envId, envName, initial }: { envId: string; envName: string; initial: ImageSummary[] }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const canPull = useCan("images:pull", envId);
+  const canManage = useCan("resources:manage", envId);
+  const { data: images } = useQuery({ ...imagesQuery(envId), initialData: initial });
+  const { data: pulls = [] } = useQuery({ ...pullsQuery(envId), enabled: canPull });
+  const [search, setSearch] = useState("");
+  const [pullOpen, setPullOpen] = useState(false);
+  const [following, setFollowing] = useState<ImagePullJob | null>(null);
+  const [pruneOpen, setPruneOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const running = pulls.filter((p) => p.status === "running");
+
+  // ⌘K opens these through the URL (?pull=1, ?prune=1).
+  const wantPull = params.get("pull") === "1";
+  const wantPrune = params.get("prune") === "1";
+  useEffect(() => {
+    if (!wantPull && !wantPrune) return;
+    if (wantPull && canPull) setPullOpen(true);
+    if (wantPrune && canManage) setPruneOpen(true);
+    router.replace(pathname, { scroll: false });
+  }, [wantPull, wantPrune, canPull, canManage, router, pathname]);
+
+  const data = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return q ? images.filter((i) => i.tags.some((t) => t.toLowerCase().includes(q)) || i.id.includes(q)) : images;
+  }, [images, search]);
+
+  const totals = useMemo(() => {
+    const unused = images.filter((i) => i.containers === 0);
+    return {
+      size: images.reduce((s, i) => s + i.size, 0),
+      unused: unused.length,
+      unusedSize: unused.reduce((s, i) => s + i.size, 0),
+      dangling: images.filter((i) => i.dangling).length,
+    };
+  }, [images]);
+
+  // p: pull, /: search.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (event.key === "/") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === "p" && canPull) {
+        event.preventDefault();
+        setFollowing(null);
+        setPullOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canPull]);
+
+  return (
+    <>
+      <PageHeader title="Images">
+        {canManage && (
+          <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
+            <Trash2Icon data-icon="inline-start" />
+            Prune…
+          </Button>
+        )}
+        {canPull && (
+          <Button
+            size="sm"
+            onClick={() => {
+              setFollowing(null);
+              setPullOpen(true);
+            }}
+          >
+            <ArrowDownToLineIcon data-icon="inline-start" />
+            Pull image
+            <kbd className="ml-1 font-mono text-[10px] text-primary-foreground/70">P</kbd>
+          </Button>
+        )}
+      </PageHeader>
+
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{images.length}</span> images
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{formatSize(totals.size)}</span> total
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{totals.unused}</span> unused ({formatSize(totals.unusedSize)})
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{totals.dangling}</span> dangling
+        </span>
+        {running.length > 0 && (
+          <span className="ml-auto flex items-center gap-2">
+            <span aria-hidden="true" className="size-2 rounded-full bg-status-running" />
+            {running.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="font-mono underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => {
+                  setFollowing(p);
+                  setPullOpen(true);
+                }}
+              >
+                pulling {p.ref}
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <div className="relative w-72">
+          <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={searchRef}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setSearch("");
+                e.currentTarget.blur();
+              }
+            }}
+            placeholder="Search tag or id  /"
+            aria-label="Search images"
+            className="h-7 pl-8 text-xs"
+          />
+        </div>
+        <span className="ml-auto text-xs text-muted-foreground">
+          <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
+        </span>
+      </div>
+
+      <ResourceTable
+        label="Images"
+        columns={columns}
+        data={data}
+        grid={GRID}
+        getRowId={(i) => i.id}
+        groupOf={groupOf}
+        groups={GROUPS}
+        onOpen={(i) => router.push(`/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`)}
+        initialSorting={[{ id: "name", desc: false }]}
+        emptyTitle="No images"
+        emptyDescription={images.length ? "Nothing matches the search." : "Pull one to get started."}
+      />
+
+      <PullDialog envId={envId} open={pullOpen} onOpenChange={setPullOpen} follow={following} />
+      <PruneDialog envId={envId} envName={envName} kind="images" open={pruneOpen} onOpenChange={setPruneOpen} />
+    </>
+  );
+}

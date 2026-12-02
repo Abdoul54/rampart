@@ -14,6 +14,10 @@ import { SocketRegistry } from "./lib/ws/registry.ts";
 import { CliComposeRunner } from "./modules/stacks/compose.ts";
 import { StackJobs } from "./modules/stacks/jobs.ts";
 import { recordInterruptedJobs, StackService } from "./modules/stacks/service.ts";
+import { JobRunner } from "./lib/jobs.ts";
+import { ImageService, recordInterruptedPulls } from "./modules/images/service.ts";
+import { NetworkService } from "./modules/networks/service.ts";
+import { VolumeService } from "./modules/volumes/service.ts";
 
 const { config, db, auth } = bootstrap();
 
@@ -21,12 +25,16 @@ const setup = new SetupService({ db, auth });
 const clients = new DockerClients();
 const monitor = new HealthMonitor({ db, clients });
 const environments = new EnvironmentService({ db, monitor, clients });
+const selfContainerId = detectSelfContainerId();
 const containers = new ContainerService({
   environments,
   clients,
   sampler: new StatsSampler(),
-  selfContainerId: detectSelfContainerId(),
+  selfContainerId,
 });
+const images = new ImageService({ db, environments, clients, jobs: new JobRunner<"pull">(), selfContainerId });
+const volumes = new VolumeService({ environments, clients, selfContainerId });
+const networks = new NetworkService({ environments, clients, selfContainerId });
 
 const stacks = new StackService({
   db,
@@ -59,7 +67,7 @@ if (setupToken) {
 }
 
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, sockets });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, sockets });
 monitor.start();
 sockets.start();
 
@@ -70,8 +78,9 @@ app.injectWebSocket(server);
 
 // Shells left by a previous process (crash, restart): kill them, close their audit trail.
 void reapOrphanedExecSessions({ db, environments, clients });
-// Compose jobs cut short by a crash or restart: close their audit trail.
+// Compose jobs and pulls cut short by a crash or restart: close their audit trail.
 recordInterruptedJobs(db);
+recordInterruptedPulls(db);
 
 function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
@@ -81,8 +90,9 @@ function shutdown(signal: string) {
   sockets.closeAll();
   // Stop running compose commands; their jobs are recorded as interrupted.
   stacks.jobs.abortAll();
+  images.jobs.abortAll();
   server.close(() => {
-    void stacks.jobs.settle(8_000).then(() => {
+    void Promise.all([stacks.jobs.settle(8_000), images.jobs.settle(8_000)]).then(() => {
       db.$client.close();
       process.exit(0);
     });

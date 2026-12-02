@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { JobInfo, JobMessage, JobStatus } from "./jobs.ts";
 
 /**
  * A stack is a compose project Bulkhead manages: its name is the compose
@@ -56,20 +57,9 @@ export type UpdateStackInput = z.infer<typeof updateStackSchema>;
 
 export const STACK_JOB_KINDS = ["deploy", "redeploy", "pull", "stop", "start", "down"] as const;
 export type StackJobKind = (typeof STACK_JOB_KINDS)[number];
-export type StackJobStatus = "running" | "succeeded" | "failed" | "interrupted";
+export type StackJobStatus = JobStatus;
 
-export interface StackJob {
-  id: string;
-  kind: StackJobKind;
-  status: StackJobStatus;
-  startedAt: string;
-  finishedAt: string | null;
-  exitCode: number | null;
-  /** Who started it (display name). */
-  startedBy: string | null;
-  /** Short failure reason when compose couldn't run at all. */
-  error: string | null;
-}
+export type StackJob = JobInfo<StackJobKind>;
 
 /** running: every container up; partial: some; stopped: none up; down: no containers; unknown: Docker unreachable. */
 export type StackStatus = "running" | "partial" | "stopped" | "down" | "unknown";
@@ -140,11 +130,7 @@ export interface StackIssue {
 export type StackValidation = { ok: true; services: string[] } | { ok: false; issues: StackIssue[] };
 
 /** Server -> client messages on a job output socket. */
-export type StackJobMessage =
-  | { type: "job"; job: StackJob }
-  | { type: "lines"; lines: string[] }
-  | { type: "skipped"; count: number }
-  | { type: "finished"; job: StackJob };
+export type StackJobMessage = JobMessage<StackJob>;
 
 /** Variable names in a .env text (KEY=value lines; comments and blanks skipped). */
 export function envFileNames(text: string): string[] {

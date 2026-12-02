@@ -4,6 +4,8 @@ export * from "./containers.ts";
 export * from "./environments.ts";
 export * from "./errors.ts";
 export * from "./health.ts";
+export * from "./jobs.ts";
+export * from "./resources.ts";
 export * from "./streams.ts";
 export * from "./rbac.ts";
 export * from "./stacks.ts";

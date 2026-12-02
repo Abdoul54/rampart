@@ -107,3 +107,19 @@ function walk(node: unknown, key: string): unknown {
 export function redactInspect(raw: Record<string, unknown>): Record<string, unknown> {
   return walk(raw, "") as Record<string, unknown>;
 }
+
+/** k=v pairs inside a comma-separated option string (mount options: "addr=x,username=u,password=p"). */
+const OPTION_PAIR = /(^|,)([^=,]+)=([^,]*)/g;
+
+/**
+ * Driver/mount options (volume `o`, network driver options). A secret-looking
+ * key masks the whole value; inside comma-separated options each secret pair is masked.
+ */
+export function redactOption(key: string, value: string): RedactableValue & { key: string } {
+  if (value !== "" && isSecretKey(key)) return { key, value: MASK, redacted: true };
+  const masked = value.replace(OPTION_PAIR, (whole, lead: string, k: string, v: string) =>
+    v !== "" && isSecretKey(k) ? `${lead}${k}=${MASK}` : whole,
+  );
+  const inline = redactInline(masked);
+  return { key, value: inline.value, redacted: inline.value !== value };
+}
