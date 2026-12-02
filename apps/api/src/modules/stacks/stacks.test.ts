@@ -169,6 +169,38 @@ describe("creating and editing stacks", () => {
     expect(everything).not.toContain("pg-s3cret-42");
     expect(h.auditRows().filter((r) => r.action === "stacks.update").map((r) => r.metadata.envChanged)).toEqual([false, true, true]);
   });
+
+  it("masks .env values that compose echoes back in validation errors, job output and job errors", async () => {
+    const { h, req, create, finished } = await setup();
+    const env = `${ENV_TEXT}DATABASE_URL=postgres://app:url-s3cret-7@db/app\nPORT=8080\n`;
+    // Compose reports errors after interpolation: "invalid containerPort: <value>".
+    let fail = false;
+    h.compose.handler = (opts) => {
+      opts.onLine?.("invalid containerPort: tok-s3cret-99 (from pg-s3cret-42) on 0.0.0.0:8080");
+      opts.onLine?.("dial postgres://app:url-s3cret-7@db/app failed");
+      return fail ? { exitCode: 1, error: "exited: pg-s3cret-42" } : { exitCode: 0 };
+    };
+    const stack = await create("shop", { env });
+    fail = true;
+    const bad = await json(await req("admin", "/validate", { json: { composeYaml: YAML, stackId: stack.id } }));
+    expect(bad.result.ok).toBe(false);
+    const put = await req("admin", `/${stack.id}`, { method: "PUT", json: { composeYaml: YAML } });
+    expect(put.status).toBe(400);
+    const putBody = await put.text();
+
+    fail = true;
+    await req("admin", `/${stack.id}/deploy`, { json: {} });
+    const job = await finished(stack.id);
+    expect(job?.status).toBe("failed");
+    const output = h.stacks.jobs.subscribe(stack.id, () => {})?.backlog ?? [];
+    expect(output).toContain("invalid containerPort: •••••• (from ••••••) on 0.0.0.0:8080");
+    expect(output).toContain("dial •••••• failed");
+
+    const everything = JSON.stringify([bad, putBody, output, job, h.auditRows()]);
+    for (const secret of ["tok-s3cret-99", "pg-s3cret-42", "url-s3cret-7"]) expect(everything).not.toContain(secret);
+    // Values that aren't secrets (PORT) stay readable, as in container env.
+    expect(everything).toContain("0.0.0.0:8080");
+  });
 });
 
 describe("compose jobs", () => {

@@ -25,6 +25,7 @@ import { writeAudit } from "../audit/service.ts";
 import type { ContainerService } from "../containers/service.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
+import { envScrubber } from "./env-scrub.ts";
 import { checkComposeFile } from "./compose-file.ts";
 import type { JobOutcome, StackJobs } from "./jobs.ts";
 
@@ -225,6 +226,7 @@ export class StackService {
     const dir = join(this.#stacksDir, ".validate", randomUUID());
     try {
       await this.#writeFiles(dir, { composeYaml: input.composeYaml, envFile: input.env });
+      const scrub = envScrubber(input.env);
       const output: string[] = [];
       const result = await this.#runner.run({
         endpoint: env.endpoint,
@@ -232,14 +234,14 @@ export class StackService {
         dir,
         args: ["config", "--quiet"],
         onLine: (line) => {
-          if (line.trim() && output.length < 20) output.push(line.trim());
+          if (line.trim() && output.length < 20) output.push(scrub(line.trim()));
         },
         timeoutMs: COMPOSE_QUICK_TIMEOUT_MS,
       });
       if (result.exitCode === 0 && !result.error) return { ok: true, services: check.services };
       const issues: StackIssue[] = output.length
         ? output.map((message) => ({ message }))
-        : [{ message: result.error ?? "docker compose rejected the file" }];
+        : [{ message: scrub(result.error ?? "docker compose rejected the file") }];
       return { ok: false, issues };
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -372,6 +374,7 @@ export class StackService {
     await this.#writeFiles(dir, row);
     const steps = stepsFor(kind, opts);
     const started = Date.now();
+    const scrub = envScrubber(row.envFile);
 
     const job = this.#jobs.start(
       id,
@@ -380,9 +383,16 @@ export class StackService {
       async ({ line, signal }): Promise<JobOutcome> => {
         for (const args of steps) {
           line(`$ docker compose ${args.join(" ")}`);
-          const result = await this.#runner.run({ endpoint: env.endpoint, project: row.name, dir, args, onLine: line, signal });
+          const result = await this.#runner.run({
+            endpoint: env.endpoint,
+            project: row.name,
+            dir,
+            args,
+            onLine: (text) => line(scrub(text)),
+            signal,
+          });
           if (result.error || result.exitCode !== 0) {
-            return { status: "failed", exitCode: result.exitCode, error: result.error };
+            return { status: "failed", exitCode: result.exitCode, error: result.error === undefined ? undefined : scrub(result.error) };
           }
         }
         return { status: "succeeded", exitCode: 0 };
