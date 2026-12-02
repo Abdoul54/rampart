@@ -69,7 +69,7 @@ packages/
 10. **Dashboard**: overview of hosts, containers, open findings, criticals, recent activity
 
 ### Phase 2: DevSecOps depth
-Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting
+Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting · Terminal session recording (opt-in setting, off by default)
 
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)

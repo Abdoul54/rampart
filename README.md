@@ -73,6 +73,19 @@ Anchoring the chain head outside Bulkhead (syslog, webhook) closes both gaps and
 
 **Retention:** none yet. Everything is kept. A retention setting is planned for Phase 2.
 
+### Logs and terminal
+
+Containers have **Logs** and **Terminal** tabs (also ⌘K → "Logs: <name>", "Terminal: <name>"). Both run over WebSockets under `/ws/*`.
+
+- **Permissions** (per environment): `containers:logs` is for operator and admin, not viewers, because logs often contain secrets. `containers:exec` is admin only. Tabs you can't use are hidden.
+- **Logs:** the last 500 lines, then live, with stdout/stderr tagged (stderr is tinted). The browser keeps at most 10,000 lines. If it falls behind, the server drops lines and shows "skipped N lines" instead of buffering without limit. You can pause, search (`/`), toggle follow (`f`), filter by stream, and turn on timestamps or line wrapping. **Download** uses the same filters, is capped at 100,000 lines / 20 MB, and is audited (`logs.downloaded`). Opening a stream is audited once with its options (`logs.opened`).
+- **Terminal:** pick `sh` (default), `bash` or `ash`, and optionally a user (otherwise the container's default user). Nothing connects until you click **Connect**. A banner warns when the container is privileged or the shell runs as root. Keystrokes and output are **never recorded**; the audit log has `exec.started` (shell, user) and `exec.ended` (duration, exit reason). Session recording is a planned Phase 2 setting.
+- **Limits:** a terminal closes after 15 minutes without input and after 1 hour in any case, with a warning a minute (or five) before. Each user can have 10 log streams and 3 terminals open; connection attempts are rate-limited.
+- **Nothing lingers.** Docker keeps an exec's processes running when its connection drops, so when a terminal ends for any reason, Bulkhead runs a cleanup in the container that kills the shell's process session and every process carrying the session's marker variable, including ones started with `setsid` or `nohup`. It runs as root first, then as the session's user when that isn't root (root can't see other users' environment without `CAP_SYS_PTRACE`). If the API restarts mid-session, it finds `exec.started` entries without an `exec.ended` at startup, cleans up only those containers, and records `exec.ended` with reason `api_restart`. Zombie entries can remain in containers whose PID 1 doesn't reap children (e.g. `sleep infinity`); those hold no resources.
+- **Bulkhead's own container** can never be exec'd into, with or without `force`: it holds the Docker socket, which is root on the host.
+- **Security:** the session cookie is checked on upgrade, and so is the `Origin` header (against `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS`), which blocks cross-site WebSocket hijacking. Open sockets are closed when you sign out, your session is revoked, or your role changes, and access is re-checked every 30 seconds.
+- **Dev:** the web app connects to the API's port directly (`ws://<host>:3000`, from `PORT_API`). In production it's same-origin.
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:
@@ -88,6 +101,7 @@ It uses the same database and config as the API (`apps/api/.env`, `BULKHEAD_DATA
 
 - **Audit log:** every POST/PUT/PATCH/DELETE is recorded in `audit_log` (user, action, target, IP, outcome), including refused requests, logins (successful and failed) and logouts. Request bodies are never stored. Unauthenticated failures are capped at one row per IP per minute, with a count of what was dropped. SQLite triggers reject UPDATE and DELETE on the table.
 - **RBAC:** roles are `admin`, `operator` and `viewer`, granted globally or per environment. Every API route needs `requirePermission()` / `requireAuth()` or an explicit public exemption, and a test enforces this.
+- **WebSockets:** authenticated by the session cookie, Origin-checked, capped per user and closed when access ends. Terminal input and output are never stored.
 - **Sessions:** last 8 hours and slide while you're active. No cookie cache, so revoking a session or changing roles takes effect immediately.
 - **Client IP:** taken from the socket. Set `TRUST_PROXY=true` only behind exactly one reverse proxy.
 

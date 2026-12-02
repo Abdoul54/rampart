@@ -9,6 +9,8 @@ import {
 } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { containerIdentity, envValue, isSelfContainer, toContainerDetail, toContainerSummary } from "./schema.ts";
+import type { LogLine } from "@bulkhead/shared";
+import { createLogParser } from "../logs/demux.ts";
 import type { StatsSampler } from "./stats.ts";
 import { toContainerStats } from "./stats.ts";
 
@@ -157,6 +159,45 @@ export class ContainerService {
     // Not one-shot: Docker samples twice (~1 s) so CPU % is accurate immediately.
     const raw = await docker(() => prepared.container.stats({ stream: false }));
     return toContainerStats(raw, this.#now());
+  }
+
+  /** Logs as text (no follow), capped by lines and bytes. */
+  async downloadLogs(
+    prepared: PreparedContainer,
+    q: { tail: number; since?: string | undefined; until?: string | undefined; timestamps: boolean; stdout: boolean; stderr: boolean },
+    maxBytes = 20 * 1024 * 1024,
+  ) {
+    const toUnix = (v?: string) => (v ? (/^\d+$/.test(v) ? Number(v) : Math.floor(Date.parse(v) / 1000)) : undefined);
+    const since = toUnix(q.since);
+    const until = toUnix(q.until);
+    const raw = await docker(() =>
+      prepared.container.logs({
+        follow: false,
+        stdout: q.stdout,
+        stderr: q.stderr,
+        tail: q.tail,
+        timestamps: q.timestamps,
+        ...(since && Number.isFinite(since) ? { since } : {}),
+        ...(until && Number.isFinite(until) ? { until } : {}),
+      }),
+    );
+    const tty = (prepared.raw.Config as { Tty?: boolean } | undefined)?.Tty === true;
+    const out: string[] = [];
+    let bytes = 0;
+    let truncated = false;
+    const parser = createLogParser({ tty, timestamps: q.timestamps }, (l: LogLine) => {
+      if (truncated) return;
+      const text = `${l.ts ? `${l.ts} ` : ""}${l.stream} ${l.line}\n`;
+      bytes += Buffer.byteLength(text);
+      if (bytes > maxBytes) {
+        truncated = true;
+        return;
+      }
+      out.push(text);
+    });
+    parser.push(Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw)));
+    parser.end();
+    return { text: out.join(""), lines: out.length, truncated };
   }
 
   async statsList(envId: string) {

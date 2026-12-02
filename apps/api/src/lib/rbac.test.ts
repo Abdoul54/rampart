@@ -146,6 +146,7 @@ describe("deny by default: every route is guarded", () => {
     "GET /api/auth/*", // Better Auth: authenticates itself
     "POST /api/auth/*",
     "ALL /api/*", // 404 for unknown API paths (+ API-wide middleware)
+    "ALL /ws/*", // 404 for unknown socket paths (+ socket-wide middleware)
     "ALL *", // UI proxy to Next; pages call the API, which enforces auth
     "ALL /*", // global middleware registered with app.use(fn), not a route
   ]);

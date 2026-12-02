@@ -5,7 +5,8 @@ import type { AppEnv } from "../../lib/context.ts";
 import { rateLimit } from "../../lib/rate-limit.ts";
 import { requirePermission } from "../../lib/rbac.ts";
 import { validate } from "../../lib/validate.ts";
-import { auditAction } from "../audit/middleware.ts";
+import { logDownloadQuerySchema } from "@bulkhead/shared";
+import { auditAction, auditRead } from "../audit/middleware.ts";
 import { annotateAudit } from "../audit/service.ts";
 import {
   containerActionSchema,
@@ -74,6 +75,26 @@ export function containerRoutes(deps: ContainerRouteDeps) {
       const { envId, id } = c.req.valid("param");
       return c.json({ stats: await containers.stats(await containers.prepare(envId, id)) });
     })
+    .get(
+      "/:id/logs",
+      auditRead("logs.downloaded"),
+      requirePermission("containers:logs", ENV),
+      validate("param", params),
+      validate("query", logDownloadQuerySchema),
+      async (c) => {
+        const { envId, id } = c.req.valid("param");
+        const query = c.req.valid("query");
+        const prepared = await containers.prepare(envId, id);
+        const { text, lines, truncated } = await containers.downloadLogs(prepared, query);
+        auditTarget(c, prepared, { options: query, lines, truncated });
+        const stamp = new Date().toISOString().replaceAll(":", "-").slice(0, 19);
+        c.header("Content-Type", "text/plain; charset=utf-8");
+        c.header("Content-Disposition", `attachment; filename="${prepared.name}-${stamp}.log"`);
+        c.header("Cache-Control", "no-store");
+        c.header("X-Bulkhead-Log-Truncated", String(truncated));
+        return c.body(text);
+      },
+    )
     .post(
       "/:id/env/reveal",
       auditAction("containers.reveal_env"),

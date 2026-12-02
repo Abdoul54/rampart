@@ -1,4 +1,5 @@
 import type { Db } from "@bulkhead/db";
+import { createNodeWebSocket } from "@hono/node-ws";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { contextStorage } from "hono/context-storage";
@@ -10,6 +11,9 @@ import type { AppEnv } from "./lib/context.ts";
 import { errors, onError, onNotFound } from "./lib/errors.ts";
 import { proxyToNext } from "./lib/next-proxy.ts";
 import { sessionMiddleware } from "./lib/session.ts";
+import type { SocketRegistry } from "./lib/ws/registry.ts";
+import { mountSocketRoutes } from "./lib/ws/routes.ts";
+import type { ExecTimeouts } from "./modules/exec/session.ts";
 import { UnauthenticatedAuditLimiter } from "./modules/audit/limiter.ts";
 import { auditMiddleware } from "./modules/audit/middleware.ts";
 import { AuditService } from "./modules/audit/query.ts";
@@ -32,6 +36,11 @@ export interface AppDeps {
   environments: EnvironmentService;
   monitor: HealthMonitor;
   containers: ContainerService;
+  sockets: SocketRegistry;
+  /** Injected in tests. */
+  execTimeouts?: ExecTimeouts;
+  /** Injected in tests. */
+  wsConnectLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   auditExportCap?: number;
   /** Injected in tests. */
@@ -98,14 +107,13 @@ export function mountCore(app: Hono<AppEnv>, deps: AppDeps): void {
 
   // Order matters: audit wraps everything below, so requests rejected by the
   // body limit, auth or permission checks are still recorded.
-  app.use(
-    "/api/*",
-    auditMiddleware({
-      db: deps.db,
-      limiter: deps.auditLimiter ?? new UnauthenticatedAuditLimiter(),
-      ...(deps.now ? { now: deps.now } : {}),
-    }),
-  );
+  const audit = auditMiddleware({
+    db: deps.db,
+    limiter: deps.auditLimiter ?? new UnauthenticatedAuditLimiter(),
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  app.use("/api/*", audit);
+  app.use("/ws/*", audit);
   app.use(
     "/api/*",
     bodyLimit({
@@ -116,22 +124,48 @@ export function mountCore(app: Hono<AppEnv>, deps: AppDeps): void {
     }),
   );
   app.use("/api/*", sessionMiddleware(deps));
+  app.use("/ws/*", sessionMiddleware(deps));
 
-  app.on(["GET", "POST"], "/api/auth/*", authHandler(deps.auth));
+  const handleAuth = authHandler(deps.auth);
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    const res = await handleAuth(c);
+    // Sign-out, session revocation, password change...: re-check this user's
+    // open sockets right away instead of waiting for the periodic check.
+    const user = c.get("user");
+    if (c.req.method === "POST" && user && res.status < 400) deps.sockets.revalidateUser(user.id);
+    return res;
+  });
 }
 
 export function createApp(deps: AppDeps) {
   const app = new Hono<AppEnv>();
+  const ws = createNodeWebSocket({ app });
+  // Terminal input is keystrokes and log sockets receive nothing: don't let a
+  // client make the server buffer ws's default 100 MiB per message.
+  ws.wss.options.maxPayload = 64 * 1024;
+
   mountCore(app, deps);
   app.route("/", buildApi(deps));
+  mountSocketRoutes(app, {
+    db: deps.db,
+    containers: deps.containers,
+    sockets: deps.sockets,
+    upgradeWebSocket: ws.upgradeWebSocket,
+    origins: [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins],
+    ...(deps.execTimeouts ? { execTimeouts: deps.execTimeouts } : {}),
+    ...(deps.wsConnectLimit ? { connectRateLimit: deps.wsConnectLimit } : {}),
+  });
 
-  // Unknown API paths must 404 here, never fall through to the UI proxy.
+  // Unknown API and socket paths must 404 here, never fall through to the UI proxy.
   app.all("/api/*", () => {
+    throw errors.notFound();
+  });
+  app.all("/ws/*", () => {
     throw errors.notFound();
   });
   app.all("*", proxyToNext(deps.config.nextInternalUrl));
 
-  return app;
+  return Object.assign(app, { injectWebSocket: ws.injectWebSocket });
 }
 
 export type AppType = ReturnType<typeof buildApi>;

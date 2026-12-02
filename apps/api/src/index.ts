@@ -9,6 +9,8 @@ import { StatsSampler } from "./modules/containers/stats.ts";
 import { DockerClients } from "./modules/environments/docker.ts";
 import { HealthMonitor } from "./modules/environments/health.ts";
 import { EnvironmentService } from "./modules/environments/service.ts";
+import { reapOrphanedExecSessions } from "./modules/exec/reaper.ts";
+import { SocketRegistry } from "./lib/ws/registry.ts";
 
 const { config, db, auth } = bootstrap();
 
@@ -44,16 +46,25 @@ if (setupToken) {
   );
 }
 
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers });
+const sockets = new SocketRegistry({ db });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, sockets });
 monitor.start();
+sockets.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`[api] Bulkhead API listening on http://${info.address}:${info.port}`);
 });
+app.injectWebSocket(server);
+
+// Shells left by a previous process (crash, restart): kill them, close their audit trail.
+void reapOrphanedExecSessions({ db, environments, clients });
 
 function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
   monitor.stop();
+  sockets.stop();
+  // Ends open terminals (killing their shells) and log streams.
+  sockets.closeAll();
   server.close(() => {
     db.$client.close();
     process.exit(0);

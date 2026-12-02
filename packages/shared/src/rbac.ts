@@ -36,6 +36,10 @@ export const PERMISSIONS = {
   "containers:read": ["admin", "operator", "viewer"],
   "containers:operate": ["admin", "operator"],
   "containers:manage": ["admin"],
+  // Logs often contain secrets, so not viewers.
+  "containers:logs": ["admin", "operator"],
+  // A shell in a container: admin only.
+  "containers:exec": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

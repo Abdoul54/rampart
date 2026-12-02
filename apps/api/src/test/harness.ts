@@ -8,7 +8,15 @@ import { createAuth } from "../lib/auth.ts";
 import type { AppEnv } from "../lib/context.ts";
 import { UnauthenticatedAuditLimiter } from "../modules/audit/limiter.ts";
 import { SetupService } from "../modules/auth/service.ts";
-import { type DockerClient, DockerClients } from "../modules/environments/docker.ts";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { type Duplex, duplexPair, PassThrough } from "node:stream";
+import { serve } from "@hono/node-server";
+import { WebSocket } from "ws";
+import { SocketRegistry } from "../lib/ws/registry.ts";
+import type { ExecTimeouts } from "../modules/exec/session.ts";
+import { type DockerClient, DockerClients, type ExecCreateOptions } from "../modules/environments/docker.ts";
+import { CLEANUP_SCRIPT } from "../modules/exec/wrapper.ts";
 import { HealthMonitor } from "../modules/environments/health.ts";
 import { EnvironmentService } from "../modules/environments/service.ts";
 import { ContainerService } from "../modules/containers/service.ts";
@@ -57,11 +65,54 @@ export interface FakeContainerSpec {
   entrypoint?: string[] | null;
   healthcheck?: string[];
   health?: "healthy" | "unhealthy" | "starting";
+  tty?: boolean;
+  privileged?: boolean;
+  user?: string;
   ports?: { IP?: string; PrivatePort: number; PublicPort?: number; Type?: string }[];
 }
 
 /** An in-memory Docker Engine: containers, recorded calls, injectable failures. */
+/** An exec created on the fake engine: what was asked for, and its live state. */
+export interface FakeExecRecord {
+  id: string;
+  containerId: string;
+  opts: ExecCreateOptions;
+  isCleanup: boolean;
+  running: boolean;
+  exitCode: number | null;
+  resizes: { w: number; h: number }[];
+  /** The test's end of the shell's attached stream. */
+  peer?: Duplex;
+  input: Buffer[];
+}
+
 export class FakeEngine {
+  readonly logStreams = new Map<string, PassThrough>();
+  readonly logBuffers = new Map<string, Buffer>();
+  readonly logCalls: { id: string; opts: Record<string, unknown> }[] = [];
+  readonly execs: FakeExecRecord[] = [];
+  /** What the fake shell prints on start: the wrapper's PID marker, then a prompt. */
+  shellGreeting = "BULKHEAD_PID=42\r\n/ # ";
+  failNextExecStart: Error | null = null;
+
+  /** The follow stream of a container's logs (created on first use). */
+  logStream(id: string): PassThrough {
+    let stream = this.logStreams.get(id);
+    if (!stream) {
+      stream = new PassThrough();
+      this.logStreams.set(id, stream);
+    }
+    return stream;
+  }
+
+  shells(): FakeExecRecord[] {
+    return this.execs.filter((e) => !e.isCleanup);
+  }
+
+  cleanups(): FakeExecRecord[] {
+    return this.execs.filter((e) => e.isCleanup);
+  }
+
   readonly containers = new Map<string, { spec: Required<Pick<FakeContainerSpec, "id" | "name">> & FakeContainerSpec; cpuTotal: number }>();
   readonly calls: { id: string; op: string; opts?: unknown }[] = [];
   readonly failNext = new Map<string, DockerError>();
@@ -109,6 +160,7 @@ export class FakeEngine {
       RestartCount: 0,
       State: {
         Status: spec.state ?? "running",
+        Running: (spec.state ?? "running") === "running",
         StartedAt: "2026-11-30T09:00:00Z",
         FinishedAt: "0001-01-01T00:00:00Z",
         ExitCode: 0,
@@ -121,14 +173,15 @@ export class FakeEngine {
         Cmd: spec.cmd ?? [],
         Entrypoint: spec.entrypoint ?? null,
         Labels: spec.labels ?? {},
-        User: "",
+        User: spec.user ?? "",
+        Tty: spec.tty ?? false,
         ...(spec.healthcheck ? { Healthcheck: { Test: spec.healthcheck } } : {}),
       },
       HostConfig: {
         RestartPolicy: { Name: "unless-stopped", MaximumRetryCount: 0 },
         Memory: 0,
         NanoCpus: 0,
-        Privileged: false,
+        Privileged: spec.privileged ?? false,
         ReadonlyRootfs: false,
         LogConfig: { Type: "splunk", Config: { "splunk-token": "log-driver-secret-value" } },
       },
@@ -163,6 +216,60 @@ export class FakeEngine {
           remove: async (o) => {
             const entry = await op("remove", o);
             this.containers.delete(entry.spec.id);
+          },
+          logs: async (o) => {
+            const entry = this.#find(ref);
+            this.logCalls.push({ id: entry.spec.id, opts: { ...o } });
+            return o.follow ? this.logStream(entry.spec.id) : (this.logBuffers.get(entry.spec.id) ?? Buffer.alloc(0));
+          },
+          exec: async (opts) => {
+            const entry = this.#find(ref);
+            const record: FakeExecRecord = {
+              id: `exec-${this.execs.length + 1}`,
+              containerId: entry.spec.id,
+              opts,
+              isCleanup: opts.Cmd[2] === CLEANUP_SCRIPT,
+              running: false,
+              exitCode: null,
+              resizes: [],
+              input: [],
+            };
+            this.execs.push(record);
+            return {
+              inspect: async () => ({ Running: record.running, ExitCode: record.exitCode }),
+              resize: async (size) => {
+                record.resizes.push(size);
+              },
+              start: async () => {
+                if (record.isCleanup) {
+                  // The cleanup kills every shell carrying its marker.
+                  const marker = record.opts.Cmd[5];
+                  for (const shell of this.shells()) {
+                    if (shell.opts.Env?.includes(`BULKHEAD_EXEC=${marker}`) && shell.running) {
+                      shell.running = false;
+                      shell.exitCode = 137;
+                      shell.peer?.end();
+                    }
+                  }
+                  const done = new PassThrough();
+                  done.end();
+                  return done;
+                }
+                if (this.failNextExecStart) {
+                  const error = this.failNextExecStart;
+                  this.failNextExecStart = null;
+                  throw error;
+                }
+                const [server, peer] = duplexPair();
+                record.peer = peer;
+                record.running = true;
+                peer.on("data", (chunk: Buffer) => record.input.push(Buffer.from(chunk)));
+                peer.on("error", () => {});
+                server.on("error", () => {});
+                if (this.shellGreeting) peer.write(this.shellGreeting);
+                return server;
+              },
+            };
           },
           stats: async (o) => {
             const entry = this.#find(ref);
@@ -211,7 +318,17 @@ export function failingDocker(error: DockerError): DockerClient {
     version: fail,
     info: fail,
     listContainers: fail,
-    getContainer: () => ({ inspect: fail, start: fail, stop: fail, restart: fail, kill: fail, remove: fail, stats: fail }),
+    getContainer: () => ({
+      inspect: fail,
+      start: fail,
+      stop: fail,
+      restart: fail,
+      kill: fail,
+      remove: fail,
+      stats: fail,
+      logs: fail,
+      exec: fail,
+    }),
   };
 }
 
@@ -239,7 +356,15 @@ export class FakeDocker {
 }
 
 /** Real stack on an in-memory DB: migrations, Better Auth, middleware, routes. */
-export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: string; auditExportCap?: number } = {}) {
+export function createHarness(
+  opts: {
+    rateLimit?: boolean;
+    selfContainerId?: string;
+    auditExportCap?: number;
+    execTimeouts?: ExecTimeouts;
+    wsConnectLimit?: { max: number; windowMs: number };
+  } = {},
+) {
   const db = createDb(IN_MEMORY);
   runMigrations(db);
   seedRoles(db);
@@ -276,6 +401,9 @@ export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: str
     environments,
     monitor,
     containers,
+    sockets: new SocketRegistry({ db, now: () => new Date(clock.now) }),
+    ...(opts.execTimeouts ? { execTimeouts: opts.execTimeouts } : {}),
+    wsConnectLimit: { ...(opts.wsConnectLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     revealLimit: { max: 30, windowMs: 60_000, now: () => clock.now },
     ...(opts.auditExportCap ? { auditExportCap: opts.auditExportCap } : {}),
     testConnectionLimit: { max: 10, windowMs: 60_000, now: () => clock.now },
@@ -287,6 +415,59 @@ export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: str
   };
 
   const app = createApp(deps);
+
+  /** A real HTTP server with WebSockets attached (sockets need a real upgrade). */
+  async function listen() {
+    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+    app.injectWebSocket(server);
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+    return {
+      ws: `ws://127.0.0.1:${port}`,
+      close: () =>
+        new Promise<void>((resolve) => {
+          deps.sockets.closeAll();
+          (server as import("node:http").Server).closeAllConnections?.();
+          server.close(() => resolve());
+        }),
+    };
+  }
+
+  /**
+   * Open a WebSocket. Resolves with the socket and collected frames, or with
+   * the HTTP status the server refused the upgrade with.
+   */
+  function openSocket(url: string, init: { cookie?: string | undefined; origin?: string | null; ip?: string } = {}) {
+    const headers: Record<string, string> = {};
+    if (init.cookie) headers.cookie = init.cookie;
+    if (init.ip) headers["x-test-ip"] = init.ip;
+    const ws = new WebSocket(url, {
+      headers,
+      ...(init.origin === null ? {} : { origin: init.origin ?? ORIGIN }),
+    });
+    const json: any[] = [];
+    const binary: Buffer[] = [];
+    ws.on("message", (data, isBinary) => {
+      if (isBinary) binary.push(Buffer.from(data as Buffer));
+      else json.push(JSON.parse(String(data)));
+    });
+    const closed = new Promise<{ code: number; reason: string }>((resolve) =>
+      ws.on("close", (code, reason) => resolve({ code, reason: String(reason) })),
+    );
+    return new Promise<
+      | { status: 101; ws: WebSocket; json: any[]; binary: Buffer[]; closed: typeof closed }
+      | { status: number }
+    >((resolve, reject) => {
+      ws.once("open", () => resolve({ status: 101, ws, json, binary, closed }));
+      ws.once("unexpected-response", (_req, res) => {
+        resolve({ status: res.statusCode ?? 0 });
+        ws.terminate();
+      });
+      ws.once("error", (e) => {
+        if (ws.readyState !== WebSocket.CLOSED) reject(e);
+      });
+    });
+  }
 
   /** Production middleware stack with extra routes, for testing guards. */
   function appWith(register: (app: Hono<AppEnv>) => void) {
@@ -374,6 +555,9 @@ export function createHarness(opts: { rateLimit?: boolean; selfContainerId?: str
     environments,
     containers,
     sampler,
+    sockets: deps.sockets,
+    listen,
+    openSocket,
     createUser,
     request,
     login,

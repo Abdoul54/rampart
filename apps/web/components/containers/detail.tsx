@@ -14,9 +14,12 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { containerApi, containerDetailStatsQuery, containerQuery, formatPorts } from "@/lib/containers";
 import { formatBytes } from "@/lib/environments";
 import { AuditPanel } from "@/components/audit/audit-panel";
+import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
 import { useCan } from "@/lib/permissions";
 import { ContainerActionsMenu } from "./actions";
+import { LogsTab } from "./logs-tab";
 import { ContainerStateLabel } from "./status";
+import { TerminalTab } from "./terminal-tab";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -192,20 +195,56 @@ function ActivityTab({ envId, c }: { envId: string; c: ContainerDetail }) {
   );
 }
 
-/** Tabs are a list so later steps can add Logs (step 5) and Findings (step 8) here. */
-const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "env", label: "Env" },
-  { id: "inspect", label: "Inspect" },
-  { id: "activity", label: "Activity", permission: "audit:read" },
-] as const;
+/** Tabs are a list so later steps can add Findings (step 8) here. */
+const TAB_LABELS: Record<ContainerTab, string> = {
+  overview: "Overview",
+  logs: "Logs",
+  terminal: "Terminal",
+  env: "Env",
+  inspect: "Inspect",
+  activity: "Activity",
+};
 
-export function ContainerDetailView({ envId, initial }: { envId: string; initial: ContainerDetail }) {
+export function ContainerDetailView({
+  envId,
+  initial,
+  initialTab = "overview",
+}: {
+  envId: string;
+  initial: ContainerDetail;
+  initialTab?: ContainerTab;
+}) {
   const { data: c } = useQuery({ ...containerQuery(envId, initial.id), initialData: initial });
   const running = c.state.status === "running";
   const { data: stats } = useQuery({ ...containerDetailStatsQuery(envId, c.id), enabled: running });
   const canReadAudit = useCan("audit:read");
-  const tabs = TABS.filter((t) => !("permission" in t) || canReadAudit);
+  const canLogs = useCan("containers:logs", envId);
+  const canExec = useCan("containers:exec", envId);
+  const allowed: Record<ContainerTab, boolean> = {
+    overview: true,
+    logs: canLogs,
+    terminal: canExec,
+    env: true,
+    inspect: true,
+    activity: canReadAudit,
+  };
+  const tabs = CONTAINER_TABS.filter((t) => allowed[t]);
+  const [tab, setTab] = useState<ContainerTab>(allowed[initialTab] ? initialTab : "overview");
+  // ⌘K can navigate to ?tab= on this same page: follow the new prop.
+  const [lastInitialTab, setLastInitialTab] = useState(initialTab);
+  if (initialTab !== lastInitialTab) {
+    setLastInitialTab(initialTab);
+    if (allowed[initialTab]) setTab(initialTab);
+  }
+
+  function selectTab(next: ContainerTab) {
+    setTab(next);
+    // Keep ?tab= shareable without a navigation (and without remounting the page).
+    const url = new URL(window.location.href);
+    if (next === "overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
 
   return (
     <>
@@ -255,17 +294,36 @@ export function ContainerDetailView({ envId, initial }: { envId: string; initial
           </div>
         )}
 
-        <Tabs defaultValue="overview" className="gap-0">
+        <Tabs value={tab} onValueChange={(v) => selectTab(v as ContainerTab)} className="gap-0">
           <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b border-border px-4">
             {tabs.map((t) => (
-              <TabsTrigger key={t.id} value={t.id} className="flex-none">
-                {t.label}
+              <TabsTrigger key={t} value={t} className="flex-none">
+                {TAB_LABELS[t]}
               </TabsTrigger>
             ))}
           </TabsList>
           <TabsContent value="overview">
             <OverviewTab c={c} />
           </TabsContent>
+          {canLogs && (
+            <TabsContent value="logs">
+              <LogsTab envId={envId} containerId={c.id} />
+            </TabsContent>
+          )}
+          {canExec && (
+            // Kept mounted so switching tabs doesn't end a shell session.
+            <TabsContent value="terminal" keepMounted>
+              {c.isSelf ? (
+                <p className="px-4 py-6 text-sm text-muted-foreground">
+                  Terminals into Bulkhead's own container are disabled: it holds the Docker socket, which is root on the host.
+                </p>
+              ) : running ? (
+                <TerminalTab envId={envId} containerId={c.id} defaultUser={c.user} />
+              ) : (
+                <p className="px-4 py-6 text-sm text-muted-foreground">Start the container to open a terminal.</p>
+              )}
+            </TabsContent>
+          )}
           <TabsContent value="env">
             <EnvTab envId={envId} c={c} />
           </TabsContent>

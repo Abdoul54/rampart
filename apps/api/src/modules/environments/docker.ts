@@ -8,6 +8,36 @@ export const DOCKER_ACTION_TIMEOUT_MS = 30_000;
 
 type Json = Record<string, unknown>;
 
+/** A started exec's attached stream (hijacked HTTP connection). */
+export type ExecStream = import("node:stream").Duplex;
+
+/** The slice of a dockerode Exec Bulkhead uses. */
+export interface DockerExec {
+  start(opts: { hijack: boolean; stdin: boolean; Tty?: boolean }): Promise<ExecStream>;
+  inspect(): Promise<Json>;
+  resize(opts: { h: number; w: number }): Promise<unknown>;
+}
+
+export interface ExecCreateOptions {
+  Cmd: string[];
+  Env?: string[];
+  User?: string;
+  Tty: boolean;
+  AttachStdin: boolean;
+  AttachStdout: boolean;
+  AttachStderr: boolean;
+}
+
+export interface LogsOptions {
+  follow: boolean;
+  stdout: boolean;
+  stderr: boolean;
+  tail?: number;
+  since?: number | string;
+  until?: number | string;
+  timestamps: boolean;
+}
+
 /** The slice of a dockerode Container Bulkhead uses. */
 export interface DockerContainer {
   inspect(): Promise<Json>;
@@ -17,6 +47,9 @@ export interface DockerContainer {
   kill(opts?: { signal?: string }): Promise<unknown>;
   remove(opts: { force: boolean; v: boolean }): Promise<unknown>;
   stats(opts: { stream: false; "one-shot"?: boolean }): Promise<Json>;
+  /** A stream when following, else the whole log as a Buffer (dockerode behaviour). */
+  logs(opts: LogsOptions): Promise<NodeJS.ReadableStream | Buffer>;
+  exec(opts: ExecCreateOptions): Promise<DockerExec>;
 }
 
 /** The slice of dockerode Bulkhead uses; lets tests swap in a fake. */

@@ -9,6 +9,9 @@ export default function nextConfig(phase: string): NextConfig {
     output: "standalone",
     transpilePackages: ["@bulkhead/ui", "@bulkhead/shared"],
     poweredByHeader: false,
+    // Dev only: Next's dev server can't proxy WebSockets, so the browser opens
+    // them on the API's port directly. In production they're same-origin.
+    env: phase === PHASE_DEVELOPMENT_SERVER ? { NEXT_PUBLIC_WS_PORT: process.env.PORT_API ?? "3000" } : {},
     async rewrites() {
       // Dev only: you browse Next on :3001 (hot reload) and /api goes to Hono.
       // In production Hono owns the public port and proxies the other way.

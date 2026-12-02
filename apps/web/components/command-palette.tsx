@@ -24,6 +24,8 @@ import {
   SettingsIcon,
   SquareIcon,
   Trash2Icon,
+  ScrollIcon,
+  TerminalSquareIcon,
 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -54,6 +56,9 @@ export function CommandPalette() {
   const canRead = useCan("containers:read", envId ?? null);
   const canOperate = useCan("containers:operate", envId ?? null);
   const canManage = useCan("containers:manage", envId ?? null);
+  const canLogs = useCan("containers:logs", envId ?? null);
+  const canExec = useCan("containers:exec", envId ?? null);
+  const canTerminal = (c: ContainerSummary) => canExec && isRunning(c) && !c.isSelf;
   const canManageEnvs = me.permissions.includes("environments:manage");
   const canReadAudit = me.permissions.includes("audit:read");
 
@@ -158,6 +163,18 @@ export function CommandPalette() {
                 <ExternalLinkIcon />
                 Open
               </CommandItem>
+              {canLogs && (
+                <CommandItem onSelect={() => go(`/env/${envId}/containers/${selected.id}?tab=logs`)}>
+                  <ScrollIcon />
+                  Logs
+                </CommandItem>
+              )}
+              {canTerminal(selected) && (
+                <CommandItem onSelect={() => go(`/env/${envId}/containers/${selected.id}?tab=terminal`)}>
+                  <TerminalSquareIcon />
+                  Terminal
+                </CommandItem>
+              )}
               <CommandItem
                 disabled={!canOperate || isRunning(selected)}
                 onSelect={() => run("start")}
@@ -279,6 +296,33 @@ export function CommandPalette() {
                       </CommandShortcut>
                     </CommandItem>
                   ))}
+                </CommandGroup>
+              )}
+              {/* Only while searching, so the unfiltered list stays short. */}
+              {search && (canLogs || canExec) && containers.length > 0 && (
+                <CommandGroup heading="Logs and terminals">
+                  {containers.flatMap((c) => [
+                    canLogs && (
+                      <CommandItem
+                        key={`logs-${c.id}`}
+                        value={`logs: ${c.name} ${c.id.slice(0, 12)}`}
+                        onSelect={() => go(`/env/${envId}/containers/${c.id}?tab=logs`)}
+                      >
+                        <ScrollIcon />
+                        Logs: <span className="truncate font-mono text-xs">{c.name}</span>
+                      </CommandItem>
+                    ),
+                    canTerminal(c) && (
+                      <CommandItem
+                        key={`terminal-${c.id}`}
+                        value={`terminal: ${c.name} ${c.id.slice(0, 12)}`}
+                        onSelect={() => go(`/env/${envId}/containers/${c.id}?tab=terminal`)}
+                      >
+                        <TerminalSquareIcon />
+                        Terminal: <span className="truncate font-mono text-xs">{c.name}</span>
+                      </CommandItem>
+                    ),
+                  ])}
                 </CommandGroup>
               )}
             </>
