@@ -4,3 +4,4 @@ export * from "./audit.ts";
 export * from "./auth.ts";
 export * from "./environments.ts";
 export * from "./rbac.ts";
+export * from "./stacks.ts";

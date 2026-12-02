@@ -36,6 +36,13 @@
       "when": 1796169856461,
       "tag": "0004_audit_chain",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796244729102,
+      "tag": "0005_stacks",
+      "breakpoints": true
     }
   ]
 }

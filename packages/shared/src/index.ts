@@ -6,3 +6,4 @@ export * from "./errors.ts";
 export * from "./health.ts";
 export * from "./streams.ts";
 export * from "./rbac.ts";
+export * from "./stacks.ts";

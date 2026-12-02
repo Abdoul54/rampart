@@ -8,6 +8,7 @@ Open-source Docker management UI focused on DevSecOps. Secure by default: it sho
 
 - Node.js 24+ (developed on 26)
 - pnpm 11 (`corepack enable`)
+- For stacks: the docker CLI with the compose plugin (`docker compose version`)
 
 ## Develop
 
@@ -85,6 +86,24 @@ Containers have **Logs** and **Terminal** tabs (also ⌘K → "Logs: <name>", "T
 - **Bulkhead's own container** can never be exec'd into, with or without `force`: it holds the Docker socket, which is root on the host.
 - **Security:** the session cookie is checked on upgrade, and so is the `Origin` header (against `BETTER_AUTH_URL` and `BETTER_AUTH_TRUSTED_ORIGINS`), which blocks cross-site WebSocket hijacking. Open sockets are closed when you sign out, your session is revoked, or your role changes, and access is re-checked every 30 seconds.
 - **Dev:** the web app connects to the API's port directly (`ws://<host>:3000`, from `PORT_API`). In production it's same-origin.
+
+### Stacks
+
+Stacks are compose projects that Bulkhead manages (sidebar → Stacks, `n` for a new one, ⌘K → "Stack: <name>" or "Deploy <name>"). Bulkhead stores the compose file and an optional `.env`. What's running comes live from Docker, matched on the `com.docker.compose.project` label.
+
+- **Permissions** (per environment):
+  - `stacks:read` (everyone) sees the list, status and services.
+  - `stacks:operate` (operator, admin) can read the compose file and run **Redeploy**, **Pull images**, **Stop** and **Start**. Redeploy only re-runs a file an admin already deployed.
+  - `stacks:manage` (admin) can create and edit stacks, **Deploy** changes, **Bring down** and **Delete**.
+  - Viewers never receive the compose file, because compose files often contain secrets.
+- **`.env` is write-only.** The API returns only the variable names. You can replace or remove the file but never read it back. It's stored in SQLite for now; encrypted storage is planned with Phase 2 secrets.
+- **Images only.** `build:` is rejected, along with anything compose would read from Bulkhead's own filesystem: `include`, `extends.file`, `env_file` (except `.env`), `secrets`/`configs` with `file:`, `label_file`, `provider` and `use_api_socket`. A top-level `name:` must match the stack. Relative bind mounts resolve inside the stack's folder, `<data dir>/stacks/<id>` (mode 700, files 600).
+- **Validation:** Bulkhead first runs its own checks, then `docker compose config --quiet`. Errors appear inline in the editor with their line numbers.
+- **Operations** run in the background, one at a time per stack. Their output streams to the **Output** tab, and the last 2,000 lines are kept in memory only, never on disk or in the audit log. The audit log records the request (for example `stacks.deploy`) and `stacks.job_finished` with its status, exit code and duration. Operations still running when the API stops are recorded as `interrupted` at the next start.
+- **Bring down** removes containers and networks and keeps volumes, unless you tick "Also delete its volumes". It requires typing the stack's name. **Delete** is only possible once the stack has no containers.
+- **Bulkhead's own stack:** deploy, redeploy, stop and down need a typed confirmation (`force`).
+- **Not managed by Bulkhead:** compose projects started elsewhere are listed read-only. You can't create a stack with the same name, and there's no adopt.
+- **Runtime:** Bulkhead runs the `docker compose` CLI (`DOCKER_CLI`, default `docker`; it needs the compose plugin) without a shell. It passes `DOCKER_HOST` for the environment and a minimal environment (`PATH`, `HOME`, `DOCKER_CONFIG`, `TMPDIR`, `LANG`), so a compose file can't interpolate Bulkhead's own secrets. The production image must ship the docker CLI and the compose plugin. Without them, stacks can still be edited but not deployed.
 
 ### Reset a password
 

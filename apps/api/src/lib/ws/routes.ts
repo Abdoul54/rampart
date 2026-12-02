@@ -6,6 +6,7 @@ import {
   execQuerySchema,
   type LogStreamQuery,
   logStreamQuerySchema,
+  type StackJobMessage,
   WS_CLOSE,
 } from "@bulkhead/shared";
 import type { createNodeWebSocket } from "@hono/node-ws";
@@ -18,6 +19,8 @@ import { withTimeout } from "../../modules/environments/docker.ts";
 import { DEFAULT_EXEC_TIMEOUTS, ExecSession, type ExecTimeouts } from "../../modules/exec/session.ts";
 import { createLogParser } from "../../modules/logs/demux.ts";
 import { LogSender } from "../../modules/logs/sender.ts";
+import type { JobEvent } from "../../modules/stacks/jobs.ts";
+import type { StackService } from "../../modules/stacks/service.ts";
 import type { AppEnv } from "../context.ts";
 import { errors } from "../errors.ts";
 import { rateLimit } from "../rate-limit.ts";
@@ -31,6 +34,7 @@ type UpgradeWebSocket = ReturnType<typeof createNodeWebSocket>["upgradeWebSocket
 export interface SocketRouteDeps {
   db: Db;
   containers: ContainerService;
+  stacks: StackService;
   sockets: SocketRegistry;
   upgradeWebSocket: UpgradeWebSocket;
   /** Origins allowed to open sockets (the public URL + trusted origins). */
@@ -118,6 +122,92 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
       return upgradeWebSocket(() => execHandler(c as Context<AppEnv>, deps, query, session, timeouts))(c as never, next);
     },
   );
+
+  // Output of a stack's latest compose job (operator+: it can name images,
+  // volumes and errors from the file). Reading it isn't audited; the job is.
+  app.get(
+    "/ws/environments/:envId/stacks/:stackId/output",
+    requireUpgrade,
+    requireTrustedOrigin(deps.origins),
+    connectLimit,
+    requirePermission("stacks:operate", ENV),
+    socketCap(sockets, "jobs"),
+    (c, next) => {
+      const envId = c.req.param("envId") ?? "";
+      const row = deps.stacks.require(envId, c.req.param("stackId") ?? "");
+      if (!deps.stacks.jobs.latest(row.id)) throw errors.notFound("This stack has no operation to follow yet");
+      return upgradeWebSocket(() => jobOutputHandler(c as Context<AppEnv>, deps, envId, row.id))(c as never, next);
+    },
+  );
+}
+
+/** Job output: backlog first, then live lines in batches; closes when the job finishes. */
+function jobOutputHandler(c: Context<AppEnv>, deps: SocketRouteDeps, envId: string, stackId: string) {
+  const user = c.get("user");
+  const session = c.get("session");
+  let unsubscribe = () => {};
+  let unregister = () => {};
+  let timer: NodeJS.Timeout | undefined;
+
+  return {
+    onOpen: (_event: Event, ws: { send(d: string): void; close(code?: number, reason?: string): void; raw?: unknown }) => {
+      if (!user || !session) return ws.close(WS_CLOSE.sessionRevoked, "session_revoked");
+      const raw = ws.raw as { bufferedAmount: number };
+      const send = (msg: StackJobMessage) => ws.send(JSON.stringify(msg));
+      let pending: string[] = [];
+      let skipped = 0;
+      const flush = () => {
+        timer = undefined;
+        if (!pending.length) return;
+        // A client that can't keep up loses lines, not the server's memory.
+        if (raw.bufferedAmount > 1024 * 1024) {
+          skipped += pending.length;
+        } else {
+          if (skipped) send({ type: "skipped", count: skipped });
+          skipped = 0;
+          send({ type: "lines", lines: pending });
+        }
+        pending = [];
+      };
+      const onEvent = (event: JobEvent) => {
+        if (event.type === "line") {
+          pending.push(event.line);
+          if (pending.length >= 500) flush();
+          else timer ??= setTimeout(flush, 100);
+          return;
+        }
+        clearTimeout(timer);
+        flush();
+        send({ type: "finished", job: event.job });
+        ws.close(WS_CLOSE.normal, "finished");
+      };
+
+      const sub = deps.stacks.jobs.subscribe(stackId, onEvent);
+      if (!sub) return ws.close(WS_CLOSE.normal, "finished");
+      unsubscribe = sub.unsubscribe;
+      unregister = deps.sockets.add({
+        id: randomUUID(),
+        kind: "jobs",
+        userId: user.id,
+        sessionId: session.id,
+        envId,
+        permission: "stacks:operate",
+        close: (code, reason) => ws.close(code, reason),
+      });
+      send({ type: "job", job: sub.job });
+      if (sub.dropped) send({ type: "skipped", count: sub.dropped });
+      for (let i = 0; i < sub.backlog.length; i += 500) send({ type: "lines", lines: sub.backlog.slice(i, i + 500) });
+      if (sub.job.status !== "running") {
+        send({ type: "finished", job: sub.job });
+        ws.close(WS_CLOSE.normal, "finished");
+      }
+    },
+    onClose: () => {
+      clearTimeout(timer);
+      unsubscribe();
+      unregister();
+    },
+  };
 }
 
 /** Opening an exec socket is recorded even though it's a GET. */

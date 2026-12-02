@@ -11,6 +11,9 @@ import { HealthMonitor } from "./modules/environments/health.ts";
 import { EnvironmentService } from "./modules/environments/service.ts";
 import { reapOrphanedExecSessions } from "./modules/exec/reaper.ts";
 import { SocketRegistry } from "./lib/ws/registry.ts";
+import { CliComposeRunner } from "./modules/stacks/compose.ts";
+import { StackJobs } from "./modules/stacks/jobs.ts";
+import { recordInterruptedJobs, StackService } from "./modules/stacks/service.ts";
 
 const { config, db, auth } = bootstrap();
 
@@ -23,6 +26,15 @@ const containers = new ContainerService({
   clients,
   sampler: new StatsSampler(),
   selfContainerId: detectSelfContainerId(),
+});
+
+const stacks = new StackService({
+  db,
+  environments,
+  containers,
+  runner: new CliComposeRunner(config.dockerCli),
+  jobs: new StackJobs(),
+  stacksDir: config.stacksDir,
 });
 
 // First run only: while no admin exists, add "local" if Docker is reachable.
@@ -47,7 +59,7 @@ if (setupToken) {
 }
 
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, sockets });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, sockets });
 monitor.start();
 sockets.start();
 
@@ -58,6 +70,8 @@ app.injectWebSocket(server);
 
 // Shells left by a previous process (crash, restart): kill them, close their audit trail.
 void reapOrphanedExecSessions({ db, environments, clients });
+// Compose jobs cut short by a crash or restart: close their audit trail.
+recordInterruptedJobs(db);
 
 function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
@@ -65,9 +79,13 @@ function shutdown(signal: string) {
   sockets.stop();
   // Ends open terminals (killing their shells) and log streams.
   sockets.closeAll();
+  // Stop running compose commands; their jobs are recorded as interrupted.
+  stacks.jobs.abortAll();
   server.close(() => {
-    db.$client.close();
-    process.exit(0);
+    void stacks.jobs.settle(8_000).then(() => {
+      db.$client.close();
+      process.exit(0);
+    });
   });
   setTimeout(() => process.exit(1), 10_000).unref();
 }

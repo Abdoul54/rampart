@@ -13,6 +13,7 @@ export { migrationsFolder, runMigrations } from "./migrate.ts";
 export { seedRoles } from "./seed.ts";
 export * as schema from "./schema/index.ts";
 export type { EnvironmentRow } from "./schema/environments.ts";
+export type { StackRow } from "./schema/stacks.ts";
 
 // Consumers import query helpers from here, never from "drizzle-orm" directly:
 // pnpm can create several peer-variants of drizzle-orm in a workspace, and

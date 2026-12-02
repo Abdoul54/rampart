@@ -86,6 +86,7 @@ export function toContainerSummary(raw: Json, selfContainerId: string | null): C
     created: new Date(num(raw.Created) * 1000).toISOString(),
     ports: listPorts(raw.Ports),
     stack: str(labels["com.docker.compose.project"]) || null,
+    service: str(labels["com.docker.compose.service"]) || null,
     health: healthOf(obj(raw.Health).Status, status),
     isSelf: isSelfContainer({ id, labels }, selfContainerId),
   };

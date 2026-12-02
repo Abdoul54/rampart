@@ -28,6 +28,8 @@ export interface ContainerSummary {
   ports: PortMapping[];
   /** Compose project (com.docker.compose.project), if any. */
   stack: string | null;
+  /** Compose service (com.docker.compose.service), if any. */
+  service: string | null;
   health: ContainerHealth;
   /** Bulkhead's own container: lifecycle actions need `force`. */
   isSelf: boolean;

@@ -27,6 +27,8 @@ const envSchema = z.object({
   BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
   /** Docker endpoint for first-run detection (e.g. tcp://socket-proxy:2375). */
   DOCKER_HOST: optional(z.string().max(512)),
+  /** The docker CLI used to run `docker compose` for stacks (needs the compose plugin). */
+  DOCKER_CLI: z.string().min(1).default("docker"),
 });
 
 const DEV_TRUSTED_ORIGINS = ["http://localhost:3001", "http://127.0.0.1:3001"];
@@ -41,6 +43,10 @@ export interface Config {
   trustProxy: boolean;
   nextInternalUrl: string;
   dockerHost: string | undefined;
+  /** docker CLI binary, for compose (stacks). */
+  dockerCli: string;
+  /** Working folders for stacks: <dataDir>/stacks/<id>. */
+  stacksDir: string;
   auth: {
     /** From env; undefined means "use or create the persisted secret". */
     secret: string | undefined;
@@ -71,6 +77,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: env.TRUST_PROXY,
     nextInternalUrl: env.NEXT_INTERNAL_URL,
     dockerHost: env.DOCKER_HOST,
+    dockerCli: env.DOCKER_CLI,
+    stacksDir: join(dataDir, "stacks"),
     auth: {
       secret: env.BETTER_AUTH_SECRET,
       baseUrl: env.BETTER_AUTH_URL ?? `http://localhost:${env.PORT}`,

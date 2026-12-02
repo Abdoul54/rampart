@@ -1,0 +1,195 @@
+"use client";
+
+import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@bulkhead/shared";
+import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
+import { Button } from "@bulkhead/ui/components/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@bulkhead/ui/components/empty";
+import { cn } from "@bulkhead/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { PlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { RelativeTime } from "@/components/relative-time";
+import { PageHeader } from "@/components/shell/page-header";
+import { useCan } from "@/lib/permissions";
+import { stacksQuery } from "@/lib/stacks";
+import { JobLabel, StackStatusLabel } from "./status";
+
+const GRID = "grid-cols-[minmax(10rem,1.4fr)_9rem_6rem_5rem_minmax(8rem,1fr)_minmax(9rem,1fr)]";
+
+interface StackList {
+  stacks: StackSummary[];
+  unmanaged: UnmanagedStack[];
+  dockerAvailable: boolean;
+  compose: ComposeAvailability;
+}
+
+function isTyping(target: EventTarget | null) {
+  return Boolean((target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true], [role=dialog]"));
+}
+
+export function StackListView({ envId, initial }: { envId: string; initial: StackList }) {
+  const router = useRouter();
+  const canManage = useCan("stacks:manage", envId);
+  const { data } = useQuery({ ...stacksQuery(envId), initialData: initial });
+  const { stacks, unmanaged, dockerAvailable, compose } = data;
+  const running = stacks.filter((s) => s.status === "running").length;
+  const changed = stacks.filter((s) => s.changedSinceDeploy).length;
+
+  // n: new stack.
+  useEffect(() => {
+    if (!canManage) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "n" || event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      event.preventDefault();
+      router.push(`/env/${envId}/stacks/new`);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canManage, envId, router]);
+
+  return (
+    <>
+      <PageHeader title="Stacks">
+        {canManage && (
+          <Button size="sm" render={<Link href={`/env/${envId}/stacks/new`} />} nativeButton={false}>
+            <PlusIcon data-icon="inline-start" />
+            New stack
+            <kbd className="ml-1 font-mono text-[10px] text-primary-foreground/70">N</kbd>
+          </Button>
+        )}
+      </PageHeader>
+
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{stacks.length}</span> managed
+        </span>
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{running}</span> running
+        </span>
+        {changed > 0 && (
+          <span>
+            <span className="font-medium text-severity-medium tabular-nums">{changed}</span> changed since deploy
+          </span>
+        )}
+        <span>
+          <span className="font-medium text-foreground tabular-nums">{unmanaged.length}</span> not managed by Bulkhead
+        </span>
+        <span className="ml-auto">
+          {compose.available ? (
+            <>
+              docker compose <span className="font-mono">{compose.version}</span>
+            </>
+          ) : (
+            <span className="text-severity-high">docker compose not installed</span>
+          )}
+        </span>
+      </div>
+
+      {(!compose.available || !dockerAvailable) && (
+        <div className="flex flex-col gap-2 border-b border-border p-4">
+          {!dockerAvailable && (
+            <Alert variant="destructive">
+              <AlertTitle>Docker is unreachable</AlertTitle>
+              <AlertDescription>Stack status is unknown until the environment is back online.</AlertDescription>
+            </Alert>
+          )}
+          {!compose.available && (
+            <Alert>
+              <AlertTitle>docker compose isn&apos;t installed where Bulkhead runs</AlertTitle>
+              <AlertDescription>
+                Stacks can be created and edited, but not deployed. Install the docker CLI with the compose plugin, or
+                set <span className="font-mono">DOCKER_CLI</span>.
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
+      )}
+
+      <div className="flex-1 overflow-auto" role="grid" aria-label="Stacks">
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground", GRID)}>
+          <div role="columnheader">Name</div>
+          <div role="columnheader">Status</div>
+          <div role="columnheader">Containers</div>
+          <div role="columnheader">Services</div>
+          <div role="columnheader">Deployed</div>
+          <div role="columnheader">Last operation</div>
+        </div>
+
+        {stacks.length === 0 && (
+          <Empty className="py-12">
+            <EmptyHeader>
+              <EmptyTitle>No stacks yet</EmptyTitle>
+              <EmptyDescription>
+                {canManage ? "Create one from a compose file." : "An admin can create stacks from compose files."}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+
+        <div role="rowgroup">
+          {stacks.map((s) => (
+            <Link
+              key={s.id}
+              href={`/env/${envId}/stacks/${s.id}`}
+              role="row"
+              className={cn("grid h-10 items-center gap-3 border-b border-border px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none", GRID)}
+            >
+              <div role="gridcell" className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
+                {s.containsSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+                {s.changedSinceDeploy && <span className="shrink-0 text-xs text-severity-medium">changed</span>}
+              </div>
+              <div role="gridcell">
+                <StackStatusLabel status={s.status} />
+              </div>
+              <div role="gridcell" className="font-mono text-xs text-muted-foreground tabular-nums">
+                {s.containers.running}/{s.containers.total}
+              </div>
+              <div role="gridcell" className="text-xs text-muted-foreground tabular-nums">
+                {s.services}
+              </div>
+              <div role="gridcell" className="text-xs text-muted-foreground">
+                <RelativeTime iso={s.deployedAt} fallback="never" />
+              </div>
+              <div role="gridcell" className="truncate text-xs">
+                {s.lastJob ? <JobLabel job={s.lastJob} /> : <span className="text-muted-foreground">none</span>}
+              </div>
+            </Link>
+          ))}
+        </div>
+
+        {unmanaged.length > 0 && (
+          <div role="rowgroup">
+            <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
+              Not managed by Bulkhead
+              <span className="font-normal">· compose projects started elsewhere, read-only</span>
+            </div>
+            {unmanaged.map((u) => (
+              <div key={u.name} role="row" className={cn("grid h-10 items-center gap-3 border-b border-border px-4 text-sm", GRID)}>
+                <div role="gridcell" className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-mono text-[13px] text-foreground">{u.name}</span>
+                  {u.containsSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+                </div>
+                <div role="gridcell">
+                  <StackStatusLabel status={u.status} />
+                </div>
+                <div role="gridcell" className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {u.containers.running}/{u.containers.total}
+                </div>
+                <div role="gridcell" className="text-xs text-muted-foreground">-</div>
+                <div role="gridcell" className="text-xs text-muted-foreground">-</div>
+                <div role="gridcell" className="text-xs">
+                  <Link href={`/env/${envId}/containers`} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                    View containers
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

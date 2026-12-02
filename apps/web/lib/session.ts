@@ -72,3 +72,23 @@ export const getContainer = cache(async (envId: string, id: string) => {
   if (!res.ok) return null;
   return (await res.json()).container;
 });
+
+/** Stacks list for the environment (status comes live from Docker). */
+export const getStacks = cache(async (envId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].stacks.$get({ param: { envId } });
+  const status = res.status as number;
+  if (status === 401) return redirectToSignIn();
+  if (status === 403 || status === 404) return null;
+  if (!res.ok) throw new Error(`GET /api/environments/:id/stacks failed with ${status}`);
+  return res.json();
+});
+
+/** One stack, or null if missing or forbidden. The compose file is included for operators and admins only. */
+export const getStack = cache(async (envId: string, stackId: string) => {
+  const api = await serverApi();
+  const res = await api.api.environments[":envId"].stacks[":stackId"].$get({ param: { envId, stackId } });
+  if ((res.status as number) === 401) return redirectToSignIn();
+  if (!res.ok) return null;
+  return (await res.json()).stack;
+});

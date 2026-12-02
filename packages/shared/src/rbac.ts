@@ -40,6 +40,14 @@ export const PERMISSIONS = {
   "containers:logs": ["admin", "operator"],
   // A shell in a container: admin only.
   "containers:exec": ["admin"],
+  // Checked per environment. Reading the compose file needs stacks:operate
+  // (it often holds secrets); viewers see services and status.
+  "stacks:read": ["admin", "operator", "viewer"],
+  // Redeploy an unchanged file, pull, stop, start.
+  "stacks:operate": ["admin", "operator"],
+  // Create, edit, deploy a changed file, down, delete: an arbitrary compose
+  // file can mount / or run privileged, which is root on the host.
+  "stacks:manage": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

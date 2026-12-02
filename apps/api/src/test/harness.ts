@@ -21,6 +21,39 @@ import { HealthMonitor } from "../modules/environments/health.ts";
 import { EnvironmentService } from "../modules/environments/service.ts";
 import { ContainerService } from "../modules/containers/service.ts";
 import { StatsSampler } from "../modules/containers/stats.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ComposeResult, ComposeRunner, ComposeRunOptions } from "../modules/stacks/compose.ts";
+import { StackJobs } from "../modules/stacks/jobs.ts";
+import { StackService } from "../modules/stacks/service.ts";
+
+/**
+ * Stands in for the docker compose CLI. Records every run; `handler` decides
+ * what each one prints and returns (default: one line, exit 0).
+ */
+export class FakeComposeRunner implements ComposeRunner {
+  installed: string | null = "2.40.0";
+  readonly runs: ComposeRunOptions[] = [];
+  handler: (opts: ComposeRunOptions) => Promise<ComposeResult> | ComposeResult = (opts) => {
+    opts.onLine?.(`ran ${opts.args.join(" ")}`);
+    return { exitCode: 0 };
+  };
+
+  async run(opts: ComposeRunOptions): Promise<ComposeResult> {
+    this.runs.push(opts);
+    return this.handler(opts);
+  }
+
+  async version(): Promise<string | null> {
+    return this.installed;
+  }
+
+  /** Runs other than validation (`config --quiet`). */
+  jobRuns(): string[] {
+    return this.runs.filter((r) => r.args[0] !== "config").map((r) => r.args.join(" "));
+  }
+}
 
 export const TEST_IP = "203.0.113.10";
 export const ORIGIN = "http://localhost:3000";
@@ -363,6 +396,7 @@ export function createHarness(
     auditExportCap?: number;
     execTimeouts?: ExecTimeouts;
     wsConnectLimit?: { max: number; windowMs: number };
+    stackValidateLimit?: { max: number; windowMs: number };
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -392,6 +426,17 @@ export function createHarness(
     selfContainerId: opts.selfContainerId ?? null,
     now: () => new Date(clock.now),
   });
+  const compose = new FakeComposeRunner();
+  const stacksDir = mkdtempSync(join(tmpdir(), "bh-stacks-"));
+  const stacks = new StackService({
+    db,
+    environments,
+    containers,
+    runner: compose,
+    jobs: new StackJobs({ now: () => new Date(clock.now) }),
+    stacksDir,
+    now: () => new Date(clock.now),
+  });
   const deps = {
     db,
     config,
@@ -401,6 +446,8 @@ export function createHarness(
     environments,
     monitor,
     containers,
+    stacks,
+    stackValidateLimit: { ...(opts.stackValidateLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     sockets: new SocketRegistry({ db, now: () => new Date(clock.now) }),
     ...(opts.execTimeouts ? { execTimeouts: opts.execTimeouts } : {}),
     wsConnectLimit: { ...(opts.wsConnectLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
@@ -555,6 +602,9 @@ export function createHarness(
     environments,
     containers,
     sampler,
+    stacks,
+    compose,
+    stacksDir,
     sockets: deps.sockets,
     listen,
     openSocket,

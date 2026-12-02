@@ -1,0 +1,77 @@
+import type { StackDetail, StackJob, StackJobKind, StackStatus, StackValidation } from "@bulkhead/shared";
+import { queryOptions } from "@tanstack/react-query";
+import { api } from "./api/client";
+import { ApiRequestError, unwrap } from "./api/errors";
+
+export const stackKeys = {
+  all: (envId: string) => ["stacks", envId] as const,
+  list: (envId: string) => [...stackKeys.all(envId), "list"] as const,
+  detail: (envId: string, id: string) => [...stackKeys.all(envId), "detail", id] as const,
+};
+
+const s = (envId: string) => api.api.environments[":envId"].stacks;
+
+export const stacksQuery = (envId: string) =>
+  queryOptions({
+    queryKey: stackKeys.list(envId),
+    queryFn: async () => unwrap(await s(envId).$get({ param: { envId } })),
+    refetchInterval: 10_000,
+  });
+
+export const stackQuery = (envId: string, id: string) =>
+  queryOptions({
+    queryKey: stackKeys.detail(envId, id),
+    queryFn: async (): Promise<StackDetail> =>
+      (await unwrap(await s(envId)[":stackId"].$get({ param: { envId, stackId: id } }))).stack,
+    // Stop polling once it's gone (deleted by someone else).
+    refetchInterval: (query) => (isGone(query.state.error) ? false : 5_000),
+    retry: (count, error) => !isGone(error) && count < 3,
+  });
+
+export function isGone(error: unknown): boolean {
+  return error instanceof ApiRequestError && (error.status === 404 || error.status === 403);
+}
+
+export type StackJobAction = Exclude<StackJobKind, "down">;
+
+export const stackApi = {
+  validate: async (envId: string, body: { composeYaml: string; env?: string; stackId?: string; name?: string }): Promise<StackValidation> =>
+    (await unwrap(await s(envId).validate.$post({ param: { envId }, json: body }))).result,
+  create: async (envId: string, body: { name: string; composeYaml: string; env?: string }) =>
+    (await unwrap(await s(envId).$post({ param: { envId }, json: body }))).stack,
+  update: async (envId: string, id: string, body: { composeYaml: string; env?: string | null }) =>
+    (await unwrap(await s(envId)[":stackId"].$put({ param: { envId, stackId: id }, json: body }))).stack,
+  remove: async (envId: string, id: string, confirmName: string) =>
+    unwrap(await s(envId)[":stackId"].$delete({ param: { envId, stackId: id }, json: { confirmName } })),
+  run: async (envId: string, id: string, action: StackJobAction, force = false): Promise<StackJob> => {
+    const route = s(envId)[":stackId"][action];
+    return (await unwrap(await route.$post({ param: { envId, stackId: id }, json: force ? { force } : {} } as never))).job as StackJob;
+  },
+  down: async (envId: string, id: string, body: { confirmName: string; removeVolumes: boolean; force?: boolean }): Promise<StackJob> =>
+    (await unwrap(await s(envId)[":stackId"].down.$post({ param: { envId, stackId: id }, json: body }))).job,
+};
+
+export const JOB_LABEL: Record<StackJobKind, string> = {
+  deploy: "Deploy",
+  redeploy: "Redeploy",
+  pull: "Pull images",
+  stop: "Stop",
+  start: "Start",
+  down: "Down",
+};
+
+export const STATUS_LABEL: Record<StackStatus, string> = {
+  running: "Running",
+  partial: "Partly running",
+  stopped: "Stopped",
+  down: "Down",
+  unknown: "Unknown",
+};
+
+export const NEW_STACK_TEMPLATE = `services:
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+`;

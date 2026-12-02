@@ -127,5 +127,6 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Bulkhead is self-
 ## Deployment
 
 - Image exposes one port (3000), with volume `/data` for SQLite and the Trivy cache
+- The image ships the docker CLI and the compose plugin: stacks run `docker compose` (spawned without a shell, minimal env)
 - The recommended `compose.yml` runs `tecnativa/docker-socket-proxy` and points Bulkhead at it via `DOCKER_HOST`, instead of mounting the raw socket
 - License: decide before the first public release (AGPL vs MIT)

@@ -26,6 +26,8 @@ import { environmentRoutes } from "./modules/environments/routes.ts";
 import type { EnvironmentService } from "./modules/environments/service.ts";
 import type { SetupService } from "./modules/auth/service.ts";
 import { healthRoutes } from "./modules/health/routes.ts";
+import { stackRoutes } from "./modules/stacks/routes.ts";
+import type { StackService } from "./modules/stacks/service.ts";
 
 export interface AppDeps {
   db: Db;
@@ -36,6 +38,7 @@ export interface AppDeps {
   environments: EnvironmentService;
   monitor: HealthMonitor;
   containers: ContainerService;
+  stacks: StackService;
   sockets: SocketRegistry;
   /** Injected in tests. */
   execTimeouts?: ExecTimeouts;
@@ -45,6 +48,8 @@ export interface AppDeps {
   auditExportCap?: number;
   /** Injected in tests. */
   revealLimit?: { max: number; windowMs: number; now?: () => number };
+  /** Injected in tests. */
+  stackValidateLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   testConnectionLimit?: { max: number; windowMs: number; now?: () => number };
   auditLimiter?: UnauthenticatedAuditLimiter;
@@ -84,6 +89,13 @@ function buildApi(deps: AppDeps) {
       containerRoutes({
         containers: deps.containers,
         ...(deps.revealLimit ? { revealLimit: deps.revealLimit } : {}),
+      }),
+    )
+    .route(
+      "/environments/:envId/stacks",
+      stackRoutes({
+        stacks: deps.stacks,
+        ...(deps.stackValidateLimit ? { validateLimit: deps.stackValidateLimit } : {}),
       }),
     );
 }
@@ -149,6 +161,7 @@ export function createApp(deps: AppDeps) {
   mountSocketRoutes(app, {
     db: deps.db,
     containers: deps.containers,
+    stacks: deps.stacks,
     sockets: deps.sockets,
     upgradeWebSocket: ws.upgradeWebSocket,
     origins: [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins],

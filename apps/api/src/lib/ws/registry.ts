@@ -2,7 +2,7 @@ import { and, type Db, eq, gt, schema } from "@bulkhead/db";
 import { can, type Permission, WS_CLOSE } from "@bulkhead/shared";
 import { loadRoleAssignments } from "../session.ts";
 
-export type SocketKind = "logs" | "exec";
+export type SocketKind = "logs" | "exec" | "jobs";
 
 export interface OpenSocket {
   id: string;
@@ -15,7 +15,7 @@ export interface OpenSocket {
   close: (code: number, reason: "session_revoked" | "permission_revoked" | "server_shutdown") => void;
 }
 
-export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3 };
+export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3, jobs: 10 };
 export const GLOBAL_SOCKET_CAP = 500;
 
 /**

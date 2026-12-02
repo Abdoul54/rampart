@@ -11,10 +11,11 @@ import {
   CommandList,
   CommandShortcut,
 } from "@bulkhead/ui/components/command";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BoxIcon,
   ExternalLinkIcon,
+  LayersIcon,
   LayoutGridIcon,
   PlayIcon,
   RotateCwIcon,
@@ -25,6 +26,7 @@ import {
   SquareIcon,
   Trash2Icon,
   ScrollIcon,
+  RocketIcon,
   TerminalSquareIcon,
 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
@@ -36,6 +38,7 @@ import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
 import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
+import { stackApi, stackKeys, stacksQuery } from "@/lib/stacks";
 
 export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
 
@@ -61,6 +64,9 @@ export function CommandPalette() {
   const canTerminal = (c: ContainerSummary) => canExec && isRunning(c) && !c.isSelf;
   const canManageEnvs = me.permissions.includes("environments:manage");
   const canReadAudit = me.permissions.includes("audit:read");
+  const canReadStacks = useCan("stacks:read", envId ?? null);
+  const canManageStacks = useCan("stacks:manage", envId ?? null);
+  const queryClient = useQueryClient();
 
   async function verifyIntegrity() {
     setOpenState(false);
@@ -88,6 +94,25 @@ export function CommandPalette() {
     ...containersQuery(envId ?? ""),
     enabled: open && Boolean(envId) && canRead,
   });
+
+  const { data: stackList } = useQuery({
+    ...stacksQuery(envId ?? ""),
+    enabled: open && Boolean(envId) && canReadStacks,
+  });
+  const stacks = stackList?.stacks ?? [];
+
+  /** Deploy from the palette, then follow its output. Stacks running Bulkhead itself need the detail page's confirm. */
+  async function deployStack(stackId: string, name: string) {
+    setOpenState(false);
+    if (!envId) return;
+    try {
+      await stackApi.run(envId, stackId, "deploy");
+      void queryClient.invalidateQueries({ queryKey: stackKeys.all(envId) });
+      router.push(`/env/${envId}/stacks/${stackId}?tab=output`);
+    } catch (error) {
+      toast.add({ type: "error", title: `Deploy of ${name} didn't start`, description: error instanceof Error ? error.message : undefined });
+    }
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -231,6 +256,18 @@ export function CommandPalette() {
                       <BoxIcon />
                       Containers
                     </CommandItem>
+                    {canReadStacks && (
+                      <CommandItem value="stacks list compose" onSelect={() => go(`/env/${envId}/stacks`)}>
+                        <LayersIcon />
+                        Stacks
+                      </CommandItem>
+                    )}
+                    {canManageStacks && (
+                      <CommandItem value="new stack create compose" onSelect={() => go(`/env/${envId}/stacks/new`)}>
+                        <LayersIcon />
+                        New stack
+                      </CommandItem>
+                    )}
                   </>
                 )}
                 {canReadAudit && (
@@ -296,6 +333,27 @@ export function CommandPalette() {
                       </CommandShortcut>
                     </CommandItem>
                   ))}
+                </CommandGroup>
+              )}
+              {stacks.length > 0 && (
+                <CommandGroup heading="Stacks">
+                  {stacks.map((st) => (
+                    <CommandItem key={st.id} value={`stack: ${st.name}`} onSelect={() => go(`/env/${envId}/stacks/${st.id}`)}>
+                      <LayersIcon />
+                      Stack: <span className="truncate font-mono text-xs">{st.name}</span>
+                    </CommandItem>
+                  ))}
+                  {search &&
+                    canManageStacks &&
+                    stacks
+                      .filter((st) => !st.containsSelf && st.lastJob?.status !== "running")
+                      .map((st) => (
+                        <CommandItem key={`deploy-${st.id}`} value={`deploy ${st.name}`} onSelect={() => void deployStack(st.id, st.name)}>
+                          <RocketIcon />
+                          Deploy <span className="truncate font-mono text-xs">{st.name}</span>
+                          {st.changedSinceDeploy && <CommandShortcut>changed</CommandShortcut>}
+                        </CommandItem>
+                      ))}
                 </CommandGroup>
               )}
               {/* Only while searching, so the unfiltered list stays short. */}
