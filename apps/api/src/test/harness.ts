@@ -31,6 +31,8 @@ import { FakeResources } from "./fake-resources.ts";
 import { JobRunner } from "../lib/jobs.ts";
 import { ImageService } from "../modules/images/service.ts";
 import { NetworkService } from "../modules/networks/service.ts";
+import { PostureEvaluator } from "../modules/posture/evaluator.ts";
+import { PostureService } from "../modules/posture/service.ts";
 import { VolumeService } from "../modules/volumes/service.ts";
 
 /**
@@ -113,6 +115,10 @@ export interface FakeContainerSpec {
   mounts?: string[];
   /** Networks it's attached to, by name (default ["bridge"]). */
   networks?: string[];
+  /** Merged into the inspect's HostConfig (posture rules). */
+  hostConfig?: Record<string, unknown>;
+  /** Replaces the inspect's Mounts. */
+  inspectMounts?: Json[];
 }
 
 /** An in-memory Docker Engine: containers, recorded calls, injectable failures. */
@@ -243,15 +249,42 @@ export class FakeEngine {
         Privileged: spec.privileged ?? false,
         ReadonlyRootfs: false,
         LogConfig: { Type: "splunk", Config: { "splunk-token": "log-driver-secret-value" } },
+        ...spec.hostConfig,
       },
       NetworkSettings: { Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] }, Networks: { bridge: { IPAddress: "172.17.0.2", Gateway: "172.17.0.1", Aliases: null } } },
-      Mounts: [{ Type: "volume", Name: "data", Source: "/var/lib/docker/volumes/data/_data", Destination: "/data", RW: true }],
+      Mounts: spec.inspectMounts ?? [{ Type: "volume", Name: "data", Source: "/var/lib/docker/volumes/data/_data", Destination: "/data", RW: true }],
     };
+  }
+
+  /** Open GET /events streams. */
+  readonly eventStreams = new Set<PassThrough>();
+  eventsCalls = 0;
+  failEvents: Error | null = null;
+
+  /** Send a container event to every open events stream. */
+  emitEvent(action: string, id: string): void {
+    const line = `${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: {} }, time: 1_764_000_000 })}\n`;
+    for (const stream of this.eventStreams) stream.write(line);
+  }
+
+  /** The daemon drops every events connection (restart, proxy timeout). */
+  dropEvents(): void {
+    for (const stream of this.eventStreams) stream.end();
+    this.eventStreams.clear();
   }
 
   client(): Omit<DockerClient, "ping" | "version" | "info"> {
     return {
       ...this.resources.client(),
+      getEvents: async ({ abortSignal }) => {
+        this.eventsCalls++;
+        if (this.failEvents) throw this.failEvents;
+        const stream = new PassThrough();
+        this.eventStreams.add(stream);
+        stream.on("close", () => this.eventStreams.delete(stream));
+        abortSignal?.addEventListener("abort", () => stream.destroy());
+        return stream;
+      },
       listContainers: async ({ all }) =>
         [...this.containers.values()]
           .filter((c) => all || (c.spec.state ?? "running") === "running")
@@ -410,6 +443,7 @@ export function createHarness(
     execTimeouts?: ExecTimeouts;
     wsConnectLimit?: { max: number; windowMs: number };
     stackValidateLimit?: { max: number; windowMs: number };
+    evaluateLimit?: { max: number; windowMs: number };
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -445,6 +479,7 @@ export function createHarness(
     db,
     environments,
     containers,
+    clients,
     runner: compose,
     jobs: new StackJobs({ now: () => new Date(clock.now) }),
     stacksDir,
@@ -454,6 +489,8 @@ export function createHarness(
   const images = new ImageService({ db, environments, clients, jobs: new JobRunner<"pull">({ now: () => new Date(clock.now) }), selfContainerId });
   const volumes = new VolumeService({ environments, clients, selfContainerId, now: () => clock.now });
   const networks = new NetworkService({ environments, clients, selfContainerId });
+  const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId, now: () => new Date(clock.now), log: () => {} });
+  const posture = new PostureService({ db, environments, clients, evaluator, now: () => new Date(clock.now) });
   const deps = {
     db,
     config,
@@ -467,6 +504,8 @@ export function createHarness(
     images,
     volumes,
     networks,
+    posture,
+    evaluateLimit: { ...(opts.evaluateLimit ?? { max: 1000, windowMs: 10_000 }), now: () => clock.now },
     pullLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     stackValidateLimit: { ...(opts.stackValidateLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     sockets: new SocketRegistry({ db, now: () => new Date(clock.now) }),
@@ -629,6 +668,8 @@ export function createHarness(
     images,
     volumes,
     networks,
+    evaluator,
+    posture,
     sockets: deps.sockets,
     listen,
     openSocket,

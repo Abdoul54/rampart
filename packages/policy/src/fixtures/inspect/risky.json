@@ -1,0 +1,56 @@
+{
+  "Id": "1e2dfc150db749c3790936249d2cb87c26332cd8eb3fdb8c3b057118aed98cf2",
+  "Name": "/risky",
+  "Config": {
+    "User": "",
+    "Image": "alpine:latest",
+    "Env": [
+      "DB_PASSWORD=x",
+      "API_TOKEN=",
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Labels": {},
+    "Healthcheck": null,
+    "ExposedPorts": null
+  },
+  "HostConfig": {
+    "Privileged": true,
+    "NetworkMode": "host",
+    "PidMode": "host",
+    "IpcMode": "host",
+    "CapAdd": [
+      "CAP_CHOWN",
+      "CAP_SYS_ADMIN"
+    ],
+    "CapDrop": null,
+    "SecurityOpt": [
+      "seccomp=unconfined",
+      "apparmor=unconfined",
+      "label=disable"
+    ],
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CpuQuota": 0,
+    "CpuPeriod": 0,
+    "CpusetCpus": "",
+    "ReadonlyRootfs": false,
+    "PortBindings": {},
+    "PublishAllPorts": false
+  },
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/etc",
+      "Destination": "/host-etc",
+      "Mode": "ro",
+      "RW": false
+    },
+    {
+      "Type": "bind",
+      "Source": "/var/run/docker.sock",
+      "Destination": "/var/run/docker.sock",
+      "Mode": "",
+      "RW": true
+    }
+  ]
+}

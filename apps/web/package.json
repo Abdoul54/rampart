@@ -11,6 +11,7 @@
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@bulkhead/policy": "workspace:*",
     "@bulkhead/shared": "workspace:*",
     "@bulkhead/ui": "workspace:*",
     "@codemirror/commands": "6.11.2",

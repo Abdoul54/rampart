@@ -46,6 +46,16 @@ export const validateStackSchema = z.object({
 
 export const deleteStackSchema = z.object({ confirmName: z.string().min(1) });
 export const stackActionSchema = z.object({ force: z.boolean().optional() });
+/**
+ * Deploy and redeploy: `acknowledgedFindings` is how many pre-deploy findings
+ * the user saw. Warn-only: any number proceeds, but it must match the server's
+ * own check (409 otherwise) and it's recorded in the audit log.
+ */
+export const deployStackSchema = stackActionSchema.extend({
+  acknowledgedFindings: z.number().int().min(0).optional(),
+});
+/** Pre-deploy check of an unsaved file (same inputs as validate). */
+export const checkStackSchema = validateStackSchema;
 export const downStackSchema = z.object({
   confirmName: z.string().min(1),
   removeVolumes: z.boolean().default(false),

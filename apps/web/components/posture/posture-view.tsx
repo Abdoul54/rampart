@@ -1,0 +1,273 @@
+"use client";
+
+import { RULES } from "@bulkhead/policy";
+import { FINDING_SEVERITIES, FINDING_STATUSES, type Finding, type FindingSeverity, type FindingStatus } from "@bulkhead/shared";
+import { Button } from "@bulkhead/ui/components/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
+import { Spinner } from "@bulkhead/ui/components/spinner";
+import { toast } from "@bulkhead/ui/components/toast";
+import { ToggleGroup, ToggleGroupItem } from "@bulkhead/ui/components/toggle-group";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCwIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { RelativeTime } from "@/components/relative-time";
+import { ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { PageHeader } from "@/components/shell/page-header";
+import { ApiRequestError } from "@/lib/api/errors";
+import { type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
+import { FindingSheet } from "./finding-sheet";
+import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
+
+const ANY = "__any";
+const GROUPS = FINDING_SEVERITIES.map((s) => SEVERITY_LABEL[s]);
+const groupOf = (f: Finding) => SEVERITY_LABEL[f.severity];
+
+const col = resourceColumns<Finding>();
+const columns = col.columns([
+  col.accessor("ruleId", {
+    header: "Rule",
+    sortFn: "alphanumeric",
+    cell: (info) => {
+      const f = info.row.original;
+      return (
+        <span className="flex min-w-0 items-center gap-2">
+          <SeverityLabel severity={f.severity} className="sr-only" />
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{f.ruleId}</span>
+          <span className="truncate text-foreground">{f.title}</span>
+          {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· documented exception</span>}
+        </span>
+      );
+    },
+  }),
+  col.accessor("subject", {
+    header: "Subject",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor("statusChangedAt", {
+    header: "Since",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <span className="text-xs text-muted-foreground">
+        <RelativeTime iso={info.getValue()} />
+      </span>
+    ),
+  }),
+  col.accessor("status", {
+    header: "Status",
+    sortFn: "alphanumeric",
+    cell: (info) => <StatusLabel status={info.getValue()} until={info.row.original.acceptedUntil} />,
+  }),
+]);
+
+const GRID = "grid-cols-[minmax(14rem,2fr)_minmax(10rem,1fr)_6rem_9rem]";
+
+const STATUS_ITEMS = [
+  { value: "open", label: "Open" },
+  { value: "open,accepted", label: "Open + accepted" },
+  ...FINDING_STATUSES.filter((s) => s !== "open").map((s) => ({ value: s, label: STATUS_LABEL[s] })),
+  { value: ANY, label: "Any status" },
+];
+const RULE_ITEMS = [{ value: ANY, label: "Any rule" }, ...RULES.map((r) => ({ value: r.id, label: `${r.id} ${r.title}` }))];
+
+function parseFilters(params: URLSearchParams): FindingFilters {
+  const severity = (params.get("severity") ?? "").split(",").filter((s): s is FindingSeverity => (FINDING_SEVERITIES as readonly string[]).includes(s));
+  const statusParam = params.get("status");
+  const status =
+    statusParam === "any"
+      ? []
+      : (statusParam ?? "open").split(",").filter((s): s is FindingStatus => (FINDING_STATUSES as readonly string[]).includes(s));
+  return {
+    severity: severity.length ? severity : undefined,
+    status: status.length ? status : undefined,
+    rule: params.get("rule") ?? undefined,
+    stack: params.get("stack") ?? undefined,
+  };
+}
+
+export function PostureView({ envId }: { envId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const queryClient = useQueryClient();
+  const filters = useMemo(() => parseFilters(new URLSearchParams(params)), [params]);
+  const openId = params.get("finding");
+  const { data: summary } = useQuery(postureQuery(envId));
+  const { data, isPending, error } = useQuery(findingsQuery(envId, filters));
+  const [evaluating, setEvaluating] = useState(false);
+
+  function setParam(key: string, value: string | undefined) {
+    const next = new URLSearchParams(params);
+    if (value === undefined) next.delete(key);
+    else next.set(key, value);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  async function evaluate() {
+    setEvaluating(true);
+    try {
+      await postureApi.evaluate(envId);
+      void queryClient.invalidateQueries({ queryKey: postureKeys.all(envId) });
+      toast.add({ type: "success", title: "Evaluated", description: "Findings are up to date." });
+    } catch (e) {
+      const message =
+        e instanceof ApiRequestError && e.status === 429 ? "Already evaluated in the last 10 seconds." : e instanceof Error ? e.message : undefined;
+      toast.add({ type: "error", title: "Couldn't re-evaluate", description: message });
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
+  const stacks = useMemo(() => [...new Set((summary?.subjects ?? []).flatMap((s) => (s.project ? [s.project] : [])))].sort(), [summary]);
+  const stackItems = [{ value: ANY, label: "Any stack" }, ...stacks.map((s) => ({ value: s, label: s }))];
+  const statusValue = params.get("status") === "any" ? ANY : (filters.status ?? ["open"]).join(",");
+  const statusItems = STATUS_ITEMS.some((i) => i.value === statusValue) ? STATUS_ITEMS : [...STATUS_ITEMS, { value: statusValue, label: statusValue }];
+  const hasFilters = Boolean(filters.severity || filters.rule || filters.stack || params.get("status"));
+  const findings = data?.findings ?? [];
+
+  return (
+    <>
+      <PageHeader title="Posture">
+        {summary?.evaluatedAt && (
+          <span className="text-xs text-muted-foreground">
+            evaluated <RelativeTime iso={summary.evaluatedAt} />
+          </span>
+        )}
+        <Button variant="secondary" size="sm" onClick={() => void evaluate()} disabled={evaluating || summary?.evaluating}>
+          {evaluating || summary?.evaluating ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+          Re-evaluate
+        </Button>
+      </PageHeader>
+
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
+        {summary ? (
+          <>
+            <span className="flex items-center gap-2">
+              <span>Score</span>
+              <span className="font-mono text-sm font-medium text-foreground tabular-nums">{summary.score}</span>
+              <GradeBadge grade={summary.grade} />
+              <ScoreBar score={summary.score} className="w-28" />
+            </span>
+            <CountsText counts={summary.counts} />
+            <span>
+              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.accepted}</span> accepted
+            </span>
+            <span>
+              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.fixed}</span> fixed
+            </span>
+            <span>
+              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.removed}</span> removed
+            </span>
+            {summary.cappedByCritical && <span>Grade capped at {summary.grade} while a critical finding is open</span>}
+            <span className="ml-auto">
+              <HowCalculated summary={summary} />
+            </span>
+          </>
+        ) : (
+          <Spinner />
+        )}
+      </div>
+
+      {summary?.error && (
+        <p className="border-b border-border px-4 py-2 text-xs text-severity-high">Last evaluation failed: {summary.error}. Findings below are from the previous run.</p>
+      )}
+      {summary && !summary.evaluatedAt && !summary.error && (
+        <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Not evaluated yet: the first run starts a few seconds after the API.</p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <ToggleGroup
+          multiple
+          value={filters.severity ?? []}
+          onValueChange={(v: string[]) => setParam("severity", v.length ? v.join(",") : undefined)}
+          variant="outline"
+          size="sm"
+          aria-label="Severity"
+        >
+          {FINDING_SEVERITIES.map((s) => (
+            <ToggleGroupItem key={s} value={s}>
+              {SEVERITY_LABEL[s]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Select
+          items={statusItems}
+          value={statusValue}
+          onValueChange={(v) => setParam("status", v === ANY ? "any" : v === "open" ? undefined : String(v))}
+        >
+          <SelectTrigger size="sm" className="w-40" aria-label="Status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {statusItems.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select items={RULE_ITEMS} value={filters.rule ?? ANY} onValueChange={(v) => setParam("rule", v === ANY ? undefined : String(v))}>
+          <SelectTrigger size="sm" className="w-64" aria-label="Rule">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RULE_ITEMS.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select items={stackItems} value={filters.stack ?? ANY} onValueChange={(v) => setParam("stack", v === ANY ? undefined : String(v))}>
+          <SelectTrigger size="sm" className="w-44" aria-label="Stack">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {stackItems.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={() => router.replace(openId ? `${pathname}?finding=${openId}` : pathname, { scroll: false })}>
+            Clear filters
+          </Button>
+        )}
+        {data?.score && filters.stack && (
+          <span className="ml-auto text-xs text-muted-foreground">
+            Stack <span className="font-mono text-foreground">{filters.stack}</span> scores{" "}
+            <span className="font-mono text-foreground">{data.score.score}</span> ({data.score.grade})
+          </span>
+        )}
+      </div>
+
+      {isPending ? (
+        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <Spinner /> Loading…
+        </div>
+      ) : error ? (
+        <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>
+      ) : (
+        <ResourceTable
+          label="Findings"
+          columns={columns}
+          data={findings}
+          grid={GRID}
+          getRowId={(f) => f.id}
+          groupOf={groupOf}
+          groups={GROUPS}
+          onOpen={(f) => setParam("finding", f.id)}
+          initialSorting={[{ id: "statusChangedAt", desc: false }]}
+          emptyTitle={hasFilters ? "No findings match" : "No open findings"}
+          emptyDescription={hasFilters ? "Try other filters." : "Every container passes the policy, or its findings are accepted."}
+        />
+      )}
+
+      <FindingSheet envId={envId} findingId={openId} onClose={() => setParam("finding", undefined)} />
+    </>
+  );
+}

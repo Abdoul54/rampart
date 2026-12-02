@@ -1,0 +1,32 @@
+{
+  "Id": "a0800a1b2b8c1db8f8d21a5d2b2cc0ccf96ee7616381bff52f8ae4729225db13",
+  "Name": "/plain",
+  "Config": {
+    "User": "",
+    "Image": "alpine:3",
+    "Env": [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Labels": {},
+    "Healthcheck": null,
+    "ExposedPorts": null
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "bridge",
+    "PidMode": "",
+    "IpcMode": "private",
+    "CapAdd": null,
+    "CapDrop": null,
+    "SecurityOpt": null,
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CpuQuota": 0,
+    "CpuPeriod": 0,
+    "CpusetCpus": "",
+    "ReadonlyRootfs": false,
+    "PortBindings": {},
+    "PublishAllPorts": false
+  },
+  "Mounts": []
+}

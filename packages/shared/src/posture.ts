@@ -1,0 +1,155 @@
+import { z } from "zod";
+
+/** Mirrors @bulkhead/policy (the engine) for the API contract. */
+export const FINDING_SEVERITIES = ["critical", "high", "medium", "low"] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
+/** open | accepted | fixed (no longer violated) | removed (the container or service is gone). */
+export const FINDING_STATUSES = ["open", "accepted", "fixed", "removed"] as const;
+export type FindingStatus = (typeof FINDING_STATUSES)[number];
+
+export const ACCEPT_DEFAULT_DAYS = 90;
+export const ACCEPT_MAX_DAYS = 365;
+
+export const acceptFindingSchema = z.object({
+  reason: z.string().trim().min(10, "Explain why the risk is acceptable (at least 10 characters)").max(1000),
+  days: z.number().int().min(1).max(ACCEPT_MAX_DAYS).default(ACCEPT_DEFAULT_DAYS),
+});
+export type AcceptFindingInput = z.infer<typeof acceptFindingSchema>;
+
+export const revokeAcceptanceSchema = z.object({ reason: z.string().trim().max(1000).optional() });
+
+const csv = <T extends string>(values: readonly [T, ...T[]]) =>
+  z
+    .string()
+    .optional()
+    .transform((s, ctx) => {
+      if (!s) return undefined;
+      const parts = s.split(",").filter(Boolean);
+      for (const p of parts) {
+        if (!(values as readonly string[]).includes(p)) {
+          ctx.addIssue({ code: "custom", message: `Unknown value: ${p}` });
+          return z.NEVER;
+        }
+      }
+      return parts as T[];
+    });
+
+export const findingsQuerySchema = z.object({
+  severity: csv(FINDING_SEVERITIES),
+  status: csv(FINDING_STATUSES),
+  rule: z.string().regex(/^BH-[A-Z]\d{3}$/).optional(),
+  /** Compose project name. */
+  stack: z.string().max(255).optional(),
+  /** Container id (or name): its subject's findings. */
+  container: z.string().max(255).optional(),
+});
+
+export interface Actor {
+  id: string;
+  name: string;
+}
+
+export interface AffectedContainer {
+  id: string;
+  name: string;
+  state: string;
+}
+
+export interface Finding {
+  id: string;
+  ruleId: string;
+  title: string;
+  severity: FindingSeverity;
+  category: string;
+  targetType: "service" | "container";
+  /** `project/service` or the container name. */
+  subject: string;
+  project: string | null;
+  status: FindingStatus;
+  detail: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  statusChangedAt: string;
+  acceptedBy: Actor | null;
+  reason: string | null;
+  acceptedUntil: string | null;
+  /** Containers violating the rule at the last evaluation. */
+  containers: AffectedContainer[];
+  /** Set when this is a documented exception on Bulkhead's own containers. */
+  exception: string | null;
+}
+
+export interface FindingEvent {
+  at: string;
+  from: FindingStatus | null;
+  to: FindingStatus;
+  /** null: Bulkhead's evaluator. */
+  actor: Actor | null;
+  reason: string | null;
+  acceptedUntil: string | null;
+}
+
+export interface FindingDetail extends Finding {
+  history: FindingEvent[];
+}
+
+export type Grade = "A" | "B" | "C" | "D" | "F";
+export type SeverityCounts = Record<FindingSeverity, number>;
+
+export interface SubjectScore {
+  subject: string;
+  targetType: "service" | "container";
+  project: string | null;
+  score: number;
+  grade: Grade;
+  counts: SeverityCounts;
+}
+
+export interface PostureSummary {
+  /** null until the first evaluation of this environment. */
+  evaluatedAt: string | null;
+  evaluating: boolean;
+  /** Why the last evaluation failed (Docker unreachable…). */
+  error: string | null;
+  score: number;
+  grade: Grade;
+  uncappedGrade: Grade;
+  cappedByCritical: boolean;
+  /** Open findings by severity. */
+  counts: SeverityCounts;
+  statusCounts: Record<FindingStatus, number>;
+  subjects: SubjectScore[];
+  /** Highest-severity open findings, oldest first. */
+  top: Finding[];
+}
+
+export interface ScoreSummary {
+  score: number;
+  grade: Grade;
+  penalty: number;
+  counts: SeverityCounts;
+}
+
+export interface FindingsResponse {
+  findings: Finding[];
+  /** Score of the container or stack the list was filtered on. */
+  score: ScoreSummary | null;
+}
+
+/** A finding from the pre-deploy compose check (not stored). */
+export interface ComposeFinding {
+  ruleId: string;
+  title: string;
+  severity: FindingSeverity;
+  service: string;
+  detail: string;
+  exception: string | null;
+}
+
+export interface ComposeCheckResult {
+  findings: ComposeFinding[];
+  counts: SeverityCounts;
+  /** Services whose image isn't on the host yet: user and healthcheck are judged after deploy. */
+  imagesUnknown: string[];
+}

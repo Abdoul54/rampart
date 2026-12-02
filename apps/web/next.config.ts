@@ -7,7 +7,7 @@ export default function nextConfig(phase: string): NextConfig {
   return {
     // Ships inside the single Bulkhead image; Hono proxies to it (CLAUDE.md rule 8).
     output: "standalone",
-    transpilePackages: ["@bulkhead/ui", "@bulkhead/shared"],
+    transpilePackages: ["@bulkhead/ui", "@bulkhead/shared", "@bulkhead/policy"],
     poweredByHeader: false,
     // Dev only: Next's dev server can't proxy WebSockets, so the browser opens
     // them on the API's port directly. In production they're same-origin.

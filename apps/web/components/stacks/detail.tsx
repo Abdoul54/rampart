@@ -5,8 +5,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@bulkhead/ui/component
 import { cn } from "@bulkhead/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { AuditPanel } from "@/components/audit/audit-panel";
+import { SubjectFindings } from "@/components/posture/subject-findings";
 import { RelativeTime } from "@/components/relative-time";
 import { useCan } from "@/lib/permissions";
 import { STACK_TABS, type StackTab } from "@/lib/stack-tabs";
@@ -18,6 +20,7 @@ import { JobLabel, StackStatusLabel } from "./status";
 
 const TAB_LABELS: Record<StackTab, string> = {
   services: "Services",
+  findings: "Findings",
   editor: "Compose file",
   output: "Output",
   activity: "Activity",
@@ -75,8 +78,11 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
   const { data: stack, error } = useQuery({ ...stackQuery(envId, initial.id), initialData: initial });
   const canOperate = useCan("stacks:operate", envId);
   const canReadAudit = useCan("audit:read");
+  const canManage = useCan("stacks:manage", envId);
+  const canPosture = useCan("posture:read", envId);
   const allowed: Record<StackTab, boolean> = {
     services: true,
+    findings: canPosture,
     editor: stack.composeYaml !== null,
     output: canOperate,
     activity: canReadAudit,
@@ -99,6 +105,21 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
   }
 
   const actions = useStackActions(envId, stack, (_job: StackJob) => selectTab("output"));
+
+  // "Create & deploy" lands here with ?deploy=1: deploy through the pre-deploy check.
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const wantDeploy = params.get("deploy") === "1";
+  const startRef = useRef(actions.start);
+  startRef.current = actions.start;
+  const deployHandled = useRef(false);
+  useEffect(() => {
+    if (!wantDeploy || deployHandled.current) return;
+    deployHandled.current = true;
+    router.replace(pathname, { scroll: false });
+    if (canManage) startRef.current("deploy");
+  }, [wantDeploy, canManage, router, pathname]);
 
   if (isGone(error)) {
     return (
@@ -166,6 +187,11 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
           <TabsContent value="services">
             <ServicesTab envId={envId} stack={stack} />
           </TabsContent>
+          {canPosture && (
+            <TabsContent value="findings">
+              <SubjectFindings envId={envId} filter={{ stack: stack.name }} label="Stack score" showSubject />
+            </TabsContent>
+          )}
           {allowed.editor && (
             // Kept mounted so unsaved edits survive a tab switch.
             <TabsContent value="editor" keepMounted>

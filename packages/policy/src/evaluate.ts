@@ -1,0 +1,63 @@
+import { RULES } from "./rules.ts";
+import type { ComposeContext, ComposeProject, ComposeService, ContainerInspect, Rule, Severity, Subject } from "./types.ts";
+
+export interface RuleResult {
+  ruleId: string;
+  severity: Severity;
+  detail: string;
+}
+
+/** `project/service` when compose labels are present, else the container name. Never the id. */
+export function subjectOf(inspect: ContainerInspect): Subject {
+  const labels = inspect.Config.Labels ?? {};
+  const project = labels["com.docker.compose.project"];
+  const service = labels["com.docker.compose.service"];
+  if (project && service) return composeSubject(project, service);
+  const name = inspect.Name.replace(/^\//, "");
+  return { type: "container", ref: name, project: null, service: null };
+}
+
+export function composeSubject(project: string, service: string): Subject {
+  return { type: "service", ref: `${project}/${service}`, project, service };
+}
+
+function run(rule: Rule, check: () => ReturnType<NonNullable<Rule["checkContainer"]>>): RuleResult | null {
+  const v = check();
+  return v ? { ruleId: rule.id, severity: v.severity ?? rule.severity, detail: v.detail } : null;
+}
+
+export function evaluateContainer(inspect: ContainerInspect, rules: readonly Rule[] = RULES): RuleResult[] {
+  return rules.flatMap((rule) => (rule.checkContainer ? [run(rule, () => rule.checkContainer?.(inspect) ?? null)] : [])).filter((r): r is RuleResult => r !== null);
+}
+
+export function evaluateComposeService(
+  service: ComposeService,
+  project: ComposeProject,
+  ctx: ComposeContext = {},
+  rules: readonly Rule[] = RULES,
+): RuleResult[] {
+  return rules
+    .flatMap((rule) => (rule.checkCompose ? [run(rule, () => rule.checkCompose?.(service, project, ctx) ?? null)] : []))
+    .filter((r): r is RuleResult => r !== null);
+}
+
+export interface ServiceResults {
+  service: string;
+  subject: Subject;
+  labels: Record<string, string>;
+  results: RuleResult[];
+}
+
+/**
+ * Every compose rule on every service. `runtimeOnly` keeps the rules that also
+ * judge deployed stacks from their stored file (`composeAtRuntime`).
+ */
+export function evaluateCompose(project: ComposeProject, ctx: ComposeContext = {}, opts: { runtimeOnly?: boolean } = {}): ServiceResults[] {
+  const rules = opts.runtimeOnly ? RULES.filter((r) => r.composeAtRuntime) : RULES;
+  return project.services.map((service) => ({
+    service: service.name,
+    subject: composeSubject(project.name, service.name),
+    labels: service.labels,
+    results: evaluateComposeService(service, project, ctx, rules),
+  }));
+}

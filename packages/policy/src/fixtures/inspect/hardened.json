@@ -1,0 +1,50 @@
+{
+  "Id": "35afd72b7b73c48e15115d43e615deda7e1db058616a28f7ee98e5a450013595",
+  "Name": "/hardened",
+  "Config": {
+    "User": "1000:1000",
+    "Image": "alpine:3",
+    "Env": [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Labels": {},
+    "Healthcheck": {
+      "Test": [
+        "CMD-SHELL",
+        "true"
+      ]
+    },
+    "ExposedPorts": {
+      "5432/tcp": {}
+    }
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "bridge",
+    "PidMode": "",
+    "IpcMode": "private",
+    "CapAdd": null,
+    "CapDrop": [
+      "ALL"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges"
+    ],
+    "Memory": 67108864,
+    "NanoCpus": 500000000,
+    "CpuQuota": 0,
+    "CpuPeriod": 0,
+    "CpusetCpus": "",
+    "ReadonlyRootfs": true,
+    "PortBindings": {
+      "5432/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "5432"
+        }
+      ]
+    },
+    "PublishAllPorts": false
+  },
+  "Mounts": []
+}

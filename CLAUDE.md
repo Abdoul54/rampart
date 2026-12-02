@@ -50,7 +50,7 @@ packages/
 - `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt
 - `scans`: id, environmentId, imageRef, imageDigest, scanner, status, startedAt, finishedAt, summary (json)
 - `vulnerabilities`: id, scanId, cveId, pkg, installedVersion, fixedVersion, severity
-- `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed), acceptedBy?, reason?
+- `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed | removed), acceptedBy?, reason?, acceptedUntil? (history in `finding_events`)
 - `policies`: id, name, rules (json), mode (warn | block)
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
 

@@ -90,12 +90,17 @@ export const BROKEN_REASON: Record<Extract<AuditVerifyResult, { ok: false }>["br
 export function actorLabel(actor: AuditActor): string {
   if (actor.kind === "user") return actor.name ?? actor.email ?? actor.id.slice(0, 8);
   if (actor.kind === "cli") return actor.osUser ? `cli (${actor.osUser})` : "cli";
+  if (actor.kind === "system") return "Bulkhead";
   return "Anonymous";
 }
 
 /** "container shop-web-1" style target text. */
 export function targetLabel(e: Pick<AuditEntryView, "targetType" | "targetRef" | "metadata">): string | null {
   if (!e.targetType && !e.targetRef) return null;
+  // Findings: "finding BH-C001 shop/web" rather than a uuid.
+  if (e.targetType === "finding" && typeof e.metadata.ruleId === "string") {
+    return ["finding", e.metadata.ruleId, typeof e.metadata.subject === "string" ? e.metadata.subject : null].filter(Boolean).join(" ");
+  }
   const name = typeof e.metadata.name === "string" ? e.metadata.name : null;
   const ref = name ?? (e.targetRef && e.targetRef.length > 24 ? e.targetRef.slice(0, 12) : e.targetRef);
   return [e.targetType, ref].filter(Boolean).join(" ");

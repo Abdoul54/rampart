@@ -1,6 +1,6 @@
 "use client";
 
-import { STACK_NAME_HINT, STACK_NAME_PATTERN, type StackIssue } from "@bulkhead/shared";
+import { type ComposeCheckResult, STACK_NAME_HINT, STACK_NAME_PATTERN, type StackIssue } from "@bulkhead/shared";
 import { Button } from "@bulkhead/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@bulkhead/ui/components/field";
 import { Input } from "@bulkhead/ui/components/input";
@@ -12,6 +12,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { NEW_STACK_TEMPLATE, stackApi, stackKeys } from "@/lib/stacks";
+import { ComposeCheckDialog } from "@/components/posture/compose-findings";
+import { postureApi } from "@/lib/posture";
 import { ComposeEditor } from "./compose-editor";
 import { EnvFilePanel } from "./editor-tab";
 import { IssueList, issuesFromApi } from "./status";
@@ -27,6 +29,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
   const [issues, setIssues] = useState<StackIssue[]>([]);
   const [valid, setValid] = useState(false);
   const [pending, setPending] = useState<"validate" | "create" | "deploy" | null>(null);
+  const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
   const env = envMode === "replace" && envText.trim() ? envText : undefined;
 
   function checkName(): boolean {
@@ -49,22 +52,23 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
     }
   }
 
+  async function runCheck() {
+    setCheck({ result: null, error: null });
+    try {
+      setCheck({ result: await postureApi.checkDraft(envId, { composeYaml: yaml, ...(env ? { env } : {}), ...(name ? { name } : {}) }), error: null });
+    } catch (error) {
+      setCheck({ result: null, error: error instanceof ApiRequestError ? error.message : "The check failed" });
+    }
+  }
+
   async function create(deploy: boolean) {
     if (!checkName()) return;
     setPending(deploy ? "deploy" : "create");
     try {
       const stack = await stackApi.create(envId, { name, composeYaml: yaml, ...(env ? { env } : {}) });
       void queryClient.invalidateQueries({ queryKey: stackKeys.list(envId) });
-      let tab = "";
-      if (deploy) {
-        try {
-          await stackApi.run(envId, stack.id, "deploy");
-          tab = "?tab=output";
-        } catch (error) {
-          toast.add({ type: "error", title: "Created, but the deploy didn't start", description: error instanceof ApiRequestError ? error.message : undefined });
-        }
-      }
-      router.push(`/env/${envId}/stacks/${stack.id}${tab}`);
+      // The stack page runs the deploy, with its pre-deploy check.
+      router.push(`/env/${envId}/stacks/${stack.id}${deploy ? "?deploy=1" : ""}`);
     } catch (error) {
       if (error instanceof ApiRequestError && error.issues?.length) {
         const nameIssue = error.issues.find((i) => i.path === "name");
@@ -93,6 +97,9 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
           <Button variant="ghost" size="sm" onClick={() => void validate()} disabled={pending !== null}>
             {pending === "validate" && <Spinner data-icon="inline-start" />}
             Validate
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void runCheck()} disabled={pending !== null}>
+            Check compose
           </Button>
           <Button variant="secondary" size="sm" onClick={() => void create(false)} disabled={pending !== null}>
             {pending === "create" && <Spinner data-icon="inline-start" />}
@@ -148,6 +155,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
         </div>
         <EnvFilePanel names={[]} mode={envMode} onMode={setEnvMode} text={envText} onText={setEnvText} canEdit />
       </div>
+      {check && <ComposeCheckDialog result={check.result} error={check.error} onClose={() => setCheck(null)} />}
     </>
   );
 }

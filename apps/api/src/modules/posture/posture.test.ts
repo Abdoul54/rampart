@@ -1,0 +1,515 @@
+import type { Role } from "@bulkhead/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { waitFor } from "../../test/docker-frames.ts";
+import { createHarness, failingDocker, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
+import { Debouncer, EventWatcher } from "./events.ts";
+
+const SOCK = "unix:///var/run/a.sock";
+const OTHER = "unix:///var/run/b.sock";
+const DAY = 86_400_000;
+const json = async (res: Response) => (await res.json()) as Record<string, any>;
+
+/** A container that passes every rule. */
+const HARDENED: Omit<FakeContainerSpec, "name"> = {
+  image: "nginx:1.27",
+  user: "1000",
+  healthcheck: ["CMD", "true"],
+  hostConfig: { Memory: 268_435_456, NanoCpus: 500_000_000, ReadonlyRootfs: true, SecurityOpt: ["no-new-privileges:true"] },
+};
+const compose = (project: string, service: string) => ({ "com.docker.compose.project": project, "com.docker.compose.service": service });
+
+type Grant = { role: Role; env?: "a" | "b" };
+const USERS: Record<string, Grant[]> = { admin: [{ role: "admin" }], op: [{ role: "operator" }], viewer: [{ role: "viewer" }], bAdmin: [{ role: "admin", env: "b" }] };
+
+const stops: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  while (stops.length) await stops.pop()?.();
+});
+
+async function setup() {
+  const h = createHarness();
+  const engine = new FakeEngine();
+  h.docker.set(SOCK, onlineDocker({}, engine));
+  h.docker.set(OTHER, onlineDocker({}, new FakeEngine()));
+  const a = h.environments.create({ name: "alpha", endpoint: SOCK });
+  const b = h.environments.create({ name: "bravo", endpoint: OTHER });
+  const envs = { a: a.id, b: b.id };
+  const cookie: Record<string, string> = {};
+  for (const [name, grants] of Object.entries(USERS)) {
+    await h.createUser(`${name}@example.com`, grants.map((g) => ({ role: g.role, ...(g.env ? { environmentId: envs[g.env] } : {}) })));
+    cookie[name] = (await h.login(`${name}@example.com`)).cookie;
+  }
+  const base = `/api/environments/${a.id}/posture`;
+  const req = (who: string, path: string, init: { method?: string; json?: unknown } = {}) =>
+    h.request(h.app, `${base}${path}`, { ...init, cookie: cookie[who] });
+  const evaluate = () => h.evaluator.evaluate(a.id);
+  const findings = async (query = "") => (await json(await req("admin", `/findings${query}`))).findings as Record<string, any>[];
+  const find = async (ruleId: string, subject: string) => (await findings()).find((f) => f.ruleId === ruleId && f.subject === subject);
+  return { h, engine, a, b, req, evaluate, findings, find, cookie };
+}
+
+describe("evaluation", () => {
+  it("opens findings per subject, with live containers, names-only evidence and one audit row", async () => {
+    const { h, engine, evaluate, findings } = await setup();
+    engine.add({ name: "ok", ...HARDENED });
+    engine.add({
+      name: "risky",
+      ...HARDENED,
+      privileged: true,
+      env: ["DB_PASSWORD=hunter2-s3cret"],
+      inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: true }],
+    });
+    await evaluate();
+    const list = await findings();
+    expect(list.map((f) => [f.ruleId, f.subject, f.severity, f.status])).toEqual([
+      ["BH-C001", "risky", "critical", "open"],
+      ["BH-C002", "risky", "critical", "open"],
+      ["BH-C014", "risky", "medium", "open"],
+    ]);
+    expect(list[0]?.containers).toEqual([{ id: expect.any(String), name: "risky", state: "running" }]);
+    expect(list[0]?.exception).toBeNull();
+    expect(JSON.stringify(list)).not.toContain("hunter2");
+
+    const rows = h.auditRows().filter((r) => r.action === "posture.transitions");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.userId).toBeNull();
+    expect(rows[0]?.metadata).toMatchObject({ count: 3, truncated: false });
+    expect((rows[0]?.metadata.transitions as unknown[])[0]).toEqual({ ruleId: "BH-C001", subject: "risky", from: null, to: "open" });
+
+    // Nothing changed: no new rows, no new audit.
+    await evaluate();
+    expect(h.auditRows().filter((r) => r.action === "posture.transitions")).toHaveLength(1);
+  });
+
+  it("keeps findings (and acceptances) across a recreate: identity is the subject, never the container id", async () => {
+    const { engine, evaluate, find, req } = await setup();
+    const first = engine.add({ id: "a".repeat(64), name: "shop-web-1", ...HARDENED, privileged: true, labels: compose("shop", "web") });
+    const solo = engine.add({ id: "c".repeat(64), name: "solo", ...HARDENED, privileged: true });
+    await evaluate();
+    const before = await find("BH-C001", "shop/web");
+    const soloBefore = await find("BH-C001", "solo");
+    expect(before?.targetType).toBe("service");
+    expect((await req("admin", `/findings/${before?.id}/accept`, { method: "POST", json: { reason: "Needs device access for the GPU" } })).status).toBe(200);
+
+    // compose up --force-recreate / docker rm + run: new ids, same subjects.
+    engine.containers.delete(first);
+    engine.containers.delete(solo);
+    engine.add({ id: "b".repeat(64), name: "shop-web-1", ...HARDENED, privileged: true, labels: compose("shop", "web") });
+    engine.add({ id: "d".repeat(64), name: "solo", ...HARDENED, privileged: true });
+    await evaluate();
+    const after = await find("BH-C001", "shop/web");
+    expect(after?.id).toBe(before?.id);
+    expect(after?.status).toBe("accepted");
+    expect(after?.containers.map((c: { id: string }) => c.id)).toEqual(["b".repeat(64)]);
+    expect((await find("BH-C001", "solo"))?.id).toBe(soloBefore?.id);
+  });
+
+  it("fixes findings automatically, keeps the history, and reopens on regression", async () => {
+    const { h, engine, evaluate, find, req } = await setup();
+    const id = engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    const opened = await find("BH-C001", "web");
+
+    const spec = engine.containers.get(id)?.spec;
+    if (spec) spec.privileged = false;
+    h.clock.now += 60_000;
+    await evaluate();
+    expect((await find("BH-C001", "web"))?.status).toBe("fixed");
+
+    if (spec) spec.privileged = true;
+    h.clock.now += 60_000;
+    await evaluate();
+    const detail = (await json(await req("viewer", `/findings/${opened?.id}`))).finding;
+    expect(detail.status).toBe("open");
+    expect(detail.history.map((e: Record<string, unknown>) => [e.from, e.to, e.reason, e.actor])).toEqual([
+      ["fixed", "open", "Violated again", null],
+      ["open", "fixed", "No longer violated", null],
+      [null, "open", "Detected", null],
+    ]);
+  });
+
+  it("marks findings of a gone subject removed (not fixed), keeps acceptances, and leaves unknown subjects alone", async () => {
+    const { h, engine, a, evaluate, find, req } = await setup();
+    const gone = engine.add({ name: "gone", ...HARDENED, privileged: true });
+    const kept = engine.add({ name: "kept", ...HARDENED, privileged: true });
+    const flaky = engine.add({ name: "flaky", ...HARDENED, privileged: true });
+    await evaluate();
+    const keptFinding = await find("BH-C001", "kept");
+    await req("admin", `/findings/${keptFinding?.id}/accept`, { method: "POST", json: { reason: "Reviewed: legacy appliance" } });
+
+    engine.containers.delete(gone);
+    engine.containers.delete(kept);
+    // Inspect fails for a reason other than 404: that subject is left as it was.
+    const client = h.clients.get(a);
+    const original = client.getContainer.bind(client);
+    client.getContainer = (ref: string) => {
+      const c = original(ref);
+      return ref === flaky ? { ...c, inspect: async () => Promise.reject(Object.assign(new Error("boom"), { statusCode: 500 })) } : c;
+    };
+    await evaluate();
+    expect((await find("BH-C001", "gone"))?.status).toBe("removed");
+    expect((await find("BH-C001", "kept"))?.status).toBe("accepted");
+    expect((await find("BH-C001", "flaky"))?.status).toBe("open");
+
+    const summary = (await json(await req("viewer", ""))).posture;
+    expect(summary.statusCounts).toEqual({ open: 1, accepted: 1, fixed: 0, removed: 1 });
+  });
+
+  it("judges deployed Bulkhead stacks' env secrets from the stored compose file", async () => {
+    const { h, engine, a, evaluate, find } = await setup();
+    const yaml = "services:\n  web:\n    image: nginx:1.27\n    environment:\n      APP_SECRET: literal-value\n      API_TOKEN: ${API_TOKEN}\n";
+    await h.stacks.create(a.id, { name: "shop", composeYaml: yaml, env: "API_TOKEN=from-env-file\n" }, { id: "u", name: null });
+    engine.add({ name: "shop-web-1", ...HARDENED, env: ["APP_SECRET=literal-value", "API_TOKEN=from-env-file"], labels: compose("shop", "web") });
+    // A compose project Bulkhead doesn't manage: no file to judge, and the container check skips compose containers.
+    engine.add({ name: "other-web-1", ...HARDENED, env: ["APP_SECRET=x"], labels: compose("other", "web") });
+    await evaluate();
+    const f = await find("BH-C014", "shop/web");
+    expect(f).toMatchObject({ severity: "high", detail: "written in the compose file: APP_SECRET; from .env or interpolation: API_TOKEN" });
+    expect(JSON.stringify(f)).not.toMatch(/literal-value|from-env-file/);
+    expect(await find("BH-C014", "other/web")).toBeUndefined();
+  });
+
+  it("flags Bulkhead's own socket mount as a documented exception", async () => {
+    const { engine, evaluate, find } = await setup();
+    engine.add({
+      name: "bulkhead-socket-proxy-1",
+      ...HARDENED,
+      labels: { ...compose("bulkhead", "socket-proxy"), "bulkhead.self": "true" },
+      inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: false }],
+    });
+    await evaluate();
+    const f = await find("BH-C002", "bulkhead/socket-proxy");
+    expect(f?.status).toBe("open");
+    expect(f?.exception).toMatch(/socket proxy/);
+  });
+
+  it("records the error and changes nothing when Docker is unreachable", async () => {
+    const { h, engine, a, evaluate, findings, req } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    h.docker.set(SOCK, failingDocker(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })));
+    h.clients.forget(a.id);
+    await evaluate();
+    expect((await findings()).map((f) => f.status)).toEqual(["open"]);
+    const summary = (await json(await req("admin", ""))).posture;
+    expect(summary.error).toMatch(/ECONNREFUSED/);
+    const res = await req("op", "/evaluate", { method: "POST" });
+    expect(res.status).toBe(503);
+  });
+});
+
+describe("acceptance", () => {
+  it("needs admin, a reason and an expiry (default 90 days, max 365), and audits accept and revoke", async () => {
+    const { h, engine, evaluate, find, req, b, cookie } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    const f = await find("BH-C001", "web");
+    const accept = (who: string, body: unknown) => req(who, `/findings/${f?.id}/accept`, { method: "POST", json: body });
+
+    expect((await accept("op", { reason: "Operators can't accept risk" })).status).toBe(403);
+    expect((await accept("viewer", { reason: "Viewers can't accept risk" })).status).toBe(403);
+    // Admin of another environment only.
+    expect((await accept("bAdmin", { reason: "Scoped to bravo, not alpha" })).status).toBe(403);
+    expect((await accept("admin", { reason: "short" })).status).toBe(400);
+    expect((await accept("admin", { reason: "Long enough reason", days: 366 })).status).toBe(400);
+
+    const ok = await json(await accept("admin", { reason: "GPU passthrough, reviewed" }));
+    expect(ok.finding.status).toBe("accepted");
+    expect(ok.finding.acceptedBy.name).toBeTruthy();
+    expect(Date.parse(ok.finding.acceptedUntil) - h.clock.now).toBe(90 * DAY);
+
+    // Extend.
+    expect((await json(await accept("admin", { reason: "Extended after review", days: 365 }))).finding.acceptedUntil).toBe(new Date(h.clock.now + 365 * DAY).toISOString());
+
+    const revoke = await json(await req("admin", `/findings/${f?.id}/revoke`, { method: "POST", json: { reason: "Hardware replaced" } }));
+    expect(revoke.finding.status).toBe("open");
+    expect((await req("admin", `/findings/${f?.id}/revoke`, { method: "POST", json: {} })).status).toBe(409);
+
+    const audit = h.auditRows().filter((r) => r.action.startsWith("posture.accept") || r.action.startsWith("posture.revoke"));
+    expect(audit.map((r) => `${r.action}:${r.outcome}`)).toEqual([
+      "posture.accept:denied",
+      "posture.accept:denied",
+      "posture.accept:denied",
+      "posture.accept:error",
+      "posture.accept:error",
+      "posture.accept:success",
+      "posture.accept:success",
+      "posture.revoke:success",
+      "posture.revoke:error",
+    ]);
+    expect(audit[5]?.metadata).toMatchObject({ ruleId: "BH-C001", subject: "web", days: 90, reason: "GPU passthrough, reviewed", from: "open" });
+    expect(audit[5]?.targetType).toBe("finding");
+
+    // Findings of another environment are not reachable through this one.
+    const other = await h.request(h.app, `/api/environments/${b.id}/posture/findings/${f?.id}`, { cookie: cookie.admin });
+    expect(other.status).toBe(404);
+  });
+
+  it("refuses to accept fixed or removed findings", async () => {
+    const { engine, evaluate, find, req } = await setup();
+    const id = engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    const f = await find("BH-C001", "web");
+    engine.containers.delete(id);
+    await evaluate();
+    const res = await req("admin", `/findings/${f?.id}/accept`, { method: "POST", json: { reason: "Too late, it's gone" } });
+    expect(res.status).toBe(409);
+  });
+
+  it("reopens expired acceptances, by the sweep (even offline) and by evaluation", async () => {
+    const { h, engine, evaluate, find, req } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true, user: "" });
+    await evaluate();
+    const priv = await find("BH-C001", "web");
+    const root = await find("BH-C008", "web");
+    await req("admin", `/findings/${priv?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 1 } });
+    await req("admin", `/findings/${root?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 2 } });
+
+    h.clock.now += DAY + 1;
+    expect(h.evaluator.sweepExpired().map((t) => [t.ruleId, t.from, t.to])).toEqual([["BH-C001", "accepted", "open"]]);
+    expect((await find("BH-C001", "web"))?.status).toBe("open");
+
+    h.clock.now += DAY;
+    await evaluate();
+    const detail = (await json(await req("admin", `/findings/${root?.id}`))).finding;
+    expect(detail.status).toBe("open");
+    expect(detail.history[0]).toMatchObject({ from: "accepted", to: "open", reason: "Acceptance expired", actor: null });
+    expect(h.auditRows().filter((r) => r.action === "posture.transitions").at(-1)?.metadata.transitions).toEqual([
+      { ruleId: "BH-C008", subject: "web", from: "accepted", to: "open" },
+    ]);
+  });
+
+  it("an acceptance that expires while the subject is gone becomes removed", async () => {
+    const { h, engine, evaluate, find, req } = await setup();
+    const id = engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    const f = await find("BH-C001", "web");
+    await req("admin", `/findings/${f?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 1 } });
+    engine.containers.delete(id);
+    await evaluate();
+    expect((await find("BH-C001", "web"))?.status).toBe("accepted");
+    h.clock.now += 2 * DAY;
+    h.evaluator.sweepExpired();
+    expect((await find("BH-C001", "web"))?.status).toBe("removed");
+  });
+});
+
+describe("scores", () => {
+  it("scores containers and stacks by their open findings, and the environment by the mean with a critical cap", async () => {
+    const { engine, evaluate, req, find } = await setup();
+    for (const n of ["a", "b", "c"]) engine.add({ name: n, ...HARDENED });
+    const web = engine.add({ name: "shop-web-1", ...HARDENED, privileged: true, labels: compose("shop", "web") });
+    engine.add({ name: "shop-db-1", ...HARDENED, hostConfig: { ...HARDENED.hostConfig, Memory: 0 }, labels: compose("shop", "db") });
+    await evaluate();
+
+    let summary = (await json(await req("viewer", ""))).posture;
+    // Subjects: 100, 100, 100, 75 (critical), 96 (medium) -> mean 94, capped to D by the open critical.
+    expect(summary).toMatchObject({ score: 94, uncappedGrade: "A", grade: "D", cappedByCritical: true, counts: { critical: 1, high: 0, medium: 1, low: 0 } });
+    expect(summary.subjects[0]).toMatchObject({ subject: "shop/web", score: 75, grade: "C" });
+    expect(summary.top.map((f: { ruleId: string }) => f.ruleId)).toEqual(["BH-C001", "BH-C009"]);
+
+    const stack = await json(await req("viewer", "/findings?stack=shop"));
+    expect(stack.score).toEqual({ score: 71, grade: "C", penalty: 29, counts: { critical: 1, high: 0, medium: 1, low: 0 } });
+    const container = await json(await req("viewer", `/findings?container=${web.slice(0, 12)}`));
+    expect(container.score).toMatchObject({ score: 75, grade: "C" });
+    expect(container.findings.map((f: { subject: string }) => f.subject)).toEqual(["shop/web"]);
+    expect((await req("viewer", "/findings?container=nope")).status).toBe(404);
+
+    // Accepted findings don't count.
+    await req("admin", `/findings/${(await find("BH-C001", "shop/web"))?.id}/accept`, { method: "POST", json: { reason: "Reviewed and accepted" } });
+    summary = (await json(await req("viewer", ""))).posture;
+    expect(summary).toMatchObject({ score: 99, grade: "A", cappedByCritical: false });
+  });
+
+  it("filters by severity, status and rule, and validates the query", async () => {
+    const { engine, evaluate, req } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true, user: "" });
+    await evaluate();
+    const ids = async (q: string) => (await json(await req("viewer", `/findings${q}`))).findings.map((f: { ruleId: string }) => f.ruleId);
+    expect(await ids("?severity=critical")).toEqual(["BH-C001"]);
+    expect(await ids("?severity=medium,critical&status=open")).toEqual(["BH-C001", "BH-C008"]);
+    expect(await ids("?rule=BH-C008")).toEqual(["BH-C008"]);
+    expect(await ids("?status=fixed")).toEqual([]);
+    expect((await req("viewer", "/findings?severity=urgent")).status).toBe(400);
+    expect((await req("viewer", "/findings?rule=DROP")).status).toBe(400);
+  });
+});
+
+describe("routes", () => {
+  it("lets every role read and re-evaluate, rate-limited per environment and audited", async () => {
+    const { h, engine, a, req, cookie } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true });
+    for (const who of ["admin", "op", "viewer"]) {
+      expect((await req(who, "")).status, who).toBe(200);
+      expect((await req(who, "/findings")).status, who).toBe(200);
+    }
+    expect((await req("bAdmin", "")).status).toBe(403);
+    const res = await json(await req("viewer", "/evaluate", { method: "POST" }));
+    expect(res.posture.statusCounts.open).toBe(1);
+    expect(h.auditRows().find((r) => r.action === "posture.evaluate")).toMatchObject({ outcome: "success", envId: a.id, metadata: { open: 1 } });
+
+    const limited = createHarness({ evaluateLimit: { max: 1, windowMs: 10_000 } });
+    limited.docker.set(SOCK, onlineDocker({}, new FakeEngine()));
+    const env = limited.environments.create({ name: "alpha", endpoint: SOCK });
+    await limited.createUser("v@example.com", [{ role: "viewer" }]);
+    const vc = (await limited.login("v@example.com")).cookie;
+    const hit = () => limited.request(limited.app, `/api/environments/${env.id}/posture/evaluate`, { method: "POST", cookie: vc });
+    expect((await hit()).status).toBe(200);
+    expect((await hit()).status).toBe(429);
+    limited.clock.now += 10_001;
+    expect((await hit()).status).toBe(200);
+    void cookie;
+  });
+
+  it("deletes an environment's findings with it", async () => {
+    const { h, engine, a, evaluate, findings } = await setup();
+    engine.add({ name: "web", ...HARDENED, privileged: true });
+    await evaluate();
+    expect(await findings()).toHaveLength(1);
+    h.environments.remove(a.id, "alpha");
+    expect(h.db.$client.prepare("select count(*) as n from findings").get()).toEqual({ n: 0 });
+    expect(h.db.$client.prepare("select count(*) as n from finding_events").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("events", () => {
+  it("debounces: quiet period, but never later than the max wait", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const d = new Debouncer(fn, { quietMs: 2_000, maxWaitMs: 10_000 });
+    d.trigger();
+    vi.advanceTimersByTime(1_500);
+    d.trigger();
+    vi.advanceTimersByTime(1_999);
+    expect(fn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    // A constant stream of events (every second) still fires after 10 s.
+    for (let i = 0; i < 9; i++) {
+      d.trigger();
+      vi.advanceTimersByTime(1_000);
+    }
+    expect(fn).toHaveBeenCalledTimes(1);
+    d.trigger();
+    vi.advanceTimersByTime(1_000);
+    expect(fn).toHaveBeenCalledTimes(2);
+    d.cancel();
+  });
+
+  it("evaluates on container events (debounced) and after a reconnect", async () => {
+    const h = createHarness();
+    const engine = new FakeEngine();
+    h.docker.set(SOCK, onlineDocker({}, engine));
+    const env = h.environments.create({ name: "alpha", endpoint: SOCK });
+    await h.monitor.check(env);
+    const { PostureEvaluator } = await import("./evaluator.ts");
+    const evaluator = new PostureEvaluator({
+      db: h.db,
+      environments: h.environments,
+      clients: h.clients,
+      selfContainerId: null,
+      log: () => {},
+      debounce: { quietMs: 50, maxWaitMs: 200 },
+    });
+    stops.push(() => evaluator.stop());
+    const spy = vi.spyOn(evaluator, "evaluate");
+    await evaluator.syncWatchers();
+    await waitFor(() => evaluator.watcherConnected(env.id), 2000, "events stream");
+    // Connecting evaluates once (events may have been missed).
+    await waitFor(() => spy.mock.calls.length === 1, 2000, "evaluation on connect");
+
+    engine.add({ name: "web", ...HARDENED, privileged: true });
+    for (const action of ["create", "start", "update"]) engine.emitEvent(action, "x");
+    await waitFor(() => spy.mock.calls.length === 2, 2000, "one debounced evaluation");
+    await new Promise((r) => setTimeout(r, 120));
+    expect(spy).toHaveBeenCalledTimes(2);
+    await waitFor(() => evaluator.state(env.id)?.subjects.has("web") === true, 2000, "web evaluated");
+
+    engine.dropEvents();
+    await waitFor(() => engine.eventsCalls === 2 && evaluator.watcherConnected(env.id), 5000, "reconnect");
+    await waitFor(() => spy.mock.calls.length === 3, 2000, "evaluation after reconnect");
+  });
+
+  it("the watcher backs off and stops cleanly", async () => {
+    const engine = new FakeEngine();
+    engine.failEvents = new Error("connect ECONNREFUSED");
+    const onConnect = vi.fn();
+    const watcher = new EventWatcher({ client: engine.client() as never, onEvent: () => {}, onConnect, minBackoffMs: 20, maxBackoffMs: 40 });
+    watcher.start();
+    await waitFor(() => engine.eventsCalls >= 3, 2000, "retries");
+    engine.failEvents = null;
+    await waitFor(() => onConnect.mock.calls.length === 1, 2000, "connected");
+    await watcher.stop();
+    await waitFor(() => engine.eventStreams.size === 0, 1000, "stream closed");
+  });
+});
+
+describe("pre-deploy check", () => {
+  const RISKY = "services:\n  web:\n    image: nginx:1.27\n    privileged: true\n    environment:\n      APP_SECRET: literal\n";
+
+  async function stackSetup() {
+    const s = await setup();
+    const base = `/api/environments/${s.a.id}/stacks`;
+    const sreq = (who: string, path: string, init: { method?: string; json?: unknown } = {}) =>
+      s.h.request(s.h.app, `${base}${path}`, { ...init, cookie: s.cookie[who] });
+    const res = await sreq("admin", "", { json: { name: "shop", composeYaml: RISKY } });
+    const stack = (await json(res)).stack as { id: string };
+    return { ...s, sreq, stack };
+  }
+
+  it("checks a saved stack (operators) and a draft (admins), using local image defaults", async () => {
+    const { engine, sreq, stack } = await stackSetup();
+    const check = (await json(await sreq("op", `/${stack.id}/check`, { method: "POST" }))).result;
+    expect(check.findings.map((f: { ruleId: string; severity: string }) => `${f.ruleId}:${f.severity}`)).toEqual([
+      "BH-C001:critical",
+      "BH-C014:high",
+      "BH-C009:medium",
+      "BH-C010:low",
+      "BH-C012:low",
+      "BH-C018:low",
+    ]);
+    expect(check.imagesUnknown).toEqual(["web"]);
+    expect(JSON.stringify(check)).not.toContain("literal\"");
+
+    // The image is on the host: its user and healthcheck are known.
+    engine.resources.addImage({ tags: ["nginx:1.27"], user: "", healthcheck: ["CMD", "true"] });
+    const draft = (await json(await sreq("admin", "/check", { method: "POST", json: { stackId: stack.id, composeYaml: RISKY } }))).result;
+    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).toContain("BH-C008");
+    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).not.toContain("BH-C011");
+    expect(draft.imagesUnknown).toEqual([]);
+
+    expect((await sreq("op", "/check", { method: "POST", json: { name: "x", composeYaml: RISKY } })).status).toBe(403);
+    expect((await sreq("viewer", `/${stack.id}/check`, { method: "POST" })).status).toBe(403);
+  });
+
+  it("deploy needs the current findings acknowledged, and the audit row records them", async () => {
+    const { h, sreq, stack } = await stackSetup();
+    const total = (await json(await sreq("admin", `/${stack.id}/check`, { method: "POST" }))).result.findings.length;
+    expect(total).toBe(6);
+    const refused = await sreq("admin", `/${stack.id}/deploy`, { json: {} });
+    expect(refused.status).toBe(409);
+    expect((await json(refused)).error.message).toMatch(/found 6 findings/);
+    expect((await sreq("admin", `/${stack.id}/deploy`, { json: { acknowledgedFindings: 5 } })).status).toBe(409);
+    expect((await sreq("admin", `/${stack.id}/deploy`, { json: { acknowledgedFindings: total } })).status).toBe(202);
+    await waitFor(() => h.stacks.jobs.latest(stack.id)?.status !== "running", 3000, "deploy");
+
+    const deploys = h.auditRows().filter((r) => r.action === "stacks.deploy");
+    expect(deploys.map((r) => r.outcome)).toEqual(["error", "error", "success"]);
+    expect(deploys[2]?.metadata).toMatchObject({ acknowledgedFindings: 6, findings: 6, findingsBySeverity: { critical: 1, high: 1, medium: 1, low: 3 } });
+
+    // Operators redeploy the same file: same acknowledgment.
+    expect((await sreq("op", `/${stack.id}/redeploy`, { json: {} })).status).toBe(409);
+    expect((await sreq("op", `/${stack.id}/redeploy`, { json: { acknowledgedFindings: 6 } })).status).toBe(202);
+  });
+
+  it("a clean file deploys without an acknowledgment", async () => {
+    const { sreq } = await stackSetup();
+    const clean =
+      'services:\n  web:\n    image: nginx:1.27\n    user: "1000"\n    read_only: true\n    mem_limit: 64m\n    cpus: "0.5"\n    security_opt: [no-new-privileges:true]\n    healthcheck:\n      test: ["CMD", "true"]\n';
+    const created = (await json(await sreq("admin", "", { json: { name: "clean", composeYaml: clean } }))).stack;
+    expect((await json(await sreq("admin", `/${created.id}/check`, { method: "POST" }))).result.findings).toEqual([]);
+    expect((await sreq("admin", `/${created.id}/deploy`, { json: {} })).status).toBe(202);
+  });
+});

@@ -23,6 +23,9 @@ importers:
       '@bulkhead/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@bulkhead/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@bulkhead/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -93,6 +96,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@bulkhead/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@bulkhead/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -260,6 +266,30 @@ importers:
       globals:
         specifier: 17.12.0
         version: 17.12.0
+
+  packages/policy:
+    devDependencies:
+      '@bulkhead/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@bulkhead/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(jiti@2.7.0)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@26.4.1)(vite@8.3.8(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/shared:
     dependencies:

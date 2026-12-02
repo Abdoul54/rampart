@@ -31,6 +31,8 @@ import {
   Trash2Icon,
   ScrollIcon,
   RocketIcon,
+  ShieldIcon,
+  ShieldAlertIcon,
   TerminalSquareIcon,
 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
@@ -42,9 +44,12 @@ import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
 import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
-import { stackApi, stackKeys, stacksQuery } from "@/lib/stacks";
+import { stacksQuery } from "@/lib/stacks";
 import { imagesQuery, networksQuery, volumesQuery } from "@/lib/resources";
 import { imageDisplayName } from "@bulkhead/shared";
+import { RULES } from "@bulkhead/policy";
+import { ApiRequestError } from "@/lib/api/errors";
+import { findingHref, findingsQuery, postureApi, postureKeys, SEVERITY_LABEL } from "@/lib/posture";
 
 export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
 
@@ -76,6 +81,7 @@ export function CommandPalette() {
   const canReadResources = useCan("resources:read", envId ?? null);
   const canPull = useCan("images:pull", envId ?? null);
   const canManageResources = useCan("resources:manage", envId ?? null);
+  const canPosture = useCan("posture:read", envId ?? null);
 
   async function verifyIntegrity() {
     setOpenState(false);
@@ -115,16 +121,25 @@ export function CommandPalette() {
   const { data: volumes = [] } = useQuery({ ...volumesQuery(envId ?? ""), enabled: searchResources });
   const { data: networks = [] } = useQuery({ ...networksQuery(envId ?? ""), enabled: searchResources });
 
-  /** Deploy from the palette, then follow its output. Stacks running Bulkhead itself need the detail page's confirm. */
-  async function deployStack(stackId: string, name: string) {
+  // Findings load only while searching too.
+  const { data: findingList } = useQuery({
+    ...findingsQuery(envId ?? "", { status: ["open", "accepted"] }),
+    enabled: open && Boolean(envId) && canPosture && search.length > 0,
+  });
+  const findings = findingList?.findings ?? [];
+
+  async function reevaluate() {
     setOpenState(false);
     if (!envId) return;
     try {
-      await stackApi.run(envId, stackId, "deploy");
-      void queryClient.invalidateQueries({ queryKey: stackKeys.all(envId) });
-      router.push(`/env/${envId}/stacks/${stackId}?tab=output`);
+      const summary = await postureApi.evaluate(envId);
+      void queryClient.invalidateQueries({ queryKey: postureKeys.all(envId) });
+      const open = summary.counts.critical + summary.counts.high + summary.counts.medium + summary.counts.low;
+      toast.add({ type: "success", title: "Posture re-evaluated", description: `Score ${summary.score} (${summary.grade}), ${open} open finding${open === 1 ? "" : "s"}.` });
     } catch (error) {
-      toast.add({ type: "error", title: `Deploy of ${name} didn't start`, description: error instanceof Error ? error.message : undefined });
+      const description =
+        error instanceof ApiRequestError && error.status === 429 ? "Already evaluated in the last 10 seconds." : error instanceof Error ? error.message : undefined;
+      toast.add({ type: "error", title: "Couldn't re-evaluate", description });
     }
   }
 
@@ -314,6 +329,18 @@ export function CommandPalette() {
                         </CommandItem>
                       </>
                     )}
+                    {canPosture && (
+                      <>
+                        <CommandItem value="posture findings security score" onSelect={() => go(`/env/${envId}/posture`)}>
+                          <ShieldIcon />
+                          Posture
+                        </CommandItem>
+                        <CommandItem value="re-evaluate now posture findings" onSelect={() => void reevaluate()}>
+                          <RotateCwIcon />
+                          Re-evaluate now
+                        </CommandItem>
+                      </>
+                    )}
                     {canManageStacks && (
                       <CommandItem value="new stack create compose" onSelect={() => go(`/env/${envId}/stacks/new`)}>
                         <LayersIcon />
@@ -400,7 +427,8 @@ export function CommandPalette() {
                     stacks
                       .filter((st) => !st.containsSelf && st.lastJob?.status !== "running")
                       .map((st) => (
-                        <CommandItem key={`deploy-${st.id}`} value={`deploy ${st.name}`} onSelect={() => void deployStack(st.id, st.name)}>
+                        // The stack page runs the pre-deploy check, then deploys.
+                        <CommandItem key={`deploy-${st.id}`} value={`deploy ${st.name}`} onSelect={() => go(`/env/${envId}/stacks/${st.id}?deploy=1`)}>
                           <RocketIcon />
                           Deploy <span className="truncate font-mono text-xs">{st.name}</span>
                           {st.changedSinceDeploy && <CommandShortcut>changed</CommandShortcut>}
@@ -430,6 +458,28 @@ export function CommandPalette() {
                     <CommandItem key={n.id} value={`network: ${n.name}`} onSelect={() => go(`/env/${envId}/networks/${n.id}`)}>
                       <NetworkIcon />
                       Network: <span className="truncate font-mono text-xs">{n.name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {search && canPosture && (
+                <CommandGroup heading="Findings">
+                  {findings.map((f) => (
+                    <CommandItem key={f.id} value={`finding: ${f.ruleId} ${f.title} ${f.subject}`} onSelect={() => go(findingHref(envId ?? "", f.id))}>
+                      <ShieldAlertIcon />
+                      <span className="shrink-0 font-mono text-xs">{f.ruleId}</span>
+                      <span className="truncate">{f.title}</span>
+                      <CommandShortcut className="truncate font-mono">
+                        {f.subject} · {SEVERITY_LABEL[f.severity]}
+                        {f.status === "accepted" && " · accepted"}
+                      </CommandShortcut>
+                    </CommandItem>
+                  ))}
+                  {RULES.map((r) => (
+                    <CommandItem key={`rule-${r.id}`} value={`rule: ${r.id} ${r.title}`} onSelect={() => go(`/env/${envId}/posture?rule=${r.id}&status=any`)}>
+                      <ShieldIcon />
+                      Rule: <span className="shrink-0 font-mono text-xs">{r.id}</span>
+                      <span className="truncate">{r.title}</span>
                     </CommandItem>
                   ))}
                 </CommandGroup>

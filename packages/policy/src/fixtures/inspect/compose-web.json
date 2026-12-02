@@ -1,0 +1,42 @@
+{
+  "Id": "e58b59189d80b2dc854022a49493b38c44829db1ee2f5422a0597995f301252b",
+  "Name": "/shop-web-1",
+  "Config": {
+    "User": "",
+    "Image": "alpine:3",
+    "Env": [
+      "APP_SECRET=literal",
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Labels": {
+      "com.docker.compose.container-number": "1",
+      "com.docker.compose.oneoff": "False",
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "web"
+    },
+    "Healthcheck": {
+      "Test": [
+        "NONE"
+      ]
+    },
+    "ExposedPorts": null
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "shop_default",
+    "PidMode": "",
+    "IpcMode": "private",
+    "CapAdd": null,
+    "CapDrop": null,
+    "SecurityOpt": null,
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CpuQuota": 0,
+    "CpuPeriod": 0,
+    "CpusetCpus": "",
+    "ReadonlyRootfs": false,
+    "PortBindings": {},
+    "PublishAllPorts": false
+  },
+  "Mounts": []
+}

@@ -54,6 +54,10 @@ export const PERMISSIONS = {
   "images:pull": ["admin", "operator"],
   // Remove and prune: data loss, admin only.
   "resources:manage": ["admin"],
+  // Findings and scores (checked per environment). Re-evaluating is harmless.
+  "posture:read": ["admin", "operator", "viewer"],
+  // Accept a risk or revoke an acceptance.
+  "posture:accept": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

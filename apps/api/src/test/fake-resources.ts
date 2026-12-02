@@ -22,6 +22,8 @@ export interface FakeImageSpec {
   labels?: Record<string, string>;
   cmd?: string[];
   history?: Json[];
+  /** Image HEALTHCHECK test. */
+  healthcheck?: string[];
 }
 
 export interface FakeVolumeSpec {
@@ -186,7 +188,7 @@ export class FakeResources {
     };
   }
 
-  client(): Omit<DockerClient, "ping" | "version" | "info" | "listContainers" | "getContainer"> {
+  client(): Omit<DockerClient, "ping" | "version" | "info" | "listContainers" | "getContainer" | "getEvents"> {
     return {
       listImages: async (opts) => {
         this.#record("images.list", undefined, opts);
@@ -207,6 +209,7 @@ export class FakeResources {
               WorkingDir: "",
               ExposedPorts: { "80/tcp": {} },
               Labels: img.labels ?? null,
+              ...(img.healthcheck ? { Healthcheck: { Test: img.healthcheck } } : {}),
             },
             RootFS: { Type: "layers", Layers: ["sha256:aaa"] },
           };

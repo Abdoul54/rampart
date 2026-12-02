@@ -1,0 +1,104 @@
+# Bulkhead: recommended deployment.
+#
+# Bulkhead never opens the Docker socket itself. It talks to a socket proxy that
+# allows only the Docker API sections Bulkhead uses, on an internal network.
+# Bulkhead evaluates this file with its own policy in CI (packages/policy,
+# dogfood.test.ts): the only finding allowed is BH-C002 on socket-proxy, a
+# documented exception.
+#
+#   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
+#
+# The image name is a placeholder until the first release is published.
+name: bulkhead
+
+services:
+  bulkhead:
+    image: ghcr.io/bulkhead/bulkhead:0.1.0
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2"
+    environment:
+      DOCKER_HOST: tcp://socket-proxy:2375
+      BULKHEAD_DATA_DIR: /data
+      # Public URL users reach Bulkhead on (https in production: cookies become Secure).
+      BETTER_AUTH_URL: ${BULKHEAD_URL:-http://localhost:3000}
+      # The auth secret is generated on first run into /data (back it up with the database).
+    ports:
+      - "3000:3000"
+    volumes:
+      - bulkhead-data:/data
+    networks: [default, docker-api]
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      bulkhead.self: "true"
+    restart: unless-stopped
+
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.1
+    # Unprivileged, with the socket's group: it can reach Docker and nothing else.
+    user: "65534:65534"
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID to the group of /var/run/docker.sock}"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run:uid=65534,gid=65534
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    cpus: "0.5"
+    environment:
+      # Read sections Bulkhead uses.
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      INFO: 1
+      VERSION: 1
+      EVENTS: 1
+      SYSTEM: 1        # volume sizes (/system/df)
+      DISTRIBUTION: 1  # docker compose pull
+      # Writes: container actions, exec, pull, remove, prune, compose.
+      EXEC: 1
+      POST: 1
+      # Never needed: swarm, secrets, configs, plugins, builds, auth.
+      BUILD: 0
+      SWARM: 0
+      SECRETS: 0
+      CONFIGS: 0
+      PLUGINS: 0
+      AUTH: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-api]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels:
+      bulkhead.self: "true"
+    restart: unless-stopped
+
+networks:
+  # No route outside: only Bulkhead can reach the proxy.
+  docker-api:
+    internal: true
+
+volumes:
+  bulkhead-data:

@@ -14,6 +14,8 @@ import { SocketRegistry } from "./lib/ws/registry.ts";
 import { CliComposeRunner } from "./modules/stacks/compose.ts";
 import { StackJobs } from "./modules/stacks/jobs.ts";
 import { recordInterruptedJobs, StackService } from "./modules/stacks/service.ts";
+import { PostureEvaluator } from "./modules/posture/evaluator.ts";
+import { PostureService } from "./modules/posture/service.ts";
 import { JobRunner } from "./lib/jobs.ts";
 import { ImageService, recordInterruptedPulls } from "./modules/images/service.ts";
 import { NetworkService } from "./modules/networks/service.ts";
@@ -40,6 +42,7 @@ const stacks = new StackService({
   db,
   environments,
   containers,
+  clients,
   runner: new CliComposeRunner(config.dockerCli),
   jobs: new StackJobs(),
   stacksDir: config.stacksDir,
@@ -66,10 +69,15 @@ if (setupToken) {
   );
 }
 
+const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId });
+const posture = new PostureService({ db, environments, clients, evaluator });
+
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, sockets });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, sockets });
 monitor.start();
 sockets.start();
+// Findings: every 5 minutes and on container events, per online environment.
+evaluator.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`[api] Bulkhead API listening on http://${info.address}:${info.port}`);
@@ -86,6 +94,7 @@ function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
   monitor.stop();
   sockets.stop();
+  void evaluator.stop();
   // Ends open terminals (killing their shells) and log streams.
   sockets.closeAll();
   // Stop running compose commands; their jobs are recorded as interrupted.

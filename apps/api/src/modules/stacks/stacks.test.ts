@@ -55,8 +55,25 @@ async function setup(users: Record<string, Grant[]> = ROLES) {
     return { exitCode: 0 };
   };
 
-  const req = (who: string, path: string, init: { method?: string; json?: unknown } = {}) =>
-    h.request(h.app, `${base}${path}`, { ...init, cookie: cookie[who] });
+  /** Deploys acknowledge the current pre-deploy findings unless a test sets acknowledgedFindings itself. */
+  const req = async (who: string, path: string, init: { method?: string; json?: unknown } = {}) => {
+    const deploy = /^\/([^/]+)\/(?:deploy|redeploy)$/.exec(path);
+    const body = init.json as Record<string, unknown> | undefined;
+    if (deploy?.[1] && body && !("acknowledgedFindings" in body)) {
+      const row = (() => {
+        try {
+          return h.stacks.require(a.id, deploy[1]);
+        } catch {
+          return null;
+        }
+      })();
+      if (row) {
+        const check = await h.stacks.check(a.id, { name: row.name, composeYaml: row.composeYaml, env: row.envFile });
+        init = { ...init, json: { ...body, acknowledgedFindings: check.findings.length } };
+      }
+    }
+    return h.request(h.app, `${base}${path}`, { ...init, cookie: cookie[who] });
+  };
   const create = async (name = "shop", extra: Record<string, unknown> = {}) => {
     const res = await req("admin", "", { json: { name, composeYaml: YAML, ...extra } });
     if (res.status !== 201) throw new Error(`create ${res.status}: ${await res.text()}`);

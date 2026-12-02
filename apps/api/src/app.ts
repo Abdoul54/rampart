@@ -30,6 +30,8 @@ import { stackRoutes } from "./modules/stacks/routes.ts";
 import { imageRoutes } from "./modules/images/routes.ts";
 import type { ImageService } from "./modules/images/service.ts";
 import { networkRoutes } from "./modules/networks/routes.ts";
+import { postureRoutes } from "./modules/posture/routes.ts";
+import type { PostureService } from "./modules/posture/service.ts";
 import type { NetworkService } from "./modules/networks/service.ts";
 import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
@@ -48,7 +50,10 @@ export interface AppDeps {
   images: ImageService;
   volumes: VolumeService;
   networks: NetworkService;
+  posture: PostureService;
   sockets: SocketRegistry;
+  /** Injected in tests. */
+  evaluateLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   pullLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
@@ -114,7 +119,11 @@ function buildApi(deps: AppDeps) {
       imageRoutes({ images: deps.images, ...(deps.pullLimit ? { pullLimit: deps.pullLimit } : {}) }),
     )
     .route("/environments/:envId/volumes", volumeRoutes({ volumes: deps.volumes }))
-    .route("/environments/:envId/networks", networkRoutes({ networks: deps.networks }));
+    .route("/environments/:envId/networks", networkRoutes({ networks: deps.networks }))
+    .route(
+      "/environments/:envId/posture",
+      postureRoutes({ posture: deps.posture, ...(deps.evaluateLimit ? { evaluateLimit: deps.evaluateLimit } : {}) }),
+    );
 }
 
 /**

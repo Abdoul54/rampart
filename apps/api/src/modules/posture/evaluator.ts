@@ -1,0 +1,459 @@
+import { randomUUID } from "node:crypto";
+import { and, type Db, eq, type FindingRow, schema } from "@bulkhead/db";
+import {
+  type ContainerInspect,
+  evaluateCompose,
+  evaluateContainer,
+  normalizeCompose,
+  RULES_BY_ID,
+  SELF_LABEL,
+  SEVERITIES,
+  type Severity,
+  type Subject,
+  subjectOf,
+} from "@bulkhead/policy";
+import type { FindingStatus } from "@bulkhead/shared";
+import { parse } from "yaml";
+import { writeAuditInTransaction } from "../audit/service.ts";
+import type { DockerClients } from "../environments/docker.ts";
+import { withTimeout } from "../environments/docker.ts";
+import type { EnvironmentService } from "../environments/service.ts";
+import { envFileEntries } from "../stacks/env-scrub.ts";
+import { Debouncer, EventWatcher } from "./events.ts";
+
+/**
+ * Evaluates every container of an environment against the policy and turns
+ * the result into finding transitions. Which containers are affected lives
+ * in memory only (CLAUDE.md rule 2); the findings and their history are in
+ * the database.
+ */
+
+export const EVALUATE_INTERVAL_MS = 5 * 60_000;
+export const WATCH_SYNC_MS = 30_000;
+const INSPECT_CONCURRENCY = 8;
+/** At most this many transitions are listed in one audit row (the count is always exact). */
+export const AUDIT_TRANSITIONS_CAP = 200;
+
+export interface LiveContainer {
+  id: string;
+  name: string;
+  state: string;
+  isSelf: boolean;
+}
+
+export interface LiveViolation {
+  severity: Severity;
+  detail: string;
+  containers: LiveContainer[];
+}
+
+export interface SubjectState {
+  subject: Subject;
+  containers: LiveContainer[];
+  /** Labels of the first container (exceptions are matched on them). */
+  isSelf: boolean;
+  violations: Map<string, LiveViolation>;
+}
+
+export interface EnvironmentState {
+  evaluatedAt: Date | null;
+  error: string | null;
+  subjects: Map<string, SubjectState>;
+}
+
+export interface Transition {
+  findingId: string;
+  ruleId: string;
+  subject: string;
+  from: FindingStatus | null;
+  to: FindingStatus;
+}
+
+const rank = (s: Severity) => SEVERITIES.indexOf(s);
+
+async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i] as T);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+type Summary = { Id: string; Names?: string[]; State?: string; Labels?: Record<string, string> | null };
+
+export class PostureEvaluator {
+  readonly #db: Db;
+  readonly #environments: EnvironmentService;
+  readonly #clients: DockerClients;
+  readonly #selfContainerId: string | null;
+  readonly #now: () => Date;
+  readonly #log: (message: string) => void;
+  readonly #intervalMs: number;
+  readonly #debounce: { quietMs: number; maxWaitMs: number };
+  readonly #states = new Map<string, EnvironmentState>();
+  readonly #running = new Map<string, Promise<void>>();
+  readonly #rerun = new Set<string>();
+  readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
+  #timers: NodeJS.Timeout[] = [];
+  #stopped = false;
+
+  constructor(deps: {
+    db: Db;
+    environments: EnvironmentService;
+    clients: DockerClients;
+    selfContainerId: string | null;
+    now?: () => Date;
+    log?: (message: string) => void;
+    intervalMs?: number;
+    debounce?: { quietMs: number; maxWaitMs: number };
+  }) {
+    this.#db = deps.db;
+    this.#environments = deps.environments;
+    this.#clients = deps.clients;
+    this.#selfContainerId = deps.selfContainerId;
+    this.#now = deps.now ?? (() => new Date());
+    this.#log = deps.log ?? ((m) => console.log(m));
+    this.#intervalMs = deps.intervalMs ?? EVALUATE_INTERVAL_MS;
+    this.#debounce = deps.debounce ?? { quietMs: 2_000, maxWaitMs: 10_000 };
+  }
+
+  state(envId: string): EnvironmentState | undefined {
+    return this.#states.get(envId);
+  }
+
+  isEvaluating(envId: string): boolean {
+    return this.#running.has(envId);
+  }
+
+  /**
+   * Evaluate now. Calls during a run are merged into one more run after it,
+   * so the result always reflects a start after the call.
+   */
+  evaluate(envId: string): Promise<void> {
+    const running = this.#running.get(envId);
+    if (running) {
+      // The running task loops once more before it settles.
+      this.#rerun.add(envId);
+      return running;
+    }
+    const task = (async () => {
+      do {
+        this.#rerun.delete(envId);
+        await this.#evaluateOnce(envId);
+      } while (this.#rerun.has(envId) && !this.#stopped);
+    })().finally(() => this.#running.delete(envId));
+    this.#running.set(envId, task);
+    return task;
+  }
+
+  async #evaluateOnce(envId: string): Promise<void> {
+    const env = this.#environments.get(envId);
+    if (!env) return;
+    const state = this.#states.get(envId) ?? { evaluatedAt: null, error: null, subjects: new Map() };
+    this.#states.set(envId, state);
+    let live: { subjects: Map<string, SubjectState>; incomplete: Set<string> };
+    try {
+      live = await this.#collect(env);
+    } catch (error) {
+      state.error = (error as Error).message.slice(0, 300);
+      return;
+    }
+    // The environment may have been deleted while Docker answered.
+    if (!this.#environments.get(envId)) return;
+    const transitions = this.#apply(envId, live.subjects, live.incomplete);
+    state.subjects = live.subjects;
+    state.evaluatedAt = this.#now();
+    state.error = null;
+    if (transitions.length) this.#log(`[posture] ${env.name}: ${transitions.length} finding change(s)`);
+  }
+
+  async #collect(env: { id: string; endpoint: string }) {
+    const client = this.#clients.get(env);
+    const list = (await withTimeout(client.listContainers({ all: true }))) as unknown as Summary[];
+    const results = await mapLimit(list, INSPECT_CONCURRENCY, async (summary) => {
+      try {
+        return { summary, inspect: (await withTimeout(client.getContainer(summary.Id).inspect())) as unknown as ContainerInspect };
+      } catch (error) {
+        const status = (error as { statusCode?: number }).statusCode;
+        return { summary, inspect: null, gone: status === 404 };
+      }
+    });
+
+    const subjects = new Map<string, SubjectState>();
+    const incomplete = new Set<string>();
+    for (const r of results) {
+      if (!r.inspect) {
+        // Removed between list and inspect: ignore. Otherwise we can't judge this subject now.
+        if (!("gone" in r && r.gone)) {
+          incomplete.add(subjectOf({ Id: r.summary.Id, Name: r.summary.Names?.[0] ?? r.summary.Id, Config: { Labels: r.summary.Labels ?? {} }, HostConfig: {} }).ref);
+        }
+        continue;
+      }
+      const inspect = r.inspect;
+      const subject = subjectOf(inspect);
+      const container: LiveContainer = {
+        id: inspect.Id,
+        name: inspect.Name.replace(/^\//, ""),
+        state: r.summary.State ?? "unknown",
+        isSelf: inspect.Config.Labels?.[SELF_LABEL] === "true" || (this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId)),
+      };
+      let entry = subjects.get(subject.ref);
+      if (!entry) {
+        entry = { subject, containers: [], isSelf: false, violations: new Map() };
+        subjects.set(subject.ref, entry);
+      }
+      entry.containers.push(container);
+      entry.isSelf ||= container.isSelf;
+      for (const result of evaluateContainer(inspect)) addViolation(entry, result.ruleId, result.severity, result.detail, [container]);
+    }
+
+    // Rules that judge deployed Bulkhead stacks from their stored compose file (BH-C014).
+    const stacks = this.#db.select().from(schema.stacks).where(eq(schema.stacks.environmentId, env.id)).all();
+    for (const stack of stacks) {
+      if (![...subjects.values()].some((s) => s.subject.project === stack.name)) continue;
+      let raw: unknown;
+      try {
+        raw = parse(stack.composeYaml, { merge: true });
+      } catch {
+        continue;
+      }
+      const entries = envFileEntries(stack.envFile ?? "");
+      const project = normalizeCompose(raw, {
+        project: stack.name,
+        env: Object.fromEntries(entries.map((e) => [e.name, e.value])),
+        envFiles: { ".env": entries.map((e) => e.name) },
+      });
+      for (const svc of evaluateCompose(project, {}, { runtimeOnly: true })) {
+        const entry = subjects.get(svc.subject.ref);
+        if (!entry) continue;
+        for (const result of svc.results) addViolation(entry, result.ruleId, result.severity, result.detail, entry.containers);
+      }
+    }
+    for (const ref of incomplete) subjects.delete(ref);
+    return { subjects, incomplete };
+  }
+
+  /** Turn one evaluation into finding transitions, in one transaction with its audit row. */
+  #apply(envId: string, subjects: Map<string, SubjectState>, incomplete: Set<string>): Transition[] {
+    const now = this.#now();
+    const transitions: Transition[] = [];
+    this.#db.transaction(
+      (tx) => {
+        const rows = tx.select().from(schema.findings).where(eq(schema.findings.environmentId, envId)).all();
+        const byKey = new Map(rows.map((r) => [`${r.ruleId}\n${r.targetRef}`, r]));
+        const event = (findingId: string, from: FindingStatus | null, to: FindingStatus, reason: string) =>
+          tx.insert(schema.findingEvents).values({ id: randomUUID(), findingId, at: now, fromStatus: from, toStatus: to, actorId: null, reason, acceptedUntil: null }).run();
+        const move = (row: FindingRow, to: FindingStatus, reason: string, extra: Partial<FindingRow> = {}) => {
+          tx.update(schema.findings)
+            .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null, ...extra })
+            .where(eq(schema.findings.id, row.id))
+            .run();
+          event(row.id, row.status, to, reason);
+          transitions.push({ findingId: row.id, ruleId: row.ruleId, subject: row.targetRef, from: row.status, to });
+        };
+
+        for (const entry of subjects.values()) {
+          for (const [ruleId, v] of entry.violations) {
+            const row = byKey.get(`${ruleId}\n${entry.subject.ref}`);
+            const seen = { lastSeenAt: now, severity: v.severity, detail: v.detail, project: entry.subject.project };
+            if (!row) {
+              const id = randomUUID();
+              tx.insert(schema.findings)
+                .values({
+                  id,
+                  environmentId: envId,
+                  ruleId,
+                  targetType: entry.subject.type,
+                  targetRef: entry.subject.ref,
+                  status: "open",
+                  firstSeenAt: now,
+                  statusChangedAt: now,
+                  ...seen,
+                })
+                .run();
+              event(id, null, "open", "Detected");
+              transitions.push({ findingId: id, ruleId, subject: entry.subject.ref, from: null, to: "open" });
+            } else if (row.status === "open") {
+              tx.update(schema.findings).set(seen).where(eq(schema.findings.id, row.id)).run();
+            } else if (row.status === "accepted" && row.acceptedUntil && row.acceptedUntil > now) {
+              tx.update(schema.findings).set(seen).where(eq(schema.findings.id, row.id)).run();
+            } else {
+              const reason = row.status === "accepted" ? "Acceptance expired" : "Violated again";
+              move(row, "open", reason, seen);
+            }
+          }
+        }
+
+        for (const row of rows) {
+          if (!RULES_BY_ID.has(row.ruleId) || incomplete.has(row.targetRef)) continue;
+          const entry = subjects.get(row.targetRef);
+          if (entry) {
+            if ((row.status === "open" || row.status === "accepted") && !entry.violations.has(row.ruleId)) move(row, "fixed", "No longer violated");
+          } else if (row.status === "open") {
+            move(row, "removed", "No container for this subject any more");
+          } else if (row.status === "accepted" && (!row.acceptedUntil || row.acceptedUntil <= now)) {
+            move(row, "removed", "Acceptance expired while the subject was gone");
+          }
+        }
+
+        if (transitions.length) writeAuditInTransaction(tx, transitionsAudit(envId, transitions), now);
+      },
+      { behavior: "immediate" },
+    );
+    return transitions;
+  }
+
+  /**
+   * Reopen acceptances that expired, even for environments that are offline.
+   * A subject still present (or unknown since startup) reopens; a gone one becomes removed.
+   */
+  sweepExpired(): Transition[] {
+    const now = this.#now();
+    const transitions: Transition[] = [];
+    const expired = this.#db
+      .select()
+      .from(schema.findings)
+      .where(eq(schema.findings.status, "accepted"))
+      .all()
+      .filter((r) => !r.acceptedUntil || r.acceptedUntil <= now);
+    if (!expired.length) return transitions;
+    const byEnv = new Map<string, FindingRow[]>();
+    for (const r of expired) byEnv.set(r.environmentId, [...(byEnv.get(r.environmentId) ?? []), r]);
+    for (const [envId, rows] of byEnv) {
+      const state = this.#states.get(envId);
+      const envTransitions: Transition[] = [];
+      this.#db.transaction(
+        (tx) => {
+          for (const row of rows) {
+            const gone = state?.evaluatedAt ? !state.subjects.has(row.targetRef) : false;
+            const to: FindingStatus = gone ? "removed" : "open";
+            const changed = tx
+              .update(schema.findings)
+              .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null })
+              .where(and(eq(schema.findings.id, row.id), eq(schema.findings.status, "accepted")))
+              .run();
+            if (changed.changes === 0) continue;
+            tx.insert(schema.findingEvents)
+              .values({ id: randomUUID(), findingId: row.id, at: now, fromStatus: "accepted", toStatus: to, actorId: null, reason: "Acceptance expired", acceptedUntil: null })
+              .run();
+            envTransitions.push({ findingId: row.id, ruleId: row.ruleId, subject: row.targetRef, from: "accepted", to });
+          }
+          if (envTransitions.length) writeAuditInTransaction(tx, transitionsAudit(envId, envTransitions), now);
+        },
+        { behavior: "immediate" },
+      );
+      transitions.push(...envTransitions);
+    }
+    return transitions;
+  }
+
+  // ---------------------------------------------------------------- scheduling
+
+  /** Evaluate online environments now and every interval; follow their events. */
+  start(): void {
+    if (this.#timers.length) return;
+    this.#stopped = false;
+    const tick = () => {
+      this.sweepExpired();
+      for (const env of this.#environments.list()) {
+        if (env.status === "online") void this.evaluate(env.id).catch((e: unknown) => this.#log(`[posture] ${(e as Error).message}`));
+      }
+    };
+    const sync = () => void this.syncWatchers();
+    const first = setTimeout(tick, 3_000);
+    const every = setInterval(tick, this.#intervalMs);
+    const watch = setInterval(sync, WATCH_SYNC_MS);
+    for (const t of [first, every, watch]) t.unref();
+    this.#timers = [first, every, watch];
+    setTimeout(sync, 3_000).unref();
+  }
+
+  /** Start an events watcher for each online environment, stop the others. */
+  async syncWatchers(): Promise<void> {
+    if (this.#stopped) return;
+    for (const envId of this.#states.keys()) if (!this.#environments.get(envId)) this.#states.delete(envId);
+    const online = new Map(this.#environments.list().filter((e) => e.status === "online").map((e) => [e.id, e]));
+    for (const [envId, w] of this.#watchers) {
+      const env = online.get(envId);
+      if (!env || env.endpoint !== w.endpoint) {
+        this.#watchers.delete(envId);
+        w.debouncer.cancel();
+        await w.watcher.stop();
+      }
+    }
+    for (const env of online.values()) {
+      if (this.#watchers.has(env.id)) continue;
+      const debouncer = new Debouncer(() => void this.evaluate(env.id).catch(() => {}), this.#debounce);
+      const watcher = new EventWatcher({
+        client: this.#clients.get(env),
+        onEvent: () => debouncer.trigger(),
+        // Events may have been missed while disconnected.
+        onConnect: () => debouncer.trigger(),
+        log: this.#log,
+      });
+      this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer });
+      watcher.start();
+    }
+  }
+
+  watcherConnected(envId: string): boolean {
+    return this.#watchers.get(envId)?.watcher.connected ?? false;
+  }
+
+  async stop(): Promise<void> {
+    this.#stopped = true;
+    for (const t of this.#timers) clearTimeout(t);
+    this.#timers = [];
+    const watchers = [...this.#watchers.values()];
+    this.#watchers.clear();
+    for (const w of watchers) w.debouncer.cancel();
+    await Promise.all(watchers.map((w) => w.watcher.stop()));
+    await Promise.allSettled([...this.#running.values()]);
+  }
+
+  forget(envId: string): void {
+    this.#states.delete(envId);
+    const w = this.#watchers.get(envId);
+    if (w) {
+      this.#watchers.delete(envId);
+      w.debouncer.cancel();
+      void w.watcher.stop();
+    }
+  }
+}
+
+function addViolation(entry: SubjectState, ruleId: string, severity: Severity, detail: string, containers: LiveContainer[]) {
+  const existing = entry.violations.get(ruleId);
+  if (!existing) {
+    entry.violations.set(ruleId, { severity, detail, containers: [...containers] });
+    return;
+  }
+  if (rank(severity) < rank(existing.severity)) {
+    existing.severity = severity;
+    existing.detail = detail;
+  }
+  for (const c of containers) if (!existing.containers.some((e) => e.id === c.id)) existing.containers.push(c);
+}
+
+function transitionsAudit(envId: string, transitions: Transition[]) {
+  return {
+    action: "posture.transitions",
+    userId: null,
+    targetType: "environment",
+    targetRef: envId,
+    envId,
+    ip: null,
+    metadata: {
+      count: transitions.length,
+      transitions: transitions.slice(0, AUDIT_TRANSITIONS_CAP).map((t) => ({ ruleId: t.ruleId, subject: t.subject, from: t.from, to: t.to })),
+      truncated: transitions.length > AUDIT_TRANSITIONS_CAP,
+      actor: "system",
+      outcome: "success",
+    },
+  };
+}

@@ -8,10 +8,13 @@ export function NavLink({
   href,
   icon,
   children,
+  badge,
 }: {
   href: string;
   icon: React.ReactNode;
   children: React.ReactNode;
+  /** Right-aligned count (e.g. open findings). */
+  badge?: React.ReactNode;
 }) {
   const pathname = usePathname();
   // Env overview (/env/:id) is exact; other sections match their subtree.
@@ -31,6 +34,7 @@ export function NavLink({
     >
       {icon}
       {children}
+      {badge !== undefined && badge !== null && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{badge}</span>}
     </Link>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
-import { envFileNames, type StackDetail, type StackIssue } from "@bulkhead/shared";
+import { type ComposeCheckResult, envFileNames, type StackDetail, type StackIssue } from "@bulkhead/shared";
+import { ComposeCheckDialog } from "@/components/posture/compose-findings";
+import { postureApi } from "@/lib/posture";
 import { Button } from "@bulkhead/ui/components/button";
 import { Spinner } from "@bulkhead/ui/components/spinner";
 import { Textarea } from "@bulkhead/ui/components/textarea";
@@ -136,6 +138,7 @@ export function EditorTab({
   const [issues, setIssues] = useState<StackIssue[]>([]);
   const [checked, setChecked] = useState<"ok" | null>(null);
   const [pending, setPending] = useState<"validate" | "save" | null>(null);
+  const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
   const dirty = draft !== base || envMode !== "keep";
 
   // Someone else saved while we had no local edits: follow the server.
@@ -162,6 +165,17 @@ export function EditorTab({
       toast.add({ type: "error", title: "Couldn't validate", description: error instanceof ApiRequestError ? error.message : undefined });
     } finally {
       setPending(null);
+    }
+  }
+
+  /** The posture rules on the draft (with the .env as edited), without saving. */
+  async function runCheck() {
+    setCheck({ result: null, error: null });
+    try {
+      const env = envMode === "replace" ? envText : envMode === "remove" ? "" : undefined;
+      setCheck({ result: await postureApi.checkDraft(envId, { composeYaml: draft, stackId: stack.id, ...(env !== undefined ? { env } : {}) }), error: null });
+    } catch (error) {
+      setCheck({ result: null, error: error instanceof ApiRequestError ? error.message : "The check failed" });
     }
   }
 
@@ -215,6 +229,9 @@ export function EditorTab({
               {pending === "validate" && <Spinner data-icon="inline-start" />}
               Validate
             </Button>
+            <Button variant="ghost" size="sm" onClick={() => void runCheck()} disabled={pending !== null}>
+              Check compose
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => void save()} disabled={!dirty || pending !== null}>
               {pending === "save" && <Spinner data-icon="inline-start" />}
               Save
@@ -247,6 +264,7 @@ export function EditorTab({
           } readOnly={!canManage} issues={issues} label="Compose file" />
       </div>
       <EnvFilePanel names={stack.envNames} mode={envMode} onMode={setEnvMode} text={envText} onText={setEnvText} canEdit={canManage} />
+      {check && <ComposeCheckDialog result={check.result} error={check.error} onClose={() => setCheck(null)} />}
     </div>
   );
 }

@@ -9,7 +9,8 @@ const metaActor = sql`json_extract(${auditLog.metadata}, '$.actor')`;
 export function auditWhere(f: AuditFilters): SQL[] {
   const where: SQL[] = [];
   if (f.actor === "cli") where.push(sql`${metaActor} = 'cli'`);
-  else if (f.actor === "anonymous") where.push(and(isNull(auditLog.userId), sql`coalesce(${metaActor}, '') != 'cli'`) as SQL);
+  else if (f.actor === "system") where.push(and(isNull(auditLog.userId), sql`${metaActor} = 'system'`) as SQL);
+  else if (f.actor === "anonymous") where.push(and(isNull(auditLog.userId), sql`coalesce(${metaActor}, '') not in ('cli', 'system')`) as SQL);
   else if (f.actor) where.push(eq(auditLog.userId, f.actor));
 
   // Case-sensitive prefix match ("containers." matches "containers.stop").
@@ -46,6 +47,7 @@ function toView({ row, userName, userEmail, envName }: Joined): AuditEntryView {
   let actor: AuditActor;
   if (row.userId) actor = { kind: "user", id: row.userId, name: userName, email: userEmail };
   else if (meta.actor === "cli") actor = { kind: "cli", osUser: str(meta.osUser) };
+  else if (meta.actor === "system") actor = { kind: "system" };
   else actor = { kind: "anonymous" };
   const dropped = meta.suppressedSinceLastRow;
   return {
@@ -129,7 +131,7 @@ export class AuditService {
 
   /** Everyone who appears in the log, for the actor filter. */
   actors(): AuditActorOption[] {
-    const kind = sql<string>`case when ${auditLog.userId} is not null then 'user' when ${metaActor} = 'cli' then 'cli' else 'anonymous' end`;
+    const kind = sql<string>`case when ${auditLog.userId} is not null then 'user' when ${metaActor} = 'cli' then 'cli' when ${metaActor} = 'system' then 'system' else 'anonymous' end`;
     const rows = this.#db
       .select({
         kind,
@@ -147,7 +149,8 @@ export class AuditService {
         if (r.kind === "user" && r.userId) {
           return { actor: { kind: "user", id: r.userId, name: r.name, email: r.email }, rows: r.rows };
         }
-        return { actor: r.kind === "cli" ? { kind: "cli", osUser: null } : { kind: "anonymous" }, rows: r.rows };
+        const actor: AuditActor = r.kind === "cli" ? { kind: "cli", osUser: null } : r.kind === "system" ? { kind: "system" } : { kind: "anonymous" };
+        return { actor, rows: r.rows };
       })
       .sort((a, b) => b.rows - a.rows);
   }

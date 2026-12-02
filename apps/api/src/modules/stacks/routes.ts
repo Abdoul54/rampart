@@ -1,6 +1,8 @@
 import {
   can,
+  checkStackSchema,
   createStackSchema,
+  deployStackSchema,
   deleteStackSchema,
   downStackSchema,
   type Permission,
@@ -50,11 +52,19 @@ export function stackRoutes(deps: StackRouteDeps) {
       validate("param", params),
       async (c: Context<AppEnv>) => {
         const { envId, stackId } = params.parse(c.req.param());
-        const { force } = stackActionSchema.parse(await c.req.json().catch(() => ({})));
+        const body: unknown = await c.req.json().catch(() => ({}));
+        const deploys = kind === "deploy" || kind === "redeploy";
+        const { force, acknowledgedFindings } = deploys ? deployStackSchema.parse(body) : { ...stackActionSchema.parse(body), acknowledgedFindings: undefined };
         const row = stacks.require(envId, stackId);
         auditStack(c, row, envId, force ? { force } : {});
-        const started = await stacks.startJob(envId, stackId, kind, { force, actor: actor(c) });
-        annotateAudit(c, { metadata: { jobId: started.job.id } });
+        if (deploys) annotateAudit(c, { metadata: { acknowledgedFindings: acknowledgedFindings ?? null } });
+        const started = await stacks.startJob(envId, stackId, kind, { force, acknowledgedFindings, actor: actor(c) });
+        annotateAudit(c, {
+          metadata: {
+            jobId: started.job.id,
+            ...(started.check ? { findings: started.check.findings.length, findingsBySeverity: started.check.counts } : {}),
+          },
+        });
         return c.json({ job: started.job }, 202);
       },
     ] as const;
@@ -85,6 +95,33 @@ export function stackRoutes(deps: StackRouteDeps) {
         return c.json({ result });
       },
     )
+    .post(
+      "/check",
+      auditAction("stacks.check"),
+      requirePermission("stacks:manage", ENV),
+      rateLimit(deps.validateLimit ?? { max: 30, windowMs: 60_000 }),
+      validate("param", envParams),
+      validate("json", checkStackSchema),
+      async (c) => {
+        const { envId } = c.req.valid("param");
+        const body = c.req.valid("json");
+        const row = body.stackId ? stacks.require(envId, body.stackId) : null;
+        const result = await stacks.check(envId, {
+          name: row?.name ?? body.name ?? "stack",
+          composeYaml: body.composeYaml,
+          env: body.env ?? row?.envFile ?? null,
+        });
+        annotateAudit(c, { envId, metadata: { findings: result.findings.length, ...(row ? { name: row.name } : {}) } });
+        return c.json({ result });
+      },
+    )
+    .post("/:stackId/check", auditAction("stacks.check"), requirePermission("stacks:operate", ENV), validate("param", params), async (c) => {
+      const { envId, stackId } = c.req.valid("param");
+      const row = stacks.require(envId, stackId);
+      const result = await stacks.check(envId, { name: row.name, composeYaml: row.composeYaml, env: row.envFile });
+      auditStack(c, row, envId, { findings: result.findings.length });
+      return c.json({ result });
+    })
     .post(
       "/",
       auditAction("stacks.create"),

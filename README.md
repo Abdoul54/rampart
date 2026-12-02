@@ -124,6 +124,51 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
 - **Secrets:** image environment variables and labels, history commands, and volume/network driver options that look like secrets are masked. A volume's host path is only shown to admins.
 - **Socket proxy:** these pages need `IMAGES=1`, `VOLUMES=1` and `NETWORKS=1`. Pull, remove and prune also need `POST=1`, and volume sizes need `SYSTEM=1` (for `/system/df`).
 
+### Posture
+
+**Security → Posture** in the sidebar (the badge counts open findings; ⌘K → "Posture", "Re-evaluate now", or type a rule id such as `BH-C001`). Bulkhead checks every container against the rules in `packages/policy`. That package is pure: it takes container inspect JSON or a parsed compose file and returns findings, with no Docker or database access.
+
+| Rule | What it flags | Severity |
+| --- | --- | --- |
+| `BH-C001` | Privileged container | critical |
+| `BH-C002` | Docker socket mounted | critical |
+| `BH-C003` | Host network | high |
+| `BH-C004` | Host PID namespace | high |
+| `BH-C005` | Host IPC namespace | medium |
+| `BH-C006` | Dangerous capability added (`SYS_ADMIN`, `NET_ADMIN`, `SYS_PTRACE`, `ALL`, …) | high |
+| `BH-C007` | Any other capability beyond Docker's defaults | low |
+| `BH-C008` | Runs as root | medium |
+| `BH-C009` | No memory limit | medium |
+| `BH-C010` | No CPU limit | low |
+| `BH-C011` | No healthcheck | low |
+| `BH-C012` | Writable root filesystem | low |
+| `BH-C013` | Image tag `latest` or no tag | medium |
+| `BH-C014` | Secret-looking env var (`*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_KEY`, …) | see below |
+| `BH-C015` | Sensitive host path mounted (`/`, `/etc`, `/root`, `/proc`, `/sys`, `/var/run`, `/boot`, `/dev`) | high |
+| `BH-C016` | Seccomp or AppArmor unconfined | high |
+| `BH-C017` | Database port (5432, 3306, 6379, 27017, 9200, 5984, 11211, 1433) published on all interfaces | medium |
+| `BH-C018` | `no-new-privileges` not set | low |
+
+- **BH-C014** is graded so it isn't noisy. In a compose file it is **high** when the value is written literally in the YAML, and **low** when it comes from `.env` or `${…}` interpolation (still visible in `docker inspect`; use Docker secrets or a `*_FILE` variable). Containers without compose labels get **medium**. Compose-managed containers are judged from their compose file, so only stacks managed by Bulkhead get this rule at runtime.
+- **When:** each online environment is evaluated 3 seconds after the API starts, then every 5 minutes, and on Docker `create`, `start`, `update`, `destroy` and `rename` events (debounced: 2 seconds of quiet, at most 10 seconds). **Re-evaluate** is open to every role, limited to once per 10 seconds per environment, and audited.
+- **Identity:** a finding is environment + rule + subject. The subject is `project/service` for compose containers and the container name otherwise, never the container ID, so recreating a container keeps its findings and acceptances.
+- **Lifecycle:**
+  - **Open → Fixed** when the rule stops matching.
+  - **Open → Removed** when the subject has no container any more. Removed findings never count as fixed.
+  - Either one reopens if the rule matches again. History is kept.
+  - **Accept risk** needs an admin, a reason (at least 10 characters) and an expiry (default 90 days, at most 365). An expired acceptance reopens automatically.
+  - Automatic transitions are written as one `posture.transitions` audit row per evaluation, by the system actor ("Bulkhead"), capped at 200 entries plus a count. `posture.accept` and `posture.revoke` get their own rows.
+- **Score:** each container or compose service starts at 100 and loses 25 per critical, 10 per high, 4 per medium and 1 per low open finding, with a floor of 0. Accepted, fixed and removed findings don't count. A stack's score counts all its services' findings together. The environment score is the **average** of its subjects, and while any critical finding is open its grade can't be better than **D**. Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F below 60. The UI explains this under "How is this calculated?".
+- **Where:** the Posture page (filters for severity, status, rule and stack; click a row for evidence, remediation with a compose snippet, affected containers, history and Accept risk), a **Findings** tab on containers and stacks, and the score and top 4 findings on the Overview.
+- **Pre-deploy check:** Deploy and Redeploy run the compose rules on the stored file first, with its `.env`. Images that are already on the host are inspected (never pulled) to judge their user and healthcheck. If anything is found, a dialog lists it, and **Deploy anyway** sends the count you saw. The API refuses a deploy whose acknowledged count doesn't match the current check, and the `stacks.deploy` audit row records `acknowledgedFindings`. This is warn-only for now; blocking policies come in Phase 2. **Check compose** in the editor runs the same rules on an unsaved draft.
+- **Permissions:** `posture:read` for every role, `posture:accept` (accept, extend, revoke) for admins.
+- **Bulkhead's own containers** are labelled `bulkhead.self=true`. `BH-C002` on them (the socket proxy) is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this.
+- **Limitations:** the daemon-wide `no-new-privileges` setting and user-namespace remapping aren't visible per container, so `BH-C018` and `BH-C008` don't account for them. Findings and their history live in SQLite; containers themselves are always read live from Docker.
+
+### Deploying with the socket proxy
+
+The recommended [compose.yml](compose.yml) runs Bulkhead next to [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Bulkhead reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
+
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:
@@ -151,6 +196,7 @@ It uses the same database and config as the API (`apps/api/.env`, `BULKHEAD_DATA
 | `apps/web` | Next.js App Router UI |
 | `packages/shared` | Zod schemas and types shared by API and web |
 | `packages/db` | Drizzle schema, migrations, SQLite client |
+| `packages/policy` | Posture rules, compose normalizer and scoring (pure, no I/O) |
 | `packages/ui` | shadcn/ui components and design tokens |
 
 ## Scripts

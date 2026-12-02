@@ -90,6 +90,8 @@ export interface DockerClient {
   pruneNetworks(opts: { filters: DockerFilters }): Promise<Json>;
   /** GET /system/df: disk usage, including volume sizes (can be slow). */
   df(opts?: { abortSignal?: AbortSignal }): Promise<Json>;
+  /** GET /events: a stream of JSON lines that stays open until aborted. */
+  getEvents(opts: { filters?: DockerFilters; abortSignal?: AbortSignal }): Promise<NodeJS.ReadableStream>;
 }
 
 export type DockerClientFactory = (endpoint: string) => DockerClient;

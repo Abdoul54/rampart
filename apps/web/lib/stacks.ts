@@ -43,9 +43,11 @@ export const stackApi = {
     (await unwrap(await s(envId)[":stackId"].$put({ param: { envId, stackId: id }, json: body }))).stack,
   remove: async (envId: string, id: string, confirmName: string) =>
     unwrap(await s(envId)[":stackId"].$delete({ param: { envId, stackId: id }, json: { confirmName } })),
-  run: async (envId: string, id: string, action: StackJobAction, force = false): Promise<StackJob> => {
+  /** Deploy and redeploy need `acknowledgedFindings`: how many pre-deploy findings the user saw. */
+  run: async (envId: string, id: string, action: StackJobAction, force = false, acknowledgedFindings?: number): Promise<StackJob> => {
     const route = s(envId)[":stackId"][action];
-    return (await unwrap(await route.$post({ param: { envId, stackId: id }, json: force ? { force } : {} } as never))).job as StackJob;
+    const json = { ...(force ? { force } : {}), ...(acknowledgedFindings !== undefined ? { acknowledgedFindings } : {}) };
+    return (await unwrap(await route.$post({ param: { envId, stackId: id }, json } as never))).job as StackJob;
   },
   down: async (envId: string, id: string, body: { confirmName: string; removeVolumes: boolean; force?: boolean }): Promise<StackJob> =>
     (await unwrap(await s(envId)[":stackId"].down.$post({ param: { envId, stackId: id }, json: body }))).job,

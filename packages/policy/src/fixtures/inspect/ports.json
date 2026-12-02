@@ -1,0 +1,49 @@
+{
+  "Id": "4666fbec929750dfc44ab9dfe4ab4bfe86c8d3de144d250ba7a943fea8461b71",
+  "Name": "/ports",
+  "Config": {
+    "User": "",
+    "Image": "alpine:latest",
+    "Env": [
+      "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ],
+    "Labels": {},
+    "Healthcheck": null,
+    "ExposedPorts": {
+      "3306/tcp": {},
+      "5432/tcp": {},
+      "6379/tcp": {}
+    }
+  },
+  "HostConfig": {
+    "Privileged": false,
+    "NetworkMode": "bridge",
+    "PidMode": "",
+    "IpcMode": "private",
+    "CapAdd": null,
+    "CapDrop": null,
+    "SecurityOpt": null,
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CpuQuota": 0,
+    "CpuPeriod": 0,
+    "CpusetCpus": "",
+    "ReadonlyRootfs": false,
+    "PortBindings": {
+      "5432/tcp": [
+        {
+          "HostIp": "",
+          "HostPort": "5432"
+        }
+      ],
+      "6379/tcp": [
+        {
+          "HostIp": "::",
+          "HostPort": "6379"
+        }
+      ]
+    },
+    "PublishAllPorts": true
+  },
+  "Mounts": []
+}

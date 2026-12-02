@@ -8,6 +8,7 @@ import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
 import { AuditPanel } from "@/components/audit/audit-panel";
+import { OverviewPosture } from "@/components/posture/overview-posture";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
@@ -100,6 +101,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
   const health = env.health;
   const host = health?.host ?? null;
   const canReadAudit = useCan("audit:read");
+  const canPosture = useCan("posture:read", env.id);
 
   return (
     <>
@@ -142,6 +144,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
             <div className="border-t border-border">
               <SummaryStrip envId={env.id} host={host} />
             </div>
+            {canPosture && <OverviewPosture envId={env.id} />}
             <DetailRows
               rows={[
                 { label: "Docker version", value: host.dockerVersion, mono: true },

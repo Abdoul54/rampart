@@ -1,8 +1,26 @@
 "use client";
 
-import { BoxIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScrollTextIcon, ServerIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { BoxIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScrollTextIcon, ServerIcon, ShieldIcon } from "lucide-react";
 import { useParams } from "next/navigation";
+import { useCan } from "@/lib/permissions";
+import { postureQuery } from "@/lib/posture";
 import { NavLink } from "./nav-link";
+
+/** Open findings for the badge; hidden until the first evaluation. */
+function PostureLink({ envId }: { envId: string }) {
+  const { data } = useQuery(postureQuery(envId));
+  const open = data?.evaluatedAt ? data.counts.critical + data.counts.high + data.counts.medium + data.counts.low : null;
+  return (
+    <NavLink
+      href={`/env/${envId}/posture`}
+      icon={<ShieldIcon />}
+      badge={open === null ? null : <span aria-label={`${open} open findings`}>{open}</span>}
+    >
+      Posture
+    </NavLink>
+  );
+}
 
 export function SidebarNav({
   canManageEnvironments,
@@ -15,6 +33,7 @@ export function SidebarNav({
 }) {
   const params = useParams<{ envId?: string }>();
   const envId = params.envId ?? fallbackEnvId;
+  const canPosture = useCan("posture:read", envId ?? null);
   return (
     <nav aria-label="Main" className="flex flex-col gap-4 px-2">
       {envId && (
@@ -44,12 +63,15 @@ export function SidebarNav({
           </NavLink>
         </div>
       )}
-      {canReadAudit && (
+      {((envId && canPosture) || canReadAudit) && (
         <div className="flex flex-col gap-px">
           <span className="px-2 pb-1 text-xs text-muted-foreground">Security</span>
-          <NavLink href="/audit" icon={<ScrollTextIcon />}>
-            Audit log
-          </NavLink>
+          {envId && canPosture && <PostureLink envId={envId} />}
+          {canReadAudit && (
+            <NavLink href="/audit" icon={<ScrollTextIcon />}>
+              Audit log
+            </NavLink>
+          )}
         </div>
       )}
       {canManageEnvironments && (

@@ -17,6 +17,7 @@ import { AuditPanel } from "@/components/audit/audit-panel";
 import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
 import { useCan } from "@/lib/permissions";
 import { ContainerActionsMenu } from "./actions";
+import { SubjectFindings } from "@/components/posture/subject-findings";
 import { LogsTab } from "./logs-tab";
 import { ContainerStateLabel } from "./status";
 import { TerminalTab } from "./terminal-tab";
@@ -195,9 +196,9 @@ function ActivityTab({ envId, c }: { envId: string; c: ContainerDetail }) {
   );
 }
 
-/** Tabs are a list so later steps can add Findings (step 8) here. */
 const TAB_LABELS: Record<ContainerTab, string> = {
   overview: "Overview",
+  findings: "Findings",
   logs: "Logs",
   terminal: "Terminal",
   env: "Env",
@@ -220,8 +221,10 @@ export function ContainerDetailView({
   const canReadAudit = useCan("audit:read");
   const canLogs = useCan("containers:logs", envId);
   const canExec = useCan("containers:exec", envId);
+  const canPosture = useCan("posture:read", envId);
   const allowed: Record<ContainerTab, boolean> = {
     overview: true,
+    findings: canPosture,
     logs: canLogs,
     terminal: canExec,
     env: true,
@@ -305,6 +308,11 @@ export function ContainerDetailView({
           <TabsContent value="overview">
             <OverviewTab c={c} />
           </TabsContent>
+          {canPosture && (
+            <TabsContent value="findings">
+              <SubjectFindings envId={envId} filter={{ container: c.id }} label={c.stack ? "Service score" : "Container score"} showSubject={false} />
+            </TabsContent>
+          )}
           {canLogs && (
             <TabsContent value="logs">
               <LogsTab envId={envId} containerId={c.id} />

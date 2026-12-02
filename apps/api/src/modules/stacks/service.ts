@@ -3,6 +3,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, type Db, eq, schema, type StackRow } from "@bulkhead/db";
 import {
+  type ComposeCheckResult,
   type ComposeAvailability,
   type ContainerSummary,
   type CreateStackInput,
@@ -23,7 +24,9 @@ import {
 import { AppError, errors } from "../../lib/errors.ts";
 import { writeAudit } from "../audit/service.ts";
 import type { ContainerService } from "../containers/service.ts";
+import type { DockerClients } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
+import { checkCompose } from "../posture/compose-check.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
 import { envScrubber } from "./env-scrub.ts";
 import { checkComposeFile } from "./compose-file.ts";
@@ -86,6 +89,7 @@ export class StackService {
   readonly #db: Db;
   readonly #environments: EnvironmentService;
   readonly #containers: ContainerService;
+  readonly #clients: DockerClients;
   readonly #runner: ComposeRunner;
   readonly #jobs: StackJobs;
   readonly #stacksDir: string;
@@ -96,6 +100,7 @@ export class StackService {
     db: Db;
     environments: EnvironmentService;
     containers: ContainerService;
+    clients: DockerClients;
     runner: ComposeRunner;
     jobs: StackJobs;
     stacksDir: string;
@@ -104,6 +109,7 @@ export class StackService {
     this.#db = deps.db;
     this.#environments = deps.environments;
     this.#containers = deps.containers;
+    this.#clients = deps.clients;
     this.#runner = deps.runner;
     this.#jobs = deps.jobs;
     this.#stacksDir = deps.stacksDir;
@@ -248,6 +254,12 @@ export class StackService {
     }
   }
 
+  /** The posture rules on a compose file, before it runs (not stored). */
+  async check(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<ComposeCheckResult> {
+    const env = this.#environments.require(envId);
+    return checkCompose({ client: this.#clients.get(env), project: input.name, composeYaml: input.composeYaml, envText: input.env });
+  }
+
   async #assertValid(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<void> {
     const result = await this.validate(envId, input);
     if (!result.ok) {
@@ -346,8 +358,15 @@ export class StackService {
     envId: string,
     id: string,
     kind: StackJobKind,
-    opts: { force?: boolean | undefined; removeVolumes?: boolean | undefined; confirmName?: string | undefined; actor: StackActor },
-  ): Promise<{ row: StackRow; job: StackJob }> {
+    opts: {
+      force?: boolean | undefined;
+      removeVolumes?: boolean | undefined;
+      confirmName?: string | undefined;
+      /** Deploy/redeploy: how many pre-deploy findings the user saw. */
+      acknowledgedFindings?: number | undefined;
+      actor: StackActor;
+    },
+  ): Promise<{ row: StackRow; job: StackJob; check: ComposeCheckResult | null }> {
     const env = this.#environments.require(envId);
     const row = this.require(envId, id);
     if (kind === "down" && opts.confirmName !== row.name) throw errors.badRequest("Type the stack's name to confirm");
@@ -367,6 +386,17 @@ export class StackService {
       const byProject = await this.#byProject(envId);
       if ((byProject?.get(row.name) ?? []).some((c) => c.isSelf)) {
         throw errors.conflict("This stack runs Bulkhead itself: confirm with force to continue");
+      }
+    }
+
+    // Warn-only pre-deploy check: any number of findings may proceed, but the
+    // user must have seen the current ones (block mode arrives with policies).
+    let check: ComposeCheckResult | null = null;
+    if (kind === "deploy" || kind === "redeploy") {
+      check = await this.check(envId, { name: row.name, composeYaml: row.composeYaml, env: row.envFile });
+      const total = check.findings.length;
+      if (total > 0 && opts.acknowledgedFindings !== total) {
+        throw errors.conflict(`The pre-deploy check found ${total} finding${total === 1 ? "" : "s"}: review them before deploying`);
       }
     }
 
@@ -425,7 +455,7 @@ export class StackService {
         });
       },
     );
-    return { row, job };
+    return { row, job, check };
   }
 }
 
