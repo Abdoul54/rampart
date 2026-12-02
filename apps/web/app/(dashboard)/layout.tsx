@@ -1,15 +1,10 @@
-import { redirect } from "next/navigation";
 import { Providers } from "@/components/providers";
 import { Sidebar } from "@/components/shell/sidebar";
-import { getEnvironments, getMe, getSetupStatus } from "@/lib/session";
+import { getEnvironments, getMe, redirectToSignIn } from "@/lib/session";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // Authoritative check: the API validates the session on every call too.
-  const me = await getMe();
-  if (!me) {
-    const { needsSetup } = await getSetupStatus();
-    redirect(needsSetup ? "/setup" : "/login");
-  }
+  const me = (await getMe()) ?? (await redirectToSignIn());
   const environments = await getEnvironments();
 
   return (

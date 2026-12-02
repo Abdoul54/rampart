@@ -1,4 +1,5 @@
 import "server-only";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import { serverApi } from "./api/server";
 
@@ -9,6 +10,17 @@ export const getSetupStatus = cache(async () => {
   if (!res.ok) throw new Error(`GET /api/setup/status failed with ${res.status}`);
   return res.json();
 });
+
+/**
+ * No valid session: go to setup (first run) or login. Next renders layouts and
+ * pages in parallel, so a page's fetch can see the 401 before the dashboard
+ * layout redirects; every helper below calls this on 401 rather than throwing,
+ * and the same applies when a session expires mid-use.
+ */
+export async function redirectToSignIn(): Promise<never> {
+  const { needsSetup } = await getSetupStatus();
+  redirect(needsSetup ? "/setup" : "/login");
+}
 
 /** The signed-in user with roles and permissions, or null. Deduplicated per request. */
 export const getMe = cache(async () => {
@@ -25,6 +37,7 @@ export const getMe = cache(async () => {
 export const getEnvironments = cache(async () => {
   const api = await serverApi();
   const res = await api.api.environments.$get();
+  if ((res.status as number) === 401) return redirectToSignIn();
   if (!res.ok) throw new Error(`GET /api/environments failed with ${res.status}`);
   return (await res.json()).environments;
 });
@@ -35,6 +48,7 @@ export const getEnvironment = cache(async (envId: string) => {
   const res = await api.api.environments[":envId"].$get({ param: { envId } });
   if (!res.ok) {
     const status = res.status as number;
+    if (status === 401) return redirectToSignIn();
     if (status === 403 || status === 404) return null;
     throw new Error(`GET /api/environments/:id failed with ${status}`);
   }
@@ -45,6 +59,7 @@ export const getEnvironment = cache(async (envId: string) => {
 export const getContainers = cache(async (envId: string) => {
   const api = await serverApi();
   const res = await api.api.environments[":envId"].containers.$get({ param: { envId } });
+  if ((res.status as number) === 401) return redirectToSignIn();
   if (!res.ok) return null;
   return (await res.json()).containers;
 });
@@ -53,6 +68,7 @@ export const getContainers = cache(async (envId: string) => {
 export const getContainer = cache(async (envId: string, id: string) => {
   const api = await serverApi();
   const res = await api.api.environments[":envId"].containers[":id"].$get({ param: { envId, id } });
+  if ((res.status as number) === 401) return redirectToSignIn();
   if (!res.ok) return null;
   return (await res.json()).container;
 });
