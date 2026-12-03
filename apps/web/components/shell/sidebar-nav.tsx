@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldIcon } from "lucide-react";
+import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useCan } from "@/lib/permissions";
 import { postureQuery } from "@/lib/posture";
@@ -42,12 +42,15 @@ export function SidebarNav({
   canManageEnvironments,
   canReadAudit,
   canReadScanner,
+  canReadUsers,
   fallbackEnvId,
 }: {
   canManageEnvironments: boolean;
   canReadAudit: boolean;
   /** Global scans:read (the scanner status page). */
   canReadScanner?: boolean;
+  /** Global users:read (admins). */
+  canReadUsers?: boolean;
   fallbackEnvId?: string;
 }) {
   const params = useParams<{ envId?: string }>();
@@ -95,7 +98,7 @@ export function SidebarNav({
           )}
         </div>
       )}
-      {(canManageEnvironments || canReadScanner) && (
+      {(canManageEnvironments || canReadScanner || canReadUsers) && (
         <div className="flex flex-col gap-px">
           <span className="px-2 pb-1 text-xs text-muted-foreground">Settings</span>
           {canManageEnvironments && (
@@ -106,6 +109,11 @@ export function SidebarNav({
           {canReadScanner && (
             <NavLink href="/settings/scanner" icon={<ScanSearchIcon />}>
               Scanner
+            </NavLink>
+          )}
+          {canReadUsers && (
+            <NavLink href="/settings/users" icon={<UsersIcon />}>
+              Users
             </NavLink>
           )}
         </div>

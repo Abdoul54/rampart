@@ -1,4 +1,4 @@
-import { and, type Db, desc, eq, gte, inArray, isNull, schema } from "@bulkhead/db";
+import { and, type Db, desc, eq, gte, inArray, isNull, ne, schema } from "@bulkhead/db";
 import { RULES_BY_ID } from "@bulkhead/policy";
 import {
   type Actor,
@@ -29,8 +29,8 @@ const CHANGES_LIST_CAP = 20;
 /** Finished compose jobs (their real result) and stack create/delete requests. */
 const JOB_KINDS = { deploy: "deploy", redeploy: "deploy", down: "down" } as const;
 const STACK_REQUESTS = { "stacks.create": "create", "stacks.delete": "delete" } as const;
-/** "Invite a teammate" needs user management (the next step); until then it isn't on the checklist. */
-export const INVITE_STEP_ENABLED = false;
+/** "Invite a teammate": shown to user admins only (others can't invite). */
+export const INVITE_STEP_ENABLED = true;
 
 export interface DashboardScanner {
   criticalCves(envId: string): Promise<number>;
@@ -302,7 +302,11 @@ export class DashboardService {
       { id: "posture", done: Boolean(state?.postureViewedAt), href: postureEnv ? `/env/${postureEnv}/posture` : null },
       { id: "risk", done: riskHandled, href: postureEnv ? `/env/${postureEnv}/posture` : null },
     ];
-    if (INVITE_STEP_ENABLED) steps.push({ id: "invite", done: false, href: null });
+    if (INVITE_STEP_ENABLED && can(roles, "users:manage")) {
+      // Done once anyone else has an account (invited or active).
+      const others = this.#db.select({ id: schema.users.id }).from(schema.users).where(ne(schema.users.id, userId)).limit(1).get();
+      steps.push({ id: "invite", done: Boolean(others), href: "/settings/users?invite=1" });
+    }
     const complete = steps.every((s) => s.done);
     const dismissed = Boolean(state?.dismissedAt);
     return { visible: !dismissed && !complete, dismissed, complete, steps };

@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   "payload_too_large",
   "rate_limited",
   "docker_unavailable",
+  "two_factor_required",
+  "link_invalid",
   "internal",
 ] as const;
 

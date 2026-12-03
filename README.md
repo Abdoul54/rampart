@@ -208,7 +208,21 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
   - **What changed since yesterday** (the last 24 hours): new and fixed findings, new critical CVEs (critical, not accepted, in images in use, and found by no earlier scan of this environment's images), stack deploys/downs (with their real result) and creates/deletes, containers removed through Bulkhead, new and gone services, and the container count vs yesterday's snapshot (which also catches changes made outside Bulkhead). Built only from finding history, scans and the audit log. Who did it is shown to `audit:read` holders only.
   - Recent activity (admins).
 - **Snapshots:** `posture_snapshots` holds one row per environment per **UTC day**: score, grade, open findings by severity, critical CVEs and containers running/total, as of the first evaluation of that day (written once, never updated). Kept 400 days. Dates in the UI are shown in your locale; snapshot days stay UTC days.
-- **Getting started:** a per-user checklist on Home and the overview until it's complete or dismissed: environment connected → first scan finished → posture reviewed (you opened the Posture page) → first risk accepted or fixed. "Invite a teammate" joins it with user management. Visiting and dismissing are audited (`onboarding.posture_viewed`, `onboarding.dismiss`).
+- **Getting started:** a per-user checklist on Home and the overview until it's complete or dismissed: environment connected → first scan finished → posture reviewed (you opened the Posture page) → first risk accepted or fixed → invite a teammate (shown to user admins only; done once anyone else has an account). Visiting and dismissing are audited (`onboarding.posture_viewed`, `onboarding.dismiss`).
+
+### Users and access
+
+Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My account".
+
+- **Invite** (`/settings/users`, `I`): name, email and one or more grants. The user is created right away with status Invited, and you get a one-time link to copy (`/invite#…`). It's shown once, works once and expires after 72 hours. Bulkhead stores only its SHA-256 hash, and the token sits after the `#` so it never reaches server logs or a `Referer`. The invitee chooses their own password (at least 12 characters). There's no email yet: send the link yourself. A new link for the same user voids the previous one.
+- **Reset link:** the same kind of link for an existing user. Using it signs them out everywhere. The CLI below still works if no admin can sign in.
+- **Grants:** a role (`admin`, `operator`, `viewer`), either global or scoped to one environment. A user can hold several. Adding, changing or removing a grant takes effect on the next request, and open log streams and terminals are re-checked and closed if access is gone. The user page shows the effective permissions per environment.
+- **Disable / enable:** disabling signs the user out everywhere, closes their sockets and voids their unused invite or reset links. Sign-in attempts then get the same "Invalid email or password" as a wrong password; the audit row records the real reason (`account_disabled`). There's no hard delete, so audit rows keep the user id.
+- **Last admin:** you can't disable, demote, rescope or remove the global admin grant of the last enabled global admin with a password, yourself included.
+- **Sessions:** admins can list a user's sessions (created, last active, IP, browser) and revoke one or all. Everyone can do the same for their own on `/settings/account`, where they can also change their password (this needs the current one and signs out their other sessions).
+- **Two-factor (TOTP):** set it up on `/settings/account` with any authenticator app: scan the QR code or type the key, then confirm with a code. You get 10 backup codes, shown once and stored only as HMAC hashes. Each backup code works once. There are no email or SMS codes and no "trust this device". Five wrong codes lock 2FA for the account for 15 minutes, and code attempts are also limited to 6 a minute per IP. Admins can reset a user's 2FA, which signs that user out.
+- **Require 2FA for admins** (on by default, a checkbox on `/settings/users`): applies to anyone with an admin grant, global or scoped. They get 72 hours from the first time the rule applies to them, with a banner. After that, they can only set up 2FA until they do. Admins who are required to have 2FA can't turn it off. Losing the admin grant lifts the requirement; regaining it starts a new grace period.
+- **Audited:** `users.invite`, `users.invite_create`, `users.invite_accept`, `users.invite_expired`, `users.reset_link_create`, `users.reset_link_use`, `users.reset_link_expired`, `users.grant_add` / `_change` (before and after) / `_remove`, `users.disable`, `users.enable`, `users.session_revoke`, `users.sessions_revoke`, `users.2fa_reset`, `account.password_change`, `account.2fa_setup` / `_enrol` / `_disable` / `_backup_codes`, `auth.2fa_verify`, `settings.update`. Tokens, codes and secrets are never logged.
 
 ### Deploying with the socket proxy
 
@@ -225,12 +239,22 @@ node apps/api/dist/reset-password.mjs <email>      # production build
 
 It uses the same database and config as the API (`apps/api/.env`, `BULKHEAD_DATA_DIR`, `DATABASE_PATH`). It prompts twice for the new password (at least 12 characters, hidden; when stdin isn't a terminal it reads two lines). It then revokes all of that user's sessions and writes an audit row with `actor: "cli"` and the OS user.
 
+Lost authenticator and no backup codes:
+
+```sh
+pnpm --filter api reset-password <email> --reset-2fa                   # new password and 2FA removed
+pnpm --filter api reset-password <email> --reset-2fa --keep-password   # 2FA removed only, no prompt
+```
+
+`--reset-2fa` removes the authenticator and backup codes (`user.reset_2fa` in the audit log). If 2FA is required for that user, a new grace period starts at their next sign-in. 2FA secrets are encrypted with the auth secret (`BETTER_AUTH_SECRET`, or the one generated in the data dir). Back it up with the database: if it's lost, every enrolled user has to be reset with `--reset-2fa`.
+
 ## Security notes
 
 - **Audit log:** every POST/PUT/PATCH/DELETE is recorded in `audit_log` (user, action, target, IP, outcome), including refused requests, logins (successful and failed) and logouts. Request bodies are never stored. Unauthenticated failures are capped at one row per IP per minute, with a count of what was dropped. SQLite triggers reject UPDATE and DELETE on the table.
 - **RBAC:** roles are `admin`, `operator` and `viewer`, granted globally or per environment. Every API route needs `requirePermission()` / `requireAuth()` or an explicit public exemption, and a test enforces this.
 - **WebSockets:** authenticated by the session cookie, Origin-checked, capped per user and closed when access ends. Terminal input and output are never stored.
-- **Sessions:** last 8 hours and slide while you're active. No cookie cache, so revoking a session or changing roles takes effect immediately.
+- **Sessions:** last 8 hours and slide while you're active. No cookie cache, so revoking a session, changing roles or disabling a user takes effect immediately.
+- **Sign-in:** 5 attempts a minute per IP. Wrong password, unknown email and disabled account all get the same answer. Admins need TOTP 2FA by default (see [Users and access](#users-and-access)).
 - **Client IP:** taken from the socket. Set `TRUST_PROXY=true` only behind exactly one reverse proxy.
 
 ## Workspace

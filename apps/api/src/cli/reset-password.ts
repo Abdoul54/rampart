@@ -1,17 +1,21 @@
 /**
- * Reset a user's password from the server.
+ * Reset a user's password and/or two-factor authentication from the server.
  *
- *   pnpm --filter api reset-password <email>          (dev)
- *   node apps/api/dist/reset-password.mjs <email>      (production build)
+ *   pnpm --filter api reset-password <email> [--reset-2fa] [--keep-password]     (dev)
+ *   node apps/api/dist/reset-password.mjs <email> [--reset-2fa] [--keep-password]
+ *
+ * - default: set a new password;
+ * - --reset-2fa: also remove the user's 2FA (lost authenticator);
+ * - --reset-2fa --keep-password: remove 2FA only, no password prompt.
  *
  * Prompts twice for the new password (hidden on a terminal; when stdin is not
- * a TTY, reads two lines). Revokes all of the user's sessions and writes an
- * audit row with actor "cli".
+ * a TTY, reads two lines). Revokes all of the user's sessions and writes audit
+ * rows with actor "cli".
  */
 import { userInfo } from "node:os";
 import { createInterface } from "node:readline";
 import { bootstrap } from "../bootstrap.ts";
-import { ResetPasswordError, resetPassword } from "../modules/auth/reset-password.ts";
+import { parseResetArgs, RESET_USAGE, ResetPasswordError, resetPassword } from "../modules/auth/reset-password.ts";
 
 function promptHidden(question: string): Promise<string> {
   const { stdin, stdout } = process;
@@ -63,25 +67,34 @@ async function readPasswords(): Promise<[string, string]> {
 }
 
 async function main() {
-  const email = process.argv[2];
-  if (!email || process.argv.length > 3) {
-    console.error("Usage: reset-password <email>");
+  const args = parseResetArgs(process.argv.slice(2));
+  if (!args) {
+    console.error(RESET_USAGE);
     process.exit(2);
   }
+  const { email } = args;
 
   const { db, auth } = bootstrap();
   try {
-    const [password, confirm] = await readPasswords();
-    if (password !== confirm) throw new ResetPasswordError("Passwords don't match");
+    let password: string | null = null;
+    if (!args.keepPassword) {
+      const [first, confirm] = await readPasswords();
+      if (first !== confirm) throw new ResetPasswordError("Passwords don't match");
+      password = first;
+    }
 
     const result = await resetPassword({ db, auth }, {
       email,
       password,
+      resetTwoFactor: args.resetTwoFactor,
       actor: "cli",
       osUser: userInfo().username,
     });
+    const what = [result.passwordReset ? "Password" : null, result.twoFactorReset ? "two-factor authentication" : null]
+      .filter(Boolean)
+      .join(" and ");
     console.log(
-      `Password reset for ${email}. Signed out of ${result.sessionsRevoked} session(s). Recorded in the audit log.`,
+      `${what} reset for ${email}. Signed out of ${result.sessionsRevoked} session(s). Recorded in the audit log.`,
     );
   } catch (error) {
     if (error instanceof ResetPasswordError) {

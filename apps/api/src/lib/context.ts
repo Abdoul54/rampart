@@ -1,4 +1,4 @@
-import type { RoleAssignment } from "@bulkhead/shared";
+import type { RoleAssignment, TwoFactorState } from "@bulkhead/shared";
 import type { HttpBindings } from "@hono/node-server";
 
 export interface SessionUser {
@@ -24,6 +24,12 @@ export interface AuditAnnotation {
   metadata?: Record<string, unknown>;
   /** Record this request even though its method doesn't mutate (e.g. exports). */
   record?: boolean;
+  /**
+   * Record this failure even past the per-IP cap on unauthenticated failures.
+   * Only for rare events tied to a real account that the cap would otherwise
+   * hide (e.g. the right password for a disabled account).
+   */
+  bypassFailureCap?: boolean;
 }
 
 export interface AppVariables {
@@ -32,6 +38,8 @@ export interface AppVariables {
   user: SessionUser | null;
   session: SessionInfo | null;
   roles: RoleAssignment[];
+  /** The signed-in user's 2FA state (null without a session). */
+  twoFactor: TwoFactorState | null;
   audit: AuditAnnotation | undefined;
 }
 

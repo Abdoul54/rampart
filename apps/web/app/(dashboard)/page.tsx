@@ -13,6 +13,8 @@ import { getEnvironments, getMe } from "@/lib/session";
  */
 export default async function Home() {
   const [me, environments] = await Promise.all([getMe(), getEnvironments()]);
+  // Blocked on 2FA: the layout shows only enrolment; don't redirect anywhere.
+  if (me?.twoFactor.blocked) return null;
   if (environments.length >= 2) return <FleetView />;
   const remembered = (await cookies()).get(ENV_COOKIE)?.value;
   const target = environments.find((e) => e.id === remembered) ?? environments[0];

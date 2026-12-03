@@ -23,6 +23,7 @@ import { ContainerService } from "../modules/containers/service.ts";
 import { StatsSampler } from "../modules/containers/stats.ts";
 import { mkdtempSync } from "node:fs";
 import { createDashboard } from "../modules/dashboard/wire.ts";
+import { createUserManagement } from "../modules/users/wire.ts";
 import { ScannerService } from "../modules/scanner/service.ts";
 import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
@@ -450,6 +451,10 @@ export function createHarness(
     scanConcurrency?: number;
     scanTimeoutMs?: number;
     scanLimit?: { max: number; windowMs: number };
+    linkLimit?: { max: number; windowMs: number };
+    passwordLimit?: { max: number; windowMs: number };
+    /** "Require 2FA for admins" (on by default in production; off here unless a test is about it). */
+    require2fa?: boolean;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -517,6 +522,9 @@ export function createHarness(
   evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
   images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
   const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, now: () => new Date(clock.now) });
+  const sockets = new SocketRegistry({ db, now: () => new Date(clock.now) });
+  const { settings, access, users } = createUserManagement({ db, auth, sockets, now: () => new Date(clock.now) });
+  if (!opts.require2fa) settings.update({ "security.require_2fa_admins": false }, null);
   const deps = {
     db,
     config,
@@ -538,7 +546,12 @@ export function createHarness(
     evaluateLimit: { ...(opts.evaluateLimit ?? { max: 1000, windowMs: 10_000 }), now: () => clock.now },
     pullLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     stackValidateLimit: { ...(opts.stackValidateLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
-    sockets: new SocketRegistry({ db, now: () => new Date(clock.now) }),
+    sockets,
+    settings,
+    access,
+    users,
+    linkLimit: { ...(opts.linkLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
+    passwordLimit: { ...(opts.passwordLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     ...(opts.execTimeouts ? { execTimeouts: opts.execTimeouts } : {}),
     wsConnectLimit: { ...(opts.wsConnectLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     revealLimit: { max: 30, windowMs: 60_000, now: () => clock.now },
@@ -706,6 +719,9 @@ export function createHarness(
     trivy,
     scanDir,
     sockets: deps.sockets,
+    settings,
+    access,
+    users,
     listen,
     openSocket,
     createUser,

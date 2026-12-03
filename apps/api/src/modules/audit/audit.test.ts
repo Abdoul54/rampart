@@ -179,7 +179,7 @@ describe("audit middleware: flood protection for unauthenticated failures", () =
   it("caps 401s from protected routes and unknown API paths too", async () => {
     const h = createHarness();
     const before = h.auditRows().length;
-    const a = await h.request(h.app, "/api/auth/update-user", { json: { name: "x" } });
+    const a = await h.request(h.app, "/api/auth/two-factor/enable", { json: { password: "x" } });
     const b = await h.request(h.app, "/api/does-not-exist", { json: {} });
     expect(a.status).toBe(401);
     expect(b.status).toBe(404);

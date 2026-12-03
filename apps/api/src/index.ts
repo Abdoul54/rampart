@@ -22,6 +22,7 @@ import { NetworkService } from "./modules/networks/service.ts";
 import { VolumeService } from "./modules/volumes/service.ts";
 import { ScannerService } from "./modules/scanner/service.ts";
 import { createDashboard } from "./modules/dashboard/wire.ts";
+import { createUserManagement } from "./modules/users/wire.ts";
 import { defaultTrivyBin, Trivy } from "./modules/scanner/trivy.ts";
 
 const { config, db, auth } = bootstrap();
@@ -100,7 +101,9 @@ images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageI
 const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner });
 
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets });
+const { settings, access, users } = createUserManagement({ db, auth, sockets });
+users.startSweeper();
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.
@@ -123,6 +126,7 @@ function shutdown(signal: string) {
   console.log(`[api] ${signal} received, shutting down`);
   monitor.stop();
   sockets.stop();
+  users.stopSweeper();
   void evaluator.stop();
   // Running scans are aborted and go back to "queued" (they need the DB open).
   const scannerStopped = scanner.stop().catch(() => {});

@@ -166,12 +166,22 @@ describe("images", () => {
 describe("image pulls", () => {
   it("pulls in the background, folds progress, and audits start and finish", async () => {
     const { h, req, res, a } = await setup();
+    // Hold the pull open until the duplicate check below has run (the default
+    // fake pull finishes on the next tick, which raced the second request).
+    const defaultPull = res.pullHandler;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    res.pullHandler = async (opts, out, signal) => {
+      await gate;
+      await defaultPull(opts, out, signal);
+    };
     const started = await req("op", "/images/pull", { json: { ref: "alpine" } });
     expect(started.status).toBe(202);
     const { job } = await json(started);
     expect(job).toMatchObject({ kind: "pull", status: "running", ref: "alpine:latest", startedBy: "op" });
     // The same reference can't be pulled twice at once.
     expect((await req("admin", "/images/pull", { json: { ref: "alpine:latest" } })).status).toBe(409);
+    release();
 
     const done = await pullDone(h, job.id);
     expect(done?.status).toBe("succeeded");

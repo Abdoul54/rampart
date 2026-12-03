@@ -41,6 +41,12 @@ import type { SnapshotService } from "./modules/dashboard/snapshots.ts";
 import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
+import { accountRoutes } from "./modules/account/routes.ts";
+import { settingsRoutes } from "./modules/settings/routes.ts";
+import type { SettingsService } from "./modules/settings/service.ts";
+import type { UserAccess } from "./modules/users/access.ts";
+import { linkRoutes, userRoutes } from "./modules/users/routes.ts";
+import type { UsersService } from "./modules/users/service.ts";
 
 export interface AppDeps {
   db: Db;
@@ -60,6 +66,13 @@ export interface AppDeps {
   snapshots: SnapshotService;
   dashboard: DashboardService;
   sockets: SocketRegistry;
+  settings: SettingsService;
+  access: UserAccess;
+  users: UsersService;
+  /** Injected in tests. */
+  linkLimit?: { max: number; windowMs: number; now?: () => number };
+  /** Injected in tests. */
+  passwordLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   evaluateLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
@@ -92,6 +105,19 @@ function buildApi(deps: AppDeps) {
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
     .route("/me", meRoutes())
+    .route(
+      "/me",
+      accountRoutes({
+        db: deps.db,
+        auth: deps.auth,
+        users: deps.users,
+        ...(deps.passwordLimit ? { passwordLimit: deps.passwordLimit } : {}),
+        ...(deps.now ? { now: deps.now } : {}),
+      }),
+    )
+    .route("/users", userRoutes({ users: deps.users }))
+    .route("/links", linkRoutes({ users: deps.users, ...(deps.linkLimit ? { limit: deps.linkLimit } : {}) }))
+    .route("/settings", settingsRoutes({ settings: deps.settings }))
     .route(
       "/audit",
       auditRoutes({

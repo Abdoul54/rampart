@@ -37,6 +37,9 @@ import {
   ShieldIcon,
   ShieldAlertIcon,
   TerminalSquareIcon,
+  UserCogIcon,
+  UserPlusIcon,
+  UsersIcon,
 } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -439,6 +442,22 @@ export function CommandPalette() {
                     Settings: Environments
                   </CommandItem>
                 )}
+                {me.permissions.includes("users:manage") && (
+                  <CommandItem value="invite user teammate add" onSelect={() => go("/settings/users?invite=1")}>
+                    <UserPlusIcon />
+                    Invite user
+                  </CommandItem>
+                )}
+                {me.permissions.includes("users:read") && (
+                  <CommandItem value="users people roles access settings" onSelect={() => go("/settings/users")}>
+                    <UsersIcon />
+                    Users
+                  </CommandItem>
+                )}
+                <CommandItem value="my account password two-factor 2fa sessions" onSelect={() => go("/settings/account")}>
+                  <UserCogIcon />
+                  My account
+                </CommandItem>
               </CommandGroup>
               {environments.length > 0 && (
                 <CommandGroup heading="Environments">

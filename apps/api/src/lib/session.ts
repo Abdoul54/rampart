@@ -1,6 +1,7 @@
 import { type Db, eq, schema } from "@bulkhead/db";
 import type { RoleAssignment } from "@bulkhead/shared";
 import { createMiddleware } from "hono/factory";
+import type { UserAccess } from "../modules/users/access.ts";
 import type { Auth } from "./auth.ts";
 import type { AppEnv } from "./context.ts";
 
@@ -16,11 +17,12 @@ export function loadRoleAssignments(db: Db, userId: string): RoleAssignment[] {
  * Resolves the session (if any) and the user's role grants once per request.
  * Never rejects: authorization is requireAuth/requirePermission's job.
  */
-export function sessionMiddleware(deps: { auth: Auth; db: Db }) {
+export function sessionMiddleware(deps: { auth: Auth; db: Db; access: UserAccess }) {
   return createMiddleware<AppEnv>(async (c, next) => {
     c.set("user", null);
     c.set("session", null);
     c.set("roles", []);
+    c.set("twoFactor", null);
 
     const isAuthRoute = c.req.path.startsWith("/api/auth/");
     // Better Auth resolves its own session on GET auth routes.
@@ -36,9 +38,16 @@ export function sessionMiddleware(deps: { auth: Auth; db: Db }) {
 
     if (result.response) {
       const { user, session } = result.response;
-      c.set("user", { id: user.id, name: user.name, email: user.email });
-      c.set("session", { id: session.id, expiresAt: session.expiresAt });
-      c.set("roles", loadRoleAssignments(deps.db, user.id));
+      const roles = loadRoleAssignments(deps.db, user.id);
+      // Disabled (or vanished) users have no session, whatever the cookie says.
+      const access = deps.access.resolve(user.id, roles);
+      if (access) {
+        c.set("user", { id: user.id, name: user.name, email: user.email });
+        c.set("session", { id: session.id, expiresAt: session.expiresAt });
+        c.set("roles", roles);
+        c.set("twoFactor", access.twoFactor);
+        deps.access.touch(session.id, user.id);
+      }
     }
 
     await next();

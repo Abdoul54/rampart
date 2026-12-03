@@ -6,7 +6,9 @@ import { getMe, getSetupStatus } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Log in" };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const notice = params.welcome ? "Your account is ready. Log in with your new password." : params.reset ? "Password changed. Log in with your new password." : undefined;
   const [{ needsSetup }, me] = await Promise.all([getSetupStatus(), getMe()]);
   if (needsSetup) redirect("/setup");
   if (me) redirect("/");
@@ -14,7 +16,7 @@ export default async function LoginPage() {
   return (
     <>
       <AuthHeading title="Log in to Bulkhead" />
-      <LoginForm />
+      <LoginForm notice={notice} />
     </>
   );
 }

@@ -14,6 +14,7 @@ export { seedRoles } from "./seed.ts";
 export * as schema from "./schema/index.ts";
 export type { EnvironmentRow } from "./schema/environments.ts";
 export type { FindingEventRow, FindingRow } from "./schema/posture.ts";
+export type { UserLinkKind, UserLinkRow } from "./schema/users.ts";
 export type { CveAcceptanceRow, ImageSecretRow, ScanRow, VulnerabilityRow } from "./schema/scans.ts";
 export type { StackRow } from "./schema/stacks.ts";
 export type { PostureSnapshotRow } from "./schema/dashboard.ts";
@@ -35,6 +36,7 @@ export {
   like,
   lt,
   lte,
+  ne,
   or,
   type SQL,
   sql,

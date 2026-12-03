@@ -31,10 +31,12 @@ export function setupRoutes(deps: { setup: SetupService }) {
 }
 
 export function meRoutes() {
-  return new Hono<AppEnv>().get("/", requireAuth(), (c) => {
+  // Reachable while blocked on 2FA enrolment: the UI needs it to show the prompt.
+  return new Hono<AppEnv>().get("/", requireAuth({ allowWithoutTwoFactor: true }), (c) => {
     const user = c.get("user");
     if (!user) throw errors.unauthorized();
     const roles = c.get("roles");
-    return c.json({ user, roles, permissions: globalPermissions(roles) } satisfies Me);
+    const twoFactor = c.get("twoFactor") ?? { enabled: false, required: false, enrolBy: null, blocked: false };
+    return c.json({ user, roles, permissions: globalPermissions(roles), twoFactor } satisfies Me);
   });
 }

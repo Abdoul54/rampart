@@ -331,8 +331,10 @@ describe("first-run checklist", () => {
     const done = (o: { steps: { id: string; done: boolean }[] }) => Object.fromEntries(o.steps.map((s) => [s.id, s.done]));
 
     let admin = await checklist("admin");
-    expect(admin.steps.map((s: { id: string }) => s.id)).toEqual(["environment", "scan", "posture", "risk"]);
-    expect(done(admin)).toEqual({ environment: true, scan: false, posture: false, risk: false });
+    expect(admin.steps.map((s: { id: string }) => s.id)).toEqual(["environment", "scan", "posture", "risk", "invite"]);
+    // Other accounts exist already, so "Invite a teammate" is done; only user admins see it.
+    expect(done(admin)).toEqual({ environment: true, scan: false, posture: false, risk: false, invite: true });
+    expect((await checklist("op")).steps.map((s: { id: string }) => s.id)).not.toContain("invite");
     expect(admin).toMatchObject({ visible: true, complete: false, dismissed: false });
     expect(admin.steps.find((s: { id: string }) => s.id === "scan").href).toBe(`/env/${a.id}/vulnerabilities`);
 

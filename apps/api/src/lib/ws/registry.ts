@@ -30,6 +30,8 @@ export class SocketRegistry {
   readonly #db: Db;
   readonly #sockets = new Map<string, OpenSocket>();
   readonly #now: () => Date;
+  /** Account-level check (enabled, not blocked on 2FA); set at wiring time. */
+  allowed: (userId: string) => boolean = () => true;
   #timer: NodeJS.Timeout | undefined;
 
   constructor(deps: { db: Db; now?: () => Date }) {
@@ -64,7 +66,7 @@ export class SocketRegistry {
       this.#sockets.delete(socket.id);
       return;
     }
-    if (!can(loadRoleAssignments(this.#db, socket.userId), socket.permission, socket.envId)) {
+    if (!this.allowed(socket.userId) || !can(loadRoleAssignments(this.#db, socket.userId), socket.permission, socket.envId)) {
       socket.close(WS_CLOSE.permissionRevoked, "permission_revoked");
       this.#sockets.delete(socket.id);
     }

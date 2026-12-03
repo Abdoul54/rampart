@@ -25,7 +25,7 @@ function messageFor(status: number): string {
   }
 }
 
-export function LoginForm() {
+export function LoginForm({ notice }: { notice?: string | undefined }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,10 +46,14 @@ export function LoginForm() {
     setFieldErrors({});
     setPending(true);
 
-    const { error: signInError } = await authClient.signIn.email(parsed.data);
+    const { data, error: signInError } = await authClient.signIn.email(parsed.data);
     if (signInError) {
       setPending(false);
       setError(messageFor(signInError.status));
+      return;
+    }
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      router.push("/login/two-factor");
       return;
     }
     router.replace("/");
@@ -62,6 +66,11 @@ export function LoginForm() {
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {notice && !error && (
+          <Alert>
+            <AlertDescription>{notice}</AlertDescription>
           </Alert>
         )}
         <Field data-invalid={Boolean(fieldErrors.email)}>

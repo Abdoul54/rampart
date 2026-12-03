@@ -46,6 +46,12 @@ export const meSchema = z.object({
   user: publicUserSchema,
   roles: z.array(roleAssignmentSchema),
   permissions: z.array(z.string()),
+  twoFactor: z.object({
+    enabled: z.boolean(),
+    required: z.boolean(),
+    enrolBy: z.string().nullable(),
+    blocked: z.boolean(),
+  }),
 });
 
 export type Me = z.infer<typeof meSchema>;

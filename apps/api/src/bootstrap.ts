@@ -26,7 +26,7 @@ export function bootstrap() {
   const secret = resolveAuthSecret({ envSecret: config.auth.secret, dataDir: config.dataDir });
   if (secret.source === "generated") {
     console.log(
-      `[auth] Generated an auth secret at ${secret.path} (mode 600). Back it up with the database: losing it signs everyone out.`,
+      `[auth] Generated an auth secret at ${secret.path} (mode 600). Back it up with the database: losing it signs everyone out and voids every two-factor enrolment.`,
     );
   }
 

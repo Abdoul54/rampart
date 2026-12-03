@@ -3,7 +3,7 @@ import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { annotateAudit } from "../modules/audit/service.ts";
 import type { AppEnv } from "./context.ts";
-import { errors } from "./errors.ts";
+import { AppError, errors } from "./errors.ts";
 
 /**
  * Marks guard middleware so a test can verify every route is guarded
@@ -21,11 +21,20 @@ export function isGuard(handler: unknown): handler is { [GUARD]: GuardInfo } {
   return typeof handler === "function" && GUARD in handler;
 }
 
-/** Any signed-in user, whatever their roles (e.g. GET /api/me). */
-export function requireAuth() {
+/** Admins who must enrol in 2FA and whose grace period is over can only enrol. */
+export const twoFactorRequired = () =>
+  new AppError(403, "two_factor_required", "Set up two-factor authentication to continue");
+
+/**
+ * Any signed-in user, whatever their roles (e.g. GET /api/me).
+ * `allowWithoutTwoFactor`: still reachable when the user is blocked on 2FA
+ * enrolment (only what enrolling needs: who am I, my sessions, sign-out).
+ */
+export function requireAuth(opts: { allowWithoutTwoFactor?: boolean } = {}) {
   return markGuard(
     createMiddleware<AppEnv>(async (c, next) => {
       if (!c.get("user")) throw errors.unauthorized();
+      if (!opts.allowWithoutTwoFactor && c.get("twoFactor")?.blocked) throw twoFactorRequired();
       await next();
     }),
     { kind: "auth" },
@@ -48,6 +57,7 @@ export function requirePermission(permission: Permission, options: RequirePermis
   return markGuard(
     createMiddleware<AppEnv>(async (c, next) => {
       if (!c.get("user")) throw errors.unauthorized();
+      if (c.get("twoFactor")?.blocked) throw twoFactorRequired();
 
       let envId: string | null = null;
       if (options.envParam) {

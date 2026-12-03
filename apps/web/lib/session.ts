@@ -38,6 +38,10 @@ export const getEnvironments = cache(async () => {
   const api = await serverApi();
   const res = await api.api.environments.$get();
   if ((res.status as number) === 401) return redirectToSignIn();
+  // Every role can read environments, so a 403 means an admin past the 2FA
+  // grace period: the layout shows only enrolment, and pages rendered alongside
+  // it get nothing.
+  if ((res.status as number) === 403) return [];
   if (!res.ok) throw new Error(`GET /api/environments failed with ${res.status}`);
   return (await res.json()).environments;
 });
@@ -137,4 +141,36 @@ export const getNetwork = cache(async (envId: string, id: string) => {
   if ((res.status as number) === 401) return redirectToSignIn();
   if (!res.ok) return null;
   return (await res.json()).network;
+});
+
+/** All users (users:read), or null when forbidden. */
+export const getUsers = cache(async () => {
+  const api = await serverApi();
+  const res = await api.api.users.$get();
+  const status = res.status as number;
+  if (status === 401) return redirectToSignIn();
+  if (status === 403) return null;
+  if (!res.ok) throw new Error(`GET /api/users failed with ${status}`);
+  return (await res.json()).users;
+});
+
+/** One user (users:read), or null when missing or forbidden. */
+export const getUser = cache(async (id: string) => {
+  const api = await serverApi();
+  const res = await api.api.users[":id"].$get({ param: { id } });
+  const status = res.status as number;
+  if (status === 401) return redirectToSignIn();
+  if (status === 403 || status === 404) return null;
+  if (!res.ok) throw new Error(`GET /api/users/:id failed with ${status}`);
+  return (await res.json()).user;
+});
+
+/** Instance settings (users:read), or null when forbidden. */
+export const getSettings = cache(async () => {
+  const api = await serverApi();
+  const res = await api.api.settings.$get();
+  const status = res.status as number;
+  if (status === 401) return redirectToSignIn();
+  if (!res.ok) return null;
+  return (await res.json()).settings;
 });

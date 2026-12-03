@@ -55,7 +55,7 @@ export function auditMiddleware(deps: {
     const outcome = status < 400 ? "success" : "failure";
 
     let suppressed = 0;
-    if (!userId && outcome === "failure") {
+    if (!userId && outcome === "failure" && !annotation.bypassFailureCap) {
       const decision = deps.limiter.check(ip);
       if (!decision.record) return;
       suppressed = decision.suppressed;
