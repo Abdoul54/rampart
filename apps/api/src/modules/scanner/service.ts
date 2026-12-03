@@ -3,7 +3,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { and, desc, eq, inArray, isNull, lt, or, type Db, schema, sql } from "@bulkhead/db";
+import { and, desc, eq, gte, inArray, isNull, type Db, schema, sql } from "@bulkhead/db";
 import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@bulkhead/db";
 import type { ImageScanFacts } from "@bulkhead/policy";
 import {
@@ -535,6 +535,7 @@ export class ScannerService {
           })
           .where(eq(schema.scans.id, row.id))
           .run();
+        this.#markSeen(tx, row.environmentId, [row.id], now);
         // Keep detail rows for the newest few scans of this image; older ones keep their summary.
         const older = tx
           .select({ id: schema.scans.id })
@@ -848,13 +849,16 @@ export class ScannerService {
   }
 
   /**
-   * Critical CVEs (not accepted) in in-use images now that no scan of this
-   * environment's images found before `since`: "new critical CVEs" on the overview.
+   * Critical CVEs (not accepted) in in-use images now that this environment
+   * first saw at or after `since`: "new critical CVEs" on the overview. Uses
+   * cve_first_seen rather than scan history, which is pruned.
    */
   async newCriticalCves(envId: string, since: Date): Promise<NewCriticalCve[]> {
     const list = await this.list(envId);
     const inUse = list.images.filter((r) => r.containers > 0);
     const latestDone = this.#latestDoneByImage(inUse.map((r) => r.id));
+    // Images scanned by another environment are first seen here now.
+    this.#markSeen(this.#db, envId, [...latestDone.values()].map((s) => s.id), this.#now());
     const accepted = this.#activeAcceptances(envId);
     const now = new Map<string, NewCriticalCve>();
     for (const r of inUse) {
@@ -870,25 +874,31 @@ export class ScannerService {
     }
     if (!now.size) return [];
     const ids = [...now.keys()];
-    const inUseIds = inUse.map((r) => r.id);
-    const known = new Set<string>();
+    const fresh = new Set<string>();
     for (let i = 0; i < ids.length; i += 500) {
       const rows = this.#db
-        .selectDistinct({ cveId: schema.vulnerabilities.cveId })
-        .from(schema.vulnerabilities)
-        .innerJoin(schema.scans, eq(schema.scans.id, schema.vulnerabilities.scanId))
+        .select({ cveId: schema.cveFirstSeen.cveId })
+        .from(schema.cveFirstSeen)
         .where(
           and(
-            inArray(schema.vulnerabilities.cveId, ids.slice(i, i + 500)),
-            eq(schema.scans.status, "done"),
-            lt(schema.scans.finishedAt, since),
-            or(eq(schema.scans.environmentId, envId), inUseIds.length ? inArray(schema.scans.imageId, inUseIds) : sql`0`),
+            eq(schema.cveFirstSeen.environmentId, envId),
+            inArray(schema.cveFirstSeen.cveId, ids.slice(i, i + 500)),
+            gte(schema.cveFirstSeen.firstSeenAt, since),
           ),
         )
         .all();
-      for (const r of rows) known.add(r.cveId);
+      for (const r of rows) fresh.add(r.cveId);
     }
-    return [...now.values()].filter((c) => !known.has(c.cveId)).sort((a, b) => a.cveId.localeCompare(b.cveId));
+    return [...now.values()].filter((c) => fresh.has(c.cveId)).sort((a, b) => a.cveId.localeCompare(b.cveId));
+  }
+
+  /** Record the CVE ids of these scans as seen by the environment (first sighting wins). */
+  #markSeen(db: Pick<Db, "run">, envId: string, scanIds: string[], at: Date): void {
+    for (let i = 0; i < scanIds.length; i += 500) {
+      const chunk = scanIds.slice(i, i + 500);
+      db.run(sql`INSERT OR IGNORE INTO cve_first_seen (environment_id, cve_id, first_seen_at)
+        SELECT DISTINCT ${envId}, cve_id, ${at.getTime()} FROM vulnerabilities WHERE scan_id IN ${chunk}`);
+    }
   }
 
   #view(row: ScanRow, names: Map<string, string>): ScanView {
@@ -1147,6 +1157,8 @@ export class ScannerService {
       repos.set(i.imageId, set);
     }
     const scanIds = [...latest.values()].map((s) => s.id);
+    // Evaluating is when an environment starts running an image scanned elsewhere.
+    this.#markSeen(this.#db, envId, scanIds, this.#now());
     const vulns = this.#vulnRows(scanIds, ["critical", "high"]);
     const secrets = scanIds.length ? this.#db.select().from(schema.imageSecrets).where(inArray(schema.imageSecrets.scanId, scanIds)).all() : [];
     for (const [imageId, scan] of latest) {

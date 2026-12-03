@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { users } from "./auth.ts";
 import { environments } from "./environments.ts";
 
@@ -118,6 +118,24 @@ export const cveAcceptances = sqliteTable(
     endReason: text("end_reason", { enum: ["revoked", "extended"] }),
   },
   (t) => [index("cve_acceptances_scope").on(t.environmentId, t.repository, t.cveId)],
+);
+
+/**
+ * When an environment first saw each CVE id: on a finished scan of one of its
+ * images, or on first evaluating an image scanned elsewhere. Scan detail rows
+ * are pruned, so "new CVE" can't be derived from scan history; rows here are
+ * never updated or deleted (only cascaded with their environment).
+ */
+export const cveFirstSeen = sqliteTable(
+  "cve_first_seen",
+  {
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    cveId: text("cve_id").notNull(),
+    firstSeenAt: integer("first_seen_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.environmentId, t.cveId] })],
 );
 
 export type ScanRow = typeof scans.$inferSelect;

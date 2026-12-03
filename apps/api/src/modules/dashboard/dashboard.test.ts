@@ -6,6 +6,7 @@ import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, failingDocker, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import { parsedFixture } from "../../test/trivy-fixtures.ts";
 import { writeAudit } from "../audit/service.ts";
+import { DETAIL_SCANS_KEPT } from "../scanner/service.ts";
 
 const SOCK = "unix:///var/run/a.sock";
 const OTHER = "unix:///var/run/b.sock";
@@ -264,6 +265,58 @@ describe("what changed in the last 24 hours", () => {
     expect(viewer.deploys.every((d: { actor: unknown }) => d.actor === null)).toBe(true);
     expect(viewer.containers.removed[0].actor).toBeNull();
     expect((await get("opB", `/environments/${a.id}/dashboard/changes`)).status).toBe(403);
+  });
+
+  const cveIds = async (get: (who: string, path: string) => Promise<Response>, envId: string) =>
+    ((await json(await get("admin", `/environments/${envId}/dashboard/changes`))).changes.cves.items as { cveId: string }[]).map((c) => c.cveId);
+
+  it("an old critical CVE doesn't look new after its scan history is pruned", async () => {
+    const { h, engine, a, get, idle } = await setup();
+    const image = engine.resources.addImage({ tags: ["alpine:3.10.0"], size: 5_000_000 });
+    h.trivy.reports.set(image, parsedFixture("trivy-alpine-3.10.0"));
+    engine.add({ name: "app", ...HARDENED, imageId: image });
+    h.scanner.request(a.id, image, "manual", { force: true });
+    await idle();
+    const critical = await cveIds(get, a.id);
+    expect(critical.length).toBeGreaterThan(0); // new on the day it was first scanned
+
+    // Two days later, enough rescans that the first scan's detail rows are pruned.
+    h.clock.now += 2 * DAY;
+    for (let i = 0; i <= DETAIL_SCANS_KEPT; i++) {
+      h.scanner.request(a.id, image, "manual", { force: true });
+      await idle();
+      h.clock.now += 60_000;
+    }
+    const withDetail = h.db
+      .selectDistinct({ scanId: schema.vulnerabilities.scanId })
+      .from(schema.vulnerabilities)
+      .innerJoin(schema.scans, eq(schema.scans.id, schema.vulnerabilities.scanId))
+      .where(eq(schema.scans.imageId, image))
+      .all();
+    expect(withDetail).toHaveLength(DETAIL_SCANS_KEPT);
+    expect(await cveIds(get, a.id)).toEqual([]);
+  });
+
+  it("first seen per environment: an image scanned elsewhere is new where it starts running", async () => {
+    const { h, engine, engineB, a, b, get, idle } = await setup();
+    const image = engine.resources.addImage({ tags: ["alpine:3.10.0"], size: 5_000_000 });
+    engineB.resources.addImage({ id: image, tags: ["alpine:3.10.0"], size: 5_000_000 });
+    h.trivy.reports.set(image, parsedFixture("trivy-alpine-3.10.0"));
+    engine.add({ name: "app", ...HARDENED, imageId: image });
+    h.scanner.request(a.id, image, "manual", { force: true });
+    await idle();
+    const critical = await cveIds(get, a.id);
+    expect(critical.length).toBeGreaterThan(0);
+
+    h.clock.now += 2 * DAY;
+    expect(await cveIds(get, a.id)).toEqual([]);
+    // bravo starts running the same image today; the scan is reused, not repeated.
+    engineB.add({ name: "app", ...HARDENED, imageId: image });
+    await h.evaluator.evaluate(b.id);
+    expect(await cveIds(get, b.id)).toEqual(critical);
+    h.clock.now += 2 * DAY;
+    expect(await cveIds(get, b.id)).toEqual([]);
+    expect(h.db.select().from(schema.scans).where(eq(schema.scans.imageId, image)).all()).toHaveLength(1);
   });
 });
 
