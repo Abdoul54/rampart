@@ -192,7 +192,7 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
   | `BH-I003` | High vulnerabilities with a fix available | medium |
   | `BH-I004` | Secret found in the image | critical |
 
-  An image that hasn't been scanned yet shows as "Not scanned" and produces no finding.
+  An image that hasn't been scanned yet shows as "Not scanned" and produces no finding. When a container moves to such an image, its existing image findings keep their status (flagged "awaiting scan", score unchanged) until the scan finishes, then they are judged on the new image.
 - **Where:** the Vulnerabilities page (images grouped by worst severity; in-use containers, critical/high/medium/low, fixable, last scanned, status), the image page (a virtualized CVE table with severity, fix, package and acceptance filters and NVD/GitHub advisory links; Secrets; scan history), a CVE summary on each container's Overview, and **Critical CVEs** on the Overview: distinct non-accepted critical CVE IDs across images in use, with the number of images ("3 · in 2 images"). **Settings → Scanner** shows the Trivy version, the DB dates and errors, the settings and the queue.
 - **Permissions:** `scans:read` for every role, `scans:run` (scan now, update the DB now) for operator and admin, `scans:accept` for admin.
 - **Vulnerability DB:** cached in `<data dir>/trivy`. Bulkhead downloads it on startup and every `TRIVY_DB_UPDATE_HOURS`; the Java DB is only fetched the first time an image contains Java archives. If a download fails, Settings → Scanner and the Vulnerabilities page show the error and scans fail with that reason instead of silently returning nothing. DB updates are audited as `scanner.db_update` when the DB changed or an update failed.

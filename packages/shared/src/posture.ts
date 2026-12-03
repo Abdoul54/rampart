@@ -78,6 +78,11 @@ export interface Finding {
   containers: AffectedContainer[];
   /** Set when this is a documented exception on Bulkhead's own containers. */
   exception: string | null;
+  /**
+   * An image rule (BH-I…) whose subject now runs an image that isn't scanned
+   * yet: the status is held until the scan finishes, then re-evaluated.
+   */
+  awaitingScan: boolean;
 }
 
 export interface FindingEvent {

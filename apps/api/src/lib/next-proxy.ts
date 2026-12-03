@@ -17,14 +17,49 @@ export function proxyToNext(nextInternalUrl: string) {
 
     const incoming = new URL(c.req.url);
     const target = new URL(incoming.pathname + incoming.search, nextInternalUrl);
-    return proxy(target, {
-      ...c.req,
-      headers: {
-        ...c.req.header(),
-        "x-forwarded-for": c.get("clientIp") ?? undefined,
-        "x-forwarded-host": c.req.header("host"),
-        "x-forwarded-proto": incoming.protocol.replace(":", ""),
-      },
-    });
+    // Aborted by the server when the client goes away; it also cancels the upstream fetch.
+    const clientGone = c.req.raw.signal;
+    let res: Response;
+    try {
+      res = await proxy(target, {
+        ...c.req,
+        headers: {
+          ...c.req.header(),
+          "x-forwarded-for": c.get("clientIp") ?? undefined,
+          "x-forwarded-host": c.req.header("host"),
+          "x-forwarded-proto": incoming.protocol.replace(":", ""),
+        },
+      });
+    } catch (error) {
+      // Gone before Next answered: nobody to answer, nothing to report.
+      if (clientGone.aborted) return new Response(null, { status: 499 });
+      throw error;
+    }
+    return res.body ? new Response(quietOnDisconnect(res.body, clientGone), res) : res;
   };
+}
+
+/**
+ * Pass the upstream body through, but when the client disconnects mid-response
+ * (navigating away while a page streams) end quietly instead of letting the
+ * server log the aborted upstream read as an error. Upstream failures while the
+ * client is still there are passed on, so they are still reported.
+ */
+function quietOnDisconnect(body: ReadableStream<Uint8Array>, clientGone: AbortSignal): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        if (clientGone.aborted) controller.close();
+        else controller.error(error);
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason).catch(() => {});
+    },
+  });
 }

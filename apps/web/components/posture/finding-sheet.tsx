@@ -195,6 +195,14 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
         </Section>
       )}
 
+      {finding.awaitingScan && (
+        <Section title="Awaiting scan">
+          <p className="text-sm text-muted-foreground">
+            The container now runs an image that isn&apos;t scanned yet. This finding keeps its status until the scan finishes, then it&apos;s judged again.
+          </p>
+        </Section>
+      )}
+
       <Section title="Evidence">
         <p className="font-mono text-xs break-words text-foreground">{finding.detail}</p>
       </Section>

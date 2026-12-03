@@ -55,6 +55,11 @@ export interface SubjectState {
   /** Labels of the first container (exceptions are matched on them). */
   isSelf: boolean;
   violations: Map<string, LiveViolation>;
+  /**
+   * A container of this subject runs an image with no finished scan yet: its
+   * image rules (BH-I…) can't be judged, so their findings keep their status.
+   */
+  awaitingScan: boolean;
 }
 
 export interface EnvironmentState {
@@ -212,7 +217,7 @@ export class PostureEvaluator {
       };
       let entry = subjects.get(subject.ref);
       if (!entry) {
-        entry = { subject, containers: [], isSelf: false, violations: new Map() };
+        entry = { subject, containers: [], isSelf: false, violations: new Map(), awaitingScan: false };
         subjects.set(subject.ref, entry);
       }
       entry.containers.push(container);
@@ -226,7 +231,10 @@ export class PostureEvaluator {
       const facts = this.imageFacts(env.id, byImage);
       for (const b of byImage) {
         const f = facts.get(b.imageId);
-        if (!f) continue;
+        if (!f) {
+          b.entry.awaitingScan = true;
+          continue;
+        }
         for (const result of evaluateImage(f)) addViolation(b.entry, result.ruleId, result.severity, result.detail, [b.container]);
       }
     }
@@ -312,6 +320,9 @@ export class PostureEvaluator {
           if (!RULES_BY_ID.has(row.ruleId) || incomplete.has(row.targetRef)) continue;
           const entry = subjects.get(row.targetRef);
           if (entry) {
+            // An image rule on a subject whose new image isn't scanned yet: unknown, not fixed.
+            // Keep the status (and the score) until the scan finishes and triggers a re-evaluation.
+            if (entry.awaitingScan && isImageRule(row.ruleId)) continue;
             if ((row.status === "open" || row.status === "accepted") && !entry.violations.has(row.ruleId)) move(row, "fixed", "No longer violated");
           } else if (row.status === "open") {
             move(row, "removed", "No container for this subject any more");
@@ -452,6 +463,8 @@ export class PostureEvaluator {
     }
   }
 }
+
+export const isImageRule = (ruleId: string) => Boolean(RULES_BY_ID.get(ruleId)?.checkImage);
 
 function addViolation(entry: SubjectState, ruleId: string, severity: Severity, detail: string, containers: LiveContainer[]) {
   const existing = entry.violations.get(ruleId);

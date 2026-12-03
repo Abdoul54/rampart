@@ -102,6 +102,7 @@ export class PostureService {
       acceptedUntil: iso(row.acceptedUntil),
       containers: (live?.containers ?? []).map((c) => ({ id: c.id, name: c.name, state: c.state })),
       exception: subject?.isSelf ? documentedException(row.ruleId, { [SELF_LABEL]: "true" }) : null,
+      awaitingScan: Boolean(rule?.checkImage && !live && subject?.awaitingScan && (row.status === "open" || row.status === "accepted")),
     };
   }
 

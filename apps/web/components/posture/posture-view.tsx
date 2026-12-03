@@ -36,6 +36,7 @@ const columns = col.columns([
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{f.ruleId}</span>
           <span className="truncate text-foreground">{f.title}</span>
           {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· documented exception</span>}
+          {f.awaitingScan && <span className="shrink-0 text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
         </span>
       );
     },

@@ -502,6 +502,48 @@ describe("posture: image rules (BH-I…)", () => {
     await h.evaluator.evaluate(a.id);
     expect((await findings()).filter((f) => f.ruleId === "BH-I001" && f.status === "open")).toEqual([]);
   });
+
+  it("a container moved to an unscanned image keeps its image findings, flagged, until the scan finishes", async () => {
+    const { h, a, engine, ids, req, scanNow } = await setup();
+    const findings = async () => (await json(await req("viewer", "/posture/findings"))).findings as Record<string, any>[];
+    const score = async () => (await json(await req("viewer", "/posture"))).posture.score as number;
+    const webImage = async () => (await findings()).filter((f) => f.ruleId.startsWith("BH-I") && String(f.subject).includes("web"));
+    const events = (findingId: string) => h.db.select().from(schema.findingEvents).where(eq(schema.findingEvents.findingId, findingId)).all();
+
+    await scanNow(ids.old);
+    await h.evaluator.evaluate(a.id);
+    const before = await webImage();
+    expect(before.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
+      ["BH-I001", "open", false],
+      ["BH-I003", "open", false],
+    ]);
+    const scoreBefore = await score();
+
+    // Recreated on a new image that hasn't been scanned yet (busybox:1).
+    const [webId] = [...engine.containers.entries()].find(([, c]) => c.spec.name === "web") ?? [];
+    engine.containers.delete(webId as string);
+    engine.add({ name: "web", imageId: ids.clean, image: "busybox:1" });
+    await h.evaluator.evaluate(a.id);
+    const held = await webImage();
+    expect(held.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
+      ["BH-I001", "open", true],
+      ["BH-I003", "open", true],
+    ]);
+    expect(await score()).toBe(scoreBefore);
+    for (const f of held) expect(events(f.id).map((e) => e.toStatus)).toEqual(["open"]);
+
+    // The scan finishes (the scanner schedules the re-evaluation): judged on the new image.
+    await scanNow(ids.clean);
+    await h.evaluator.evaluate(a.id);
+    const after = await webImage();
+    expect(after.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
+      ["BH-I001", "fixed", false],
+      ["BH-I003", "fixed", false],
+    ]);
+    // One clean open → fixed, no fixed → reopened churn.
+    for (const f of after) expect(events(f.id).map((e) => e.toStatus)).toEqual(["open", "fixed"]);
+    expect(await score()).toBeGreaterThan(scoreBefore);
+  });
 });
 
 describe("permissions and audit", () => {
