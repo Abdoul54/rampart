@@ -19,6 +19,7 @@ import {
   ArrowDownToLineIcon,
   DatabaseIcon,
   ExternalLinkIcon,
+  HomeIcon,
   LayersIcon,
   NetworkIcon,
   PackageIcon,
@@ -306,6 +307,16 @@ export function CommandPalette() {
           ) : (
             <>
               <CommandGroup heading="Go to">
+                <CommandItem value="home start" onSelect={() => go("/")}>
+                  <HomeIcon />
+                  Home
+                </CommandItem>
+                {environments.length >= 2 && (
+                  <CommandItem value="fleet all environments" onSelect={() => go("/")}>
+                    <ServerIcon />
+                    Fleet
+                  </CommandItem>
+                )}
                 {envId && (
                   <>
                     <CommandItem

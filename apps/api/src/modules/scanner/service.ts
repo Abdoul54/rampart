@@ -3,7 +3,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { and, desc, eq, inArray, isNull, type Db, schema, sql } from "@bulkhead/db";
+import { and, desc, eq, inArray, isNull, lt, or, type Db, schema, sql } from "@bulkhead/db";
 import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@bulkhead/db";
 import type { ImageScanFacts } from "@bulkhead/policy";
 import {
@@ -17,6 +17,7 @@ import {
   type ImageVulnRow,
   imageRepositories,
   type InitialScanProgress,
+  type NewCriticalCve,
   type ScannerStatus,
   type ScanSummary,
   type ScanTrigger,
@@ -844,6 +845,50 @@ export class ScannerService {
       unscannedInUse: list.images.filter((i) => i.containers > 0 && i.status === "not_scanned").length,
       initial: list.initial,
     };
+  }
+
+  /**
+   * Critical CVEs (not accepted) in in-use images now that no scan of this
+   * environment's images found before `since`: "new critical CVEs" on the overview.
+   */
+  async newCriticalCves(envId: string, since: Date): Promise<NewCriticalCve[]> {
+    const list = await this.list(envId);
+    const inUse = list.images.filter((r) => r.containers > 0);
+    const latestDone = this.#latestDoneByImage(inUse.map((r) => r.id));
+    const accepted = this.#activeAcceptances(envId);
+    const now = new Map<string, NewCriticalCve>();
+    for (const r of inUse) {
+      const scan = latestDone.get(r.id);
+      if (!scan?.summary?.counts.critical) continue;
+      for (const v of this.#vulnRows([scan.id], ["critical"])) {
+        if (this.#acceptanceFor(accepted, r.repositories, v.cveId)) continue;
+        const item = now.get(v.cveId) ?? { cveId: v.cveId, images: [], fixable: false };
+        if (!item.images.some((i) => i.id === r.id)) item.images.push({ id: r.id, name: r.tags[0] ?? r.id.slice(7, 19) });
+        item.fixable ||= Boolean(v.fixedVersion);
+        now.set(v.cveId, item);
+      }
+    }
+    if (!now.size) return [];
+    const ids = [...now.keys()];
+    const inUseIds = inUse.map((r) => r.id);
+    const known = new Set<string>();
+    for (let i = 0; i < ids.length; i += 500) {
+      const rows = this.#db
+        .selectDistinct({ cveId: schema.vulnerabilities.cveId })
+        .from(schema.vulnerabilities)
+        .innerJoin(schema.scans, eq(schema.scans.id, schema.vulnerabilities.scanId))
+        .where(
+          and(
+            inArray(schema.vulnerabilities.cveId, ids.slice(i, i + 500)),
+            eq(schema.scans.status, "done"),
+            lt(schema.scans.finishedAt, since),
+            or(eq(schema.scans.environmentId, envId), inUseIds.length ? inArray(schema.scans.imageId, inUseIds) : sql`0`),
+          ),
+        )
+        .all();
+      for (const r of rows) known.add(r.cveId);
+    }
+    return [...now.values()].filter((c) => !known.has(c.cveId)).sort((a, b) => a.cveId.localeCompare(b.cveId));
   }
 
   #view(row: ScanRow, names: Map<string, string>): ScanView {

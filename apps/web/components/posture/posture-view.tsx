@@ -16,6 +16,7 @@ import { ResourceTable, resourceColumns } from "@/components/resources/resource-
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
+import { useRecordPostureVisit } from "@/components/dashboard/checklist";
 import { FindingSheet } from "./finding-sheet";
 import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
 
@@ -92,6 +93,8 @@ export function PostureView({ envId }: { envId: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const queryClient = useQueryClient();
+  // "Review the posture" on the first-run checklist.
+  useRecordPostureVisit();
   const filters = useMemo(() => parseFilters(new URLSearchParams(params)), [params]);
   const openId = params.get("finding");
   const { data: summary } = useQuery(postureQuery(envId));

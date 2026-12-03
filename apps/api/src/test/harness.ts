@@ -22,6 +22,7 @@ import { EnvironmentService } from "../modules/environments/service.ts";
 import { ContainerService } from "../modules/containers/service.ts";
 import { StatsSampler } from "../modules/containers/stats.ts";
 import { mkdtempSync } from "node:fs";
+import { createDashboard } from "../modules/dashboard/wire.ts";
 import { ScannerService } from "../modules/scanner/service.ts";
 import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
@@ -515,6 +516,7 @@ export function createHarness(
   });
   evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
   images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
+  const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, now: () => new Date(clock.now) });
   const deps = {
     db,
     config,
@@ -530,6 +532,8 @@ export function createHarness(
     networks,
     posture,
     scanner,
+    snapshots,
+    dashboard,
     scanLimit: { ...(opts.scanLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     evaluateLimit: { ...(opts.evaluateLimit ?? { max: 1000, windowMs: 10_000 }), now: () => clock.now },
     pullLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
@@ -697,6 +701,8 @@ export function createHarness(
     evaluator,
     posture,
     scanner,
+    snapshots,
+    dashboard,
     trivy,
     scanDir,
     sockets: deps.sockets,

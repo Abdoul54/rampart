@@ -1,4 +1,5 @@
 import type { EnvironmentView, Me } from "@bulkhead/shared";
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { ENV_COOKIE } from "@/lib/environments";
 import { Logo } from "@/components/brand/logo";
@@ -16,7 +17,9 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
   return (
     <aside className="flex w-56 shrink-0 flex-col">
       <div className="flex h-[52px] items-center px-4">
-        <Logo />
+        <Link href="/" aria-label={environments.length >= 2 ? "Home: fleet" : "Home"} className="rounded-sm focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-primary">
+          <Logo />
+        </Link>
       </div>
       <div className="flex flex-col gap-1.5 px-2 pb-3">
         <SearchButton />

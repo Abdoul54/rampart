@@ -8,6 +8,9 @@ import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
 import { AuditPanel } from "@/components/audit/audit-panel";
+import { OnboardingChecklist } from "@/components/dashboard/checklist";
+import { PostureTrendPanel } from "@/components/dashboard/trend-charts";
+import { WhatChanged } from "@/components/dashboard/what-changed";
 import { OverviewPosture } from "@/components/posture/overview-posture";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
@@ -155,6 +158,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
       </PageHeader>
 
       <div className="flex flex-1 flex-col overflow-y-auto">
+        <OnboardingChecklist />
         <div className="flex items-baseline gap-2 px-4 pt-4 pb-3">
           <span className="font-mono text-sm text-foreground">{env.name}</span>
           <span className="text-xs text-muted-foreground">
@@ -181,6 +185,8 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
               <SummaryStrip envId={env.id} host={host} />
             </div>
             {canPosture && <OverviewPosture envId={env.id} />}
+            {canPosture && <PostureTrendPanel envId={env.id} />}
+            <WhatChanged envId={env.id} />
             <DetailRows
               rows={[
                 { label: "Docker version", value: host.dockerVersion, mono: true },

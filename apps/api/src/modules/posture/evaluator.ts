@@ -66,6 +66,8 @@ export interface EnvironmentState {
   evaluatedAt: Date | null;
   error: string | null;
   subjects: Map<string, SubjectState>;
+  /** All containers at the last evaluation (Bulkhead's own included). */
+  containers: { running: number; total: number } | null;
 }
 
 export interface Transition {
@@ -113,6 +115,8 @@ export class PostureEvaluator {
    * without a finished scan get no facts, so no image findings.
    */
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
+  /** After every successful evaluation (the daily posture snapshot). Errors are logged, never thrown. */
+  onEvaluated: (envId: string) => void | Promise<void> = () => {};
 
   constructor(deps: {
     db: Db;
@@ -166,9 +170,9 @@ export class PostureEvaluator {
   async #evaluateOnce(envId: string): Promise<void> {
     const env = this.#environments.get(envId);
     if (!env) return;
-    const state = this.#states.get(envId) ?? { evaluatedAt: null, error: null, subjects: new Map() };
+    const state = this.#states.get(envId) ?? { evaluatedAt: null, error: null, subjects: new Map(), containers: null };
     this.#states.set(envId, state);
-    let live: { subjects: Map<string, SubjectState>; incomplete: Set<string> };
+    let live: { subjects: Map<string, SubjectState>; incomplete: Set<string>; containers: { running: number; total: number } };
     try {
       live = await this.#collect(env);
     } catch (error) {
@@ -179,9 +183,15 @@ export class PostureEvaluator {
     if (!this.#environments.get(envId)) return;
     const transitions = this.#apply(envId, live.subjects, live.incomplete);
     state.subjects = live.subjects;
+    state.containers = live.containers;
     state.evaluatedAt = this.#now();
     state.error = null;
     if (transitions.length) this.#log(`[posture] ${env.name}: ${transitions.length} finding change(s)`);
+    try {
+      await this.onEvaluated(envId);
+    } catch (error) {
+      this.#log(`[posture] ${env.name}: snapshot failed: ${(error as Error).message}`);
+    }
   }
 
   async #collect(env: { id: string; endpoint: string }) {
@@ -262,7 +272,8 @@ export class PostureEvaluator {
       }
     }
     for (const ref of incomplete) subjects.delete(ref);
-    return { subjects, incomplete };
+    const containers = { running: list.filter((c) => c.State === "running").length, total: list.length };
+    return { subjects, incomplete, containers };
   }
 
   /** Turn one evaluation into finding transitions, in one transaction with its audit row. */

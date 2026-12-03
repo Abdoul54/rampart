@@ -35,6 +35,9 @@ import type { PostureService } from "./modules/posture/service.ts";
 import type { NetworkService } from "./modules/networks/service.ts";
 import { scannerRoutes, vulnerabilityRoutes } from "./modules/scanner/routes.ts";
 import type { ScannerService } from "./modules/scanner/service.ts";
+import { environmentDashboardRoutes, fleetRoutes, onboardingRoutes } from "./modules/dashboard/routes.ts";
+import type { DashboardService } from "./modules/dashboard/service.ts";
+import type { SnapshotService } from "./modules/dashboard/snapshots.ts";
 import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
@@ -54,6 +57,8 @@ export interface AppDeps {
   networks: NetworkService;
   posture: PostureService;
   scanner: ScannerService;
+  snapshots: SnapshotService;
+  dashboard: DashboardService;
   sockets: SocketRegistry;
   /** Injected in tests. */
   evaluateLimit?: { max: number; windowMs: number; now?: () => number };
@@ -133,7 +138,10 @@ function buildApi(deps: AppDeps) {
       "/environments/:envId/vulnerabilities",
       vulnerabilityRoutes({ scanner: deps.scanner, ...(deps.scanLimit ? { scanLimit: deps.scanLimit } : {}) }),
     )
-    .route("/scanner", scannerRoutes({ scanner: deps.scanner }));
+    .route("/scanner", scannerRoutes({ scanner: deps.scanner }))
+    .route("/environments/:envId/dashboard", environmentDashboardRoutes({ dashboard: deps.dashboard, snapshots: deps.snapshots }))
+    .route("/fleet", fleetRoutes({ dashboard: deps.dashboard }))
+    .route("/me/onboarding", onboardingRoutes({ dashboard: deps.dashboard }));
 }
 
 /**

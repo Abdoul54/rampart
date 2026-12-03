@@ -7,3 +7,4 @@ export * from "./posture.ts";
 export * from "./rbac.ts";
 export * from "./stacks.ts";
 export * from "./scans.ts";
+export * from "./dashboard.ts";

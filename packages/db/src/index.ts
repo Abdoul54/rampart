@@ -16,6 +16,7 @@ export type { EnvironmentRow } from "./schema/environments.ts";
 export type { FindingEventRow, FindingRow } from "./schema/posture.ts";
 export type { CveAcceptanceRow, ImageSecretRow, ScanRow, VulnerabilityRow } from "./schema/scans.ts";
 export type { StackRow } from "./schema/stacks.ts";
+export type { PostureSnapshotRow } from "./schema/dashboard.ts";
 
 // Consumers import query helpers from here, never from "drizzle-orm" directly:
 // pnpm can create several peer-variants of drizzle-orm in a workspace, and

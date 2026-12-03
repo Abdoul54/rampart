@@ -21,6 +21,7 @@ import { ImageService, recordInterruptedPulls } from "./modules/images/service.t
 import { NetworkService } from "./modules/networks/service.ts";
 import { VolumeService } from "./modules/volumes/service.ts";
 import { ScannerService } from "./modules/scanner/service.ts";
+import { createDashboard } from "./modules/dashboard/wire.ts";
 import { defaultTrivyBin, Trivy } from "./modules/scanner/trivy.ts";
 
 const { config, db, auth } = bootstrap();
@@ -95,8 +96,11 @@ scanner.onFindingsChanged = (envIds) => {
 };
 images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
 
+// Daily posture snapshots (written after the first evaluation of each UTC day), fleet, what changed, checklist.
+const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner });
+
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, sockets });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.

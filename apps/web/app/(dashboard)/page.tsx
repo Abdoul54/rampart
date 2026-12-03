@@ -2,16 +2,18 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@b
 import { ServerIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { FleetView } from "@/components/dashboard/fleet-view";
 import { PageHeader } from "@/components/shell/page-header";
 import { ENV_COOKIE } from "@/lib/environments";
 import { getEnvironments, getMe } from "@/lib/session";
 
 /**
- * Entry point: open the environment used last, if the user can still read it
- * (the list only contains readable environments), else the first one.
+ * Entry point. Two or more readable environments: the fleet view. One: open
+ * it (the environment used last if the user can still read it).
  */
 export default async function Home() {
   const [me, environments] = await Promise.all([getMe(), getEnvironments()]);
+  if (environments.length >= 2) return <FleetView />;
   const remembered = (await cookies()).get(ENV_COOKIE)?.value;
   const target = environments.find((e) => e.id === remembered) ?? environments[0];
   if (target) redirect(`/env/${target.id}`);
