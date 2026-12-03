@@ -52,6 +52,24 @@ async function front(target: string) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("proxy to Next", () => {
+  it("passes redirects through to the browser instead of following them", async () => {
+    const server = createServer((req, res) => {
+      if (req.url === "/") {
+        res.writeHead(307, { location: "/env/abc" });
+        res.end();
+      } else {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(`page ${req.url}`);
+      }
+    });
+    server.listen(0, "127.0.0.1");
+    closers.push(close(server));
+    const port = await front(`http://127.0.0.1:${await listen(server)}`);
+    const res = await fetch(`http://127.0.0.1:${port}/`, { redirect: "manual" });
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("/env/abc");
+  });
+
   it("a client that disconnects mid-response is not logged as an error", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const port = await front(await upstream());

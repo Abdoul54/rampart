@@ -23,6 +23,9 @@ export function proxyToNext(nextInternalUrl: string) {
     try {
       res = await proxy(target, {
         ...c.req,
+        // Pass Next's redirects to the browser: following them here would serve
+        // the target page under the old URL.
+        redirect: "manual",
         headers: {
           ...c.req.header(),
           "x-forwarded-for": c.get("clientIp") ?? undefined,
