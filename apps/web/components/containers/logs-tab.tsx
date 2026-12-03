@@ -9,6 +9,7 @@ import { cn } from "@bulkhead/ui/lib/utils";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLineIcon, DownloadIcon, PauseIcon, PlayIcon, RotateCwIcon, SearchIcon, WrapTextIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAccessChangeHandler } from "@/lib/permissions";
 import { CLOSE_REASON, wsUrl } from "@/lib/ws";
 
 /** At most this many lines are kept in the browser (oldest dropped first). */
@@ -36,6 +37,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 }
 
 export function LogsTab({ envId, containerId }: { envId: string; containerId: string }) {
+  const onAccessChange = useAccessChangeHandler();
   const [rows, setRows] = useState<Row[]>([]);
   const [dropped, setDropped] = useState(0);
   const [status, setStatus] = useState<Status>({ state: "connecting" });
@@ -82,12 +84,14 @@ export function LogsTab({ envId, containerId }: { envId: string; containerId: st
       else if (msg.type === "skipped") append([{ kind: "skipped", id: nextId.current++, count: msg.count }]);
       else if (msg.type === "end") setStatus({ state: "ended", message: "The log stream ended (the container stopped)." });
     };
-    ws.onclose = (event) =>
+    ws.onclose = (event) => {
       setStatus((s) =>
         s.state === "ended" ? s : { state: "closed", message: CLOSE_REASON[event.reason] ?? "Disconnected from the log stream." },
       );
+      onAccessChange(event.reason);
+    };
     return () => ws.close();
-  }, [envId, containerId, timestamps, attempt]);
+  }, [envId, containerId, timestamps, attempt, onAccessChange]);
 
   function togglePause() {
     if (paused) {

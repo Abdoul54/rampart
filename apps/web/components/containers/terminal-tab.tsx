@@ -9,6 +9,7 @@ import { Input } from "@bulkhead/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
 import { TerminalSquareIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAccessChangeHandler } from "@/lib/permissions";
 import { CLOSE_REASON, wsUrl } from "@/lib/ws";
 
 type Ready = Extract<ExecServerMessage, { type: "ready" }>;
@@ -45,6 +46,7 @@ function formatLeft(ms: number) {
 }
 
 export function TerminalTab({ envId, containerId, defaultUser }: { envId: string; containerId: string; defaultUser: string }) {
+  const onAccessChange = useAccessChangeHandler();
   const [shell, setShell] = useState<ExecShell>("sh");
   const [user, setUser] = useState("");
   const [userError, setUserError] = useState<string | null>(null);
@@ -123,6 +125,7 @@ export function TerminalTab({ envId, containerId, defaultUser }: { envId: string
       }
     };
     ws.onclose = (event) => {
+      onAccessChange(event.reason);
       if (!ended) {
         setPhase({
           kind: "ended",

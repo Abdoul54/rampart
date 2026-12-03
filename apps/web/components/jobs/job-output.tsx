@@ -6,6 +6,7 @@ import { cn } from "@bulkhead/ui/lib/utils";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
+import { useAccessChangeHandler } from "@/lib/permissions";
 import { CLOSE_REASON, wsUrl } from "@/lib/ws";
 
 /** The server keeps 2000 lines per job; a little headroom for skipped markers. */
@@ -40,6 +41,7 @@ export function JobOutput({
   onFinished?: (job: JobInfo) => void;
   className?: string;
 }) {
+  const onAccessChange = useAccessChangeHandler();
   const [rows, setRows] = useState<Row[]>([]);
   const [job, setJob] = useState<JobInfo | null>(null);
   const [conn, setConn] = useState<Conn>("connecting");
@@ -77,9 +79,10 @@ export function JobOutput({
       if (finished) return;
       setConn("closed");
       setCloseMessage(CLOSE_REASON[event.reason] ?? "Disconnected from the output stream.");
+      onAccessChange(event.reason);
     };
     return () => ws.close();
-  }, [path, attempt]);
+  }, [path, attempt, onAccessChange]);
 
   // Follow the newest line unless the user scrolled up.
   useEffect(() => {

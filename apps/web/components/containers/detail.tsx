@@ -242,6 +242,10 @@ export function ContainerDetailView({
     if (allowed[initialTab]) setTab(initialTab);
   }
 
+  // Access can shrink while the page is open (a socket closed with
+  // permission_revoked refreshes `me`): don't leave an empty tab selected.
+  const shownTab: ContainerTab = allowed[tab] ? tab : "overview";
+
   function selectTab(next: ContainerTab) {
     setTab(next);
     // Keep ?tab= shareable without a navigation (and without remounting the page).
@@ -299,7 +303,7 @@ export function ContainerDetailView({
           </div>
         )}
 
-        <Tabs value={tab} onValueChange={(v) => selectTab(v as ContainerTab)} className="gap-0">
+        <Tabs value={shownTab} onValueChange={(v) => selectTab(v as ContainerTab)} className="gap-0">
           <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b border-border px-4">
             {tabs.map((t) => (
               <TabsTrigger key={t} value={t} className="flex-none">
