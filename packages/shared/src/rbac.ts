@@ -58,6 +58,12 @@ export const PERMISSIONS = {
   "posture:read": ["admin", "operator", "viewer"],
   // Accept a risk or revoke an acceptance.
   "posture:accept": ["admin"],
+  // Image scans (checked per environment). Results are read by everyone.
+  "scans:read": ["admin", "operator", "viewer"],
+  // Queue a scan: it only reads the image, but costs CPU and disk.
+  "scans:run": ["admin", "operator"],
+  // Accept a CVE for an image repository, or revoke an acceptance.
+  "scans:accept": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

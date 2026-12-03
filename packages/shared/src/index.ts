@@ -9,4 +9,5 @@ export * from "./posture.ts";
 export * from "./resources.ts";
 export * from "./streams.ts";
 export * from "./rbac.ts";
+export * from "./scans.ts";
 export * from "./stacks.ts";

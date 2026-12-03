@@ -12,6 +12,7 @@ import { OverviewPosture } from "@/components/posture/overview-posture";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
+import { vulnSummaryQuery } from "@/lib/vulnerabilities";
 import { ConnectionError } from "./connection-error";
 import { EnvironmentStatusLabel } from "./status";
 
@@ -45,15 +46,50 @@ function ContainerCounts({ envId, host }: { envId: string; host: HostInfo }) {
   );
 }
 
+/** Distinct critical CVEs (not accepted) across in-use images: "3 · in 2 images". */
+function CriticalCves({ envId }: { envId: string }) {
+  const { data } = useQuery(vulnSummaryQuery(envId));
+  const href = `/env/${envId}/vulnerabilities`;
+  const link = "hover:text-foreground hover:underline underline-offset-4";
+  const c = data?.critical;
+  return (
+    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3">
+      <dt className="text-xs text-muted-foreground">
+        <Link href={href} className={link}>
+          Critical CVEs
+        </Link>
+      </dt>
+      <dd className="flex items-baseline gap-1.5">
+        {!data || !c ? (
+          <span className="text-base font-medium text-muted-foreground">—</span>
+        ) : (
+          <>
+            <Link href={href} className={`text-base font-medium tabular-nums hover:underline underline-offset-4 ${c.count > 0 ? "text-severity-critical" : "text-foreground"}`}>
+              {c.count}
+            </Link>
+            <span className="text-xs text-muted-foreground">
+              {c.count > 0 ? `in ${c.images} ${c.images === 1 ? "image" : "images"}` : "in images in use"}
+              {data.unscannedInUse > 0 && ` · ${data.unscannedInUse} not scanned`}
+              {data.initial && ` · scanning ${data.initial.done}/${data.initial.total}`}
+            </span>
+          </>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
+  const canScans = useCan("scans:read", envId);
   const cells: { label: string; value: string; detail?: string }[] = [
     { label: "Images", value: String(host.images) },
     { label: "CPUs", value: String(host.cpus) },
     { label: "Memory", value: formatBytes(host.memoryBytes) },
   ];
   return (
-    <dl className="grid grid-cols-2 border-b border-border md:grid-cols-4">
+    <dl className={`grid grid-cols-2 border-b border-border ${canScans ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
       <ContainerCounts envId={envId} host={host} />
+      {canScans && <CriticalCves envId={envId} />}
       {cells.map((cell) => (
         <div key={cell.label} className="flex flex-col gap-0.5 border-r border-border px-4 py-3 last:border-r-0">
           <dt className="text-xs text-muted-foreground">{cell.label}</dt>

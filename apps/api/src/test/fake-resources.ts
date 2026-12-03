@@ -59,6 +59,8 @@ export interface FakeContainerUse {
 /** Images, volumes and networks for FakeEngine. Usage comes from the engine's containers. */
 export class FakeResources {
   readonly images = new Map<string, FakeImageSpec & { id: string }>();
+  /** When set, image export (GET /images/{id}/get) fails with this status (403 = socket proxy without IMAGES=1). */
+  exportStatus: number | null = null;
   readonly volumes = new Map<string, FakeVolumeSpec>();
   readonly networks = new Map<string, FakeNetworkSpec & { id: string }>();
   readonly calls: { op: string; ref?: string; opts?: unknown }[] = [];
@@ -213,6 +215,14 @@ export class FakeResources {
             },
             RootFS: { Type: "layers", Layers: ["sha256:aaa"] },
           };
+        },
+        get: async () => {
+          this.#record("image.export", ref);
+          const img = this.#findImage(ref);
+          if (this.exportStatus) throw httpError(this.exportStatus, this.exportStatus === 403 ? "forbidden" : "export failed");
+          const out = new PassThrough();
+          setImmediate(() => out.end(`fake-tar:${img.id}`));
+          return out;
         },
         history: async () =>
           this.#findImage(ref).history ?? [{ Id: this.#findImage(ref).id, Created: 1_764_000_000, CreatedBy: "/bin/sh -c #(nop) CMD [\"sh\"]", Size: 0, Comment: "" }],

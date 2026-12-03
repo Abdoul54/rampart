@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BoxIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScrollTextIcon, ServerIcon, ShieldIcon } from "lucide-react";
+import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useCan } from "@/lib/permissions";
 import { postureQuery } from "@/lib/posture";
+import { vulnSummaryQuery } from "@/lib/vulnerabilities";
 import { NavLink } from "./nav-link";
 
 /** Open findings for the badge; hidden until the first evaluation. */
@@ -22,18 +23,37 @@ function PostureLink({ envId }: { envId: string }) {
   );
 }
 
+/** Badge: distinct critical CVEs in images in use (not accepted). */
+function VulnerabilitiesLink({ envId }: { envId: string }) {
+  const { data } = useQuery(vulnSummaryQuery(envId));
+  const critical = data ? data.critical.count : null;
+  return (
+    <NavLink
+      href={`/env/${envId}/vulnerabilities`}
+      icon={<BugIcon />}
+      badge={critical ? <span aria-label={`${critical} critical vulnerabilities`} className="text-severity-critical">{critical}</span> : null}
+    >
+      Vulnerabilities
+    </NavLink>
+  );
+}
+
 export function SidebarNav({
   canManageEnvironments,
   canReadAudit,
+  canReadScanner,
   fallbackEnvId,
 }: {
   canManageEnvironments: boolean;
   canReadAudit: boolean;
+  /** Global scans:read (the scanner status page). */
+  canReadScanner?: boolean;
   fallbackEnvId?: string;
 }) {
   const params = useParams<{ envId?: string }>();
   const envId = params.envId ?? fallbackEnvId;
   const canPosture = useCan("posture:read", envId ?? null);
+  const canScans = useCan("scans:read", envId ?? null);
   return (
     <nav aria-label="Main" className="flex flex-col gap-4 px-2">
       {envId && (
@@ -63,10 +83,11 @@ export function SidebarNav({
           </NavLink>
         </div>
       )}
-      {((envId && canPosture) || canReadAudit) && (
+      {((envId && (canPosture || canScans)) || canReadAudit) && (
         <div className="flex flex-col gap-px">
           <span className="px-2 pb-1 text-xs text-muted-foreground">Security</span>
           {envId && canPosture && <PostureLink envId={envId} />}
+          {envId && canScans && <VulnerabilitiesLink envId={envId} />}
           {canReadAudit && (
             <NavLink href="/audit" icon={<ScrollTextIcon />}>
               Audit log
@@ -74,12 +95,19 @@ export function SidebarNav({
           )}
         </div>
       )}
-      {canManageEnvironments && (
+      {(canManageEnvironments || canReadScanner) && (
         <div className="flex flex-col gap-px">
           <span className="px-2 pb-1 text-xs text-muted-foreground">Settings</span>
-          <NavLink href="/settings/environments" icon={<ServerIcon />}>
-            Environments
-          </NavLink>
+          {canManageEnvironments && (
+            <NavLink href="/settings/environments" icon={<ServerIcon />}>
+              Environments
+            </NavLink>
+          )}
+          {canReadScanner && (
+            <NavLink href="/settings/scanner" icon={<ScanSearchIcon />}>
+              Scanner
+            </NavLink>
+          )}
         </div>
       )}
     </nav>

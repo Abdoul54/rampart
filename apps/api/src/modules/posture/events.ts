@@ -1,4 +1,4 @@
-import type { DockerClient } from "../environments/docker.ts";
+import type { DockerClient, DockerFilters } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 
 /**
@@ -63,6 +63,8 @@ export class EventWatcher {
   readonly #log: (message: string) => void;
   readonly #minBackoffMs: number;
   readonly #maxBackoffMs: number;
+  readonly #filters: DockerFilters;
+  readonly #label: string;
   #backoffMs: number;
   #abort: AbortController | null = null;
   #sleep: { timer: NodeJS.Timeout; resolve: () => void } | null = null;
@@ -77,7 +79,13 @@ export class EventWatcher {
     log?: (message: string) => void;
     minBackoffMs?: number;
     maxBackoffMs?: number;
+    /** Default: the container events posture watches. */
+    filters?: DockerFilters;
+    /** Log prefix, e.g. "posture" or "scanner". */
+    label?: string;
   }) {
+    this.#filters = deps.filters ?? { type: ["container"], event: [...WATCHED_EVENTS] };
+    this.#label = deps.label ?? "posture";
     this.#client = deps.client;
     this.#onEvent = deps.onEvent;
     this.#onConnect = deps.onConnect;
@@ -107,7 +115,7 @@ export class EventWatcher {
       this.#abort = abort;
       try {
         const stream = await withTimeout(
-          this.#client.getEvents({ filters: { type: ["container"], event: [...WATCHED_EVENTS] }, abortSignal: abort.signal }),
+          this.#client.getEvents({ filters: this.#filters, abortSignal: abort.signal }),
         );
         if (this.#stopped) {
           (stream as NodeJS.ReadableStream & { destroy?: () => void }).destroy?.();
@@ -118,7 +126,7 @@ export class EventWatcher {
         this.#onConnect();
         await this.#consume(stream, abort.signal);
       } catch (error) {
-        if (!this.#stopped) this.#log(`[posture] events stream failed: ${(error as Error).message}`);
+        if (!this.#stopped) this.#log(`[${this.#label}] events stream failed: ${(error as Error).message}`);
       } finally {
         this.connected = false;
       }

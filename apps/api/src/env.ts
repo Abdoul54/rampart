@@ -29,9 +29,39 @@ const envSchema = z.object({
   DOCKER_HOST: optional(z.string().max(512)),
   /** The docker CLI used to run `docker compose` for stacks (needs the compose plugin). */
   DOCKER_CLI: z.string().min(1).default("docker"),
+  /** Trivy binary. Default: the pinned dev install (.tools/trivy/<version>/trivy), else `trivy` on PATH. */
+  TRIVY_BIN: optional(z.string().min(1)),
+  /** Image scans running at once. */
+  SCAN_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+  SCAN_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
+  /** No API requests during scans (e.g. Maven Central lookups for jars). */
+  TRIVY_OFFLINE_SCAN: booleanString.default(true),
+  /** Air-gapped: never download the vulnerability DBs; put them in <data>/trivy/db yourself. */
+  TRIVY_SKIP_DB_UPDATE: booleanString.default(false),
+  /** OCI mirror(s) of trivy-db / trivy-java-db, comma-separated. */
+  TRIVY_DB_REPOSITORY: optional(z.string().max(1000)),
+  TRIVY_JAVA_DB_REPOSITORY: optional(z.string().max(1000)),
+  /** How often to refresh the vulnerability DB. */
+  TRIVY_DB_UPDATE_HOURS: z.coerce.number().min(1).max(168).default(6),
 });
 
 const DEV_TRUSTED_ORIGINS = ["http://localhost:3001", "http://127.0.0.1:3001"];
+
+export interface ScannerConfig {
+  /** null: the pinned dev install if present, else `trivy` on PATH. */
+  trivyBin: string | null;
+  concurrency: number;
+  timeoutMs: number;
+  offlineScan: boolean;
+  skipDbUpdate: boolean;
+  dbRepository: string | null;
+  javaDbRepository: string | null;
+  dbUpdateIntervalMs: number;
+  /** Trivy's DBs: <dataDir>/trivy. */
+  cacheDir: string;
+  /** Image exports while scanning: <dataDir>/tmp/scan-*. Not /tmp, which is a RAM tmpfs in compose.yml. */
+  tmpDir: string;
+}
 
 export interface Config {
   env: "development" | "production" | "test";
@@ -47,6 +77,7 @@ export interface Config {
   dockerCli: string;
   /** Working folders for stacks: <dataDir>/stacks/<id>. */
   stacksDir: string;
+  scanner: ScannerConfig;
   auth: {
     /** From env; undefined means "use or create the persisted secret". */
     secret: string | undefined;
@@ -79,6 +110,18 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     dockerHost: env.DOCKER_HOST,
     dockerCli: env.DOCKER_CLI,
     stacksDir: join(dataDir, "stacks"),
+    scanner: {
+      trivyBin: env.TRIVY_BIN ?? null,
+      concurrency: env.SCAN_CONCURRENCY,
+      timeoutMs: env.SCAN_TIMEOUT_MINUTES * 60_000,
+      offlineScan: env.TRIVY_OFFLINE_SCAN,
+      skipDbUpdate: env.TRIVY_SKIP_DB_UPDATE,
+      dbRepository: env.TRIVY_DB_REPOSITORY ?? null,
+      javaDbRepository: env.TRIVY_JAVA_DB_REPOSITORY ?? null,
+      dbUpdateIntervalMs: env.TRIVY_DB_UPDATE_HOURS * 3_600_000,
+      cacheDir: join(dataDir, "trivy"),
+      tmpDir: join(dataDir, "tmp"),
+    },
     auth: {
       secret: env.BETTER_AUTH_SECRET,
       baseUrl: env.BETTER_AUTH_URL ?? `http://localhost:${env.PORT}`,

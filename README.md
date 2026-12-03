@@ -9,6 +9,7 @@ Open-source Docker management UI focused on DevSecOps. Secure by default: it sho
 - Node.js 24+ (developed on 26)
 - pnpm 11 (`corepack enable`)
 - For stacks: the docker CLI with the compose plugin (`docker compose version`)
+- For image scanning: Trivy, installed pinned and verified with `scripts/install-trivy.sh` (see [Scanner](#scanner))
 
 ## Develop
 
@@ -165,9 +166,43 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
 - **Bulkhead's own containers** are labelled `bulkhead.self=true`. `BH-C002` on them (the socket proxy) is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this.
 - **Limitations:** the daemon-wide `no-new-privileges` setting and user-namespace remapping aren't visible per container, so `BH-C018` and `BH-C008` don't account for them. Findings and their history live in SQLite; containers themselves are always read live from Docker.
 
+### Scanner
+
+**Security → Vulnerabilities** in the sidebar (the badge counts critical CVEs; ⌘K → "Vulnerabilities", "Scan image…", or type a CVE/GHSA id to jump to an image that has it). Images are scanned with [Trivy](https://github.com/aquasecurity/trivy) for vulnerabilities and secrets.
+
+- **Install (dev):** `scripts/install-trivy.sh` downloads the version pinned in [scripts/trivy.lock](scripts/trivy.lock) into `.tools/trivy/<version>/`, checks its SHA-256 against the lock (and aborts on a mismatch), and verifies the Sigstore signature with `cosign` or the `sigstore` CLI when one is installed (`--require-signature` makes that mandatory). The API uses that binary when present, else `trivy` on `PATH`, or `TRIVY_BIN`. A test keeps the code's expected version and the lock in sync. The Docker image will install Trivy the same way.
+- **Updating Trivy:** a scanner is a supply-chain target (Trivy's own release pipeline shipped a malicious v0.69.4 in March 2026, validly signed). Only move to a release that is at least **two weeks old** with no open security advisory, and update the version, all four checksums and the certificate identity in the lock together, from Aqua's `checksums.txt` verified with its Sigstore bundle.
+- **How a scan runs:** Bulkhead exports the image from the environment's Docker (`GET /images/{id}/get`) to `<data dir>/tmp/scan-*/image.tar` (mode 600, checked for free space first), runs `trivy image --input` on it at lower CPU priority without a shell and with a minimal environment (Trivy never sees the Docker socket or Bulkhead's secrets), and deletes the directory afterwards, also after a failure, a timeout or a crash (leftovers are swept at startup). Trivy's layer cache stays in memory, so secret matches never land on disk. Scans never update the vulnerability DB themselves.
+- **Keyed by image ID** (the config digest, `sha256:…`), with the registry digests recorded. The same image in two environments is scanned once. An image is not scanned again on the same vulnerability DB unless someone clicks **Scan now** / **Rescan**.
+- **Queue:** deduplicated by image ID, `SCAN_CONCURRENCY` scans at once (default 2, at most 8), `SCAN_TIMEOUT_MINUTES` per scan (default 10). Priority: manual and pull-triggered scans first, then new images seen in Docker events and the daily rescan, then the initial scan. Queued scans survive a restart; a scan cut short by a crash is marked failed.
+- **Triggers:**
+  - **At startup**, every in-use image that was never scanned is queued at the lowest priority, one at a time, so manual scans still go first. The Vulnerabilities page shows the progress ("Initial scan: 4 of 23").
+  - **Pull through Bulkhead:** the pulled image is scanned first.
+  - **Docker events** (`pull`, `tag`, `load`, `import`): a new image ID is queued.
+  - **Daily rescan:** after the vulnerability DB updates (checked every `TRIVY_DB_UPDATE_HOURS`, default 6), in-use images scanned on an older DB are queued again, at most once every 20 hours.
+  - **Scan now** (`scans:run`): always runs, and is audited (`scans.scan`). Automatic scans are not audited one by one.
+- **What's stored:** per scan, the counts by severity, how many have a fix, the OS and whether it is end of life; per vulnerability the ID, package, path, installed and fixed version, severity and title ("fix available" = a fixed version exists). Detail rows are kept for the latest 3 scans of an image; older scans keep their summary. **Secrets:** only the file path, layer, rule ID, category and title. Trivy's matched text and surrounding code are dropped while parsing and never stored, logged or returned; the image's own config (env vars) is dropped too. Tests check the database and every API response for a planted token.
+- **Accepting a CVE** (`scans:accept`, admin): a reason (at least 10 characters) and an expiry (default 90 days, at most 365), like posture acceptances. It is scoped to **environment + image repository + CVE ID** (`docker.io/library/alpine` + `CVE-2021-36159`), so it still applies to tags and rebuilds pulled later. Accepted CVEs leave the counts, the critical number and the image rules. Extending replaces the acceptance (the old row is kept as "extended"); revoking ends it. Both are audited (`scans.accept`, `scans.revoke`).
+- **Posture integration:** image rules use each image's latest scan, without accepted CVEs, and apply to every container using the image (so they count toward container, stack and environment scores):
+
+  | Rule | What it flags | Severity |
+  | --- | --- | --- |
+  | `BH-I001` | Critical vulnerabilities with a fix available | high |
+  | `BH-I002` | Critical vulnerabilities without a fix | medium |
+  | `BH-I003` | High vulnerabilities with a fix available | medium |
+  | `BH-I004` | Secret found in the image | critical |
+
+  An image that hasn't been scanned yet shows as "Not scanned" and produces no finding.
+- **Where:** the Vulnerabilities page (images grouped by worst severity; in-use containers, critical/high/medium/low, fixable, last scanned, status), the image page (a virtualized CVE table with severity, fix, package and acceptance filters and NVD/GitHub advisory links; Secrets; scan history), a CVE summary on each container's Overview, and **Critical CVEs** on the Overview: distinct non-accepted critical CVE IDs across images in use, with the number of images ("3 · in 2 images"). **Settings → Scanner** shows the Trivy version, the DB dates and errors, the settings and the queue.
+- **Permissions:** `scans:read` for every role, `scans:run` (scan now, update the DB now) for operator and admin, `scans:accept` for admin.
+- **Vulnerability DB:** cached in `<data dir>/trivy`. Bulkhead downloads it on startup and every `TRIVY_DB_UPDATE_HOURS`; the Java DB is only fetched the first time an image contains Java archives. If a download fails, Settings → Scanner and the Vulnerabilities page show the error and scans fail with that reason instead of silently returning nothing. DB updates are audited as `scanner.db_update` when the DB changed or an update failed.
+- **Air-gapped:** mirror the DBs to an internal OCI registry and set `TRIVY_DB_REPOSITORY` (and `TRIVY_JAVA_DB_REPOSITORY`), or copy a DB into `<data dir>/trivy/db` and set `TRIVY_SKIP_DB_UPDATE=true`. `TRIVY_OFFLINE_SCAN` (default `true`) keeps scans from contacting package registries, which can miss a few language-package details; set it to `false` to allow those lookups.
+- **Socket proxy:** scanning needs `IMAGES=1` (`GET /images/{id}/json` and `/images/{id}/get`); `POST` can stay 0 for scans. Image events need `EVENTS=1`, and finding the images in use needs `CONTAINERS=1`. Without `IMAGES=1` a scan fails with "The Docker socket proxy refuses image access: allow it with IMAGES=1". Tested against `tecnativa/docker-socket-proxy:v0.4.1`.
+- **Resources:** a scan needs free disk space of about the image size in the data dir, and memory for Trivy (the recommended compose file gives Bulkhead 2 GB; very large images may need more, or `SCAN_CONCURRENCY=1`).
+
 ### Deploying with the socket proxy
 
-The recommended [compose.yml](compose.yml) runs Bulkhead next to [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Bulkhead reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
+The recommended [compose.yml](compose.yml) runs Bulkhead next to [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Bulkhead reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
 
 ### Reset a password
 

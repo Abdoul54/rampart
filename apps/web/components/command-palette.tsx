@@ -14,6 +14,8 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BoxIcon,
+  BugIcon,
+  ScanSearchIcon,
   ArrowDownToLineIcon,
   DatabaseIcon,
   ExternalLinkIcon,
@@ -50,6 +52,7 @@ import { imageDisplayName } from "@bulkhead/shared";
 import { RULES } from "@bulkhead/policy";
 import { ApiRequestError } from "@/lib/api/errors";
 import { findingHref, findingsQuery, postureApi, postureKeys, SEVERITY_LABEL } from "@/lib/posture";
+import { cveHitsQuery, VULN_ID_PATTERN, vulnApi, vulnImageHref, vulnKeys } from "@/lib/vulnerabilities";
 
 export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
 
@@ -82,6 +85,40 @@ export function CommandPalette() {
   const canPull = useCan("images:pull", envId ?? null);
   const canManageResources = useCan("resources:manage", envId ?? null);
   const canPosture = useCan("posture:read", envId ?? null);
+  const canScans = useCan("scans:read", envId ?? null);
+  const canScan = useCan("scans:run", envId ?? null);
+  const vulnId = search.trim().toUpperCase();
+  const isVulnId = VULN_ID_PATTERN.test(vulnId);
+
+  async function scanImage(imageId: string, name: string) {
+    if (!envId) return;
+    setOpenState(false);
+    try {
+      const { outcome } = await vulnApi.scan(envId, imageId);
+      void queryClient.invalidateQueries({ queryKey: vulnKeys.all(envId) });
+      toast.add({ type: "success", title: outcome === "already_queued" ? "Already queued" : "Scan queued", description: name });
+    } catch (e) {
+      toast.add({ type: "error", title: "Couldn't queue the scan", description: e instanceof Error ? e.message : undefined });
+    }
+  }
+
+  /** Jump to a CVE: the first image on this host that has it, with its panel open. */
+  async function jumpToVuln(id: string) {
+    if (!envId) return;
+    setOpenState(false);
+    try {
+      const hits = await queryClient.fetchQuery(cveHitsQuery(envId, id));
+      const first = hits[0];
+      if (!first) {
+        toast.add({ type: "info", title: `${id} not found`, description: "No scanned image on this host has it." });
+        return;
+      }
+      router.push(`${vulnImageHref(envId, first.imageId)}?cve=${encodeURIComponent(id)}`);
+      if (hits.length > 1) toast.add({ type: "info", title: `${id} is in ${hits.length} images`, description: "The panel lists the others." });
+    } catch (e) {
+      toast.add({ type: "error", title: "Couldn't search", description: e instanceof Error ? e.message : undefined });
+    }
+  }
 
   async function verifyIntegrity() {
     setOpenState(false);
@@ -341,6 +378,18 @@ export function CommandPalette() {
                         </CommandItem>
                       </>
                     )}
+                    {canScans && (
+                      <CommandItem value="vulnerabilities cve trivy scan results" onSelect={() => go(`/env/${envId}/vulnerabilities`)}>
+                        <BugIcon />
+                        Vulnerabilities
+                      </CommandItem>
+                    )}
+                    {canScan && (
+                      <CommandItem value="scan image trivy vulnerabilities" onSelect={() => go(`/env/${envId}/vulnerabilities?show=all`)}>
+                        <ScanSearchIcon />
+                        Scan image…
+                      </CommandItem>
+                    )}
                     {canManageStacks && (
                       <CommandItem value="new stack create compose" onSelect={() => go(`/env/${envId}/stacks/new`)}>
                         <LayersIcon />
@@ -363,6 +412,12 @@ export function CommandPalette() {
                       Verify audit integrity
                     </CommandItem>
                   </>
+                )}
+                {me.permissions.includes("scans:read") && (
+                  <CommandItem value="settings scanner trivy database" onSelect={() => go("/settings/scanner")}>
+                    <SettingsIcon />
+                    Settings: Scanner
+                  </CommandItem>
                 )}
                 {canManageEnvs && (
                   <CommandItem
@@ -460,6 +515,34 @@ export function CommandPalette() {
                       Network: <span className="truncate font-mono text-xs">{n.name}</span>
                     </CommandItem>
                   ))}
+                </CommandGroup>
+              )}
+              {envId && canScans && isVulnId && (
+                <CommandGroup heading="Vulnerabilities">
+                  <CommandItem value={`jump ${vulnId} ${search}`} onSelect={() => void jumpToVuln(vulnId)}>
+                    <BugIcon />
+                    Find <span className="font-mono text-xs">{vulnId}</span> on this host
+                  </CommandItem>
+                </CommandGroup>
+              )}
+              {searchResources && canScan && images.length > 0 && (
+                <CommandGroup heading="Scan">
+                  {images
+                    .filter((i) => !i.dangling)
+                    .map((i) => (
+                      <CommandItem key={`scan-${i.id}`} value={`scan: ${i.tags.join(" ")} ${i.shortId}`} onSelect={() => void scanImage(i.id, imageDisplayName(i))}>
+                        <ScanSearchIcon />
+                        Scan: <span className="truncate font-mono text-xs">{imageDisplayName(i)}</span>
+                      </CommandItem>
+                    ))}
+                  {images
+                    .filter((i) => !i.dangling)
+                    .map((i) => (
+                      <CommandItem key={`vulns-${i.id}`} value={`vulnerabilities: ${i.tags.join(" ")} ${i.shortId}`} onSelect={() => go(vulnImageHref(envId ?? "", i.id))}>
+                        <BugIcon />
+                        Vulnerabilities: <span className="truncate font-mono text-xs">{imageDisplayName(i)}</span>
+                      </CommandItem>
+                    ))}
                 </CommandGroup>
               )}
               {search && canPosture && (

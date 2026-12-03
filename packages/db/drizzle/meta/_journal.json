@@ -50,6 +50,13 @@
       "when": 1796250885440,
       "tag": "0006_posture",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796254176529,
+      "tag": "0007_scans",
+      "breakpoints": true
     }
   ]
 }

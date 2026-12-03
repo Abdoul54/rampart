@@ -20,6 +20,8 @@ import { JobRunner } from "./lib/jobs.ts";
 import { ImageService, recordInterruptedPulls } from "./modules/images/service.ts";
 import { NetworkService } from "./modules/networks/service.ts";
 import { VolumeService } from "./modules/volumes/service.ts";
+import { ScannerService } from "./modules/scanner/service.ts";
+import { defaultTrivyBin, Trivy } from "./modules/scanner/trivy.ts";
 
 const { config, db, auth } = bootstrap();
 
@@ -72,12 +74,35 @@ if (setupToken) {
 const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId });
 const posture = new PostureService({ db, environments, clients, evaluator });
 
+const scanner = new ScannerService({
+  db,
+  environments,
+  clients,
+  config: config.scanner,
+  trivy: new Trivy({
+    bin: config.scanner.trivyBin ?? defaultTrivyBin(),
+    cacheDir: config.scanner.cacheDir,
+    offlineScan: config.scanner.offlineScan,
+    dbRepository: config.scanner.dbRepository,
+    javaDbRepository: config.scanner.javaDbRepository,
+    timeoutMs: config.scanner.timeoutMs,
+  }),
+});
+// Scan results feed the image rules (BH-I…); a finished scan or an acceptance re-evaluates.
+evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
+scanner.onFindingsChanged = (envIds) => {
+  for (const id of envIds) evaluator.schedule(id);
+};
+images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
+
 const sockets = new SocketRegistry({ db });
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, sockets });
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, sockets });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.
 evaluator.start();
+// Trivy DB updates, the initial scan of unscanned in-use images, image events, the daily sweep.
+void scanner.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`[api] Bulkhead API listening on http://${info.address}:${info.port}`);
@@ -95,13 +120,15 @@ function shutdown(signal: string) {
   monitor.stop();
   sockets.stop();
   void evaluator.stop();
+  // Running scans are aborted and go back to "queued" (they need the DB open).
+  const scannerStopped = scanner.stop().catch(() => {});
   // Ends open terminals (killing their shells) and log streams.
   sockets.closeAll();
   // Stop running compose commands; their jobs are recorded as interrupted.
   stacks.jobs.abortAll();
   images.jobs.abortAll();
   server.close(() => {
-    void Promise.all([stacks.jobs.settle(8_000), images.jobs.settle(8_000)]).then(() => {
+    void Promise.all([stacks.jobs.settle(8_000), images.jobs.settle(8_000), scannerStopped]).then(() => {
       db.$client.close();
       process.exit(0);
     });

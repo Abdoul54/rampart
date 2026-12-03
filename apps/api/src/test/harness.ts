@@ -22,6 +22,8 @@ import { EnvironmentService } from "../modules/environments/service.ts";
 import { ContainerService } from "../modules/containers/service.ts";
 import { StatsSampler } from "../modules/containers/stats.ts";
 import { mkdtempSync } from "node:fs";
+import { ScannerService } from "../modules/scanner/service.ts";
+import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ComposeResult, ComposeRunner, ComposeRunOptions } from "../modules/stacks/compose.ts";
@@ -221,7 +223,7 @@ export class FakeEngine {
       Id: spec.id,
       Name: `/${spec.name}`,
       Created: "2026-11-24T10:00:00Z",
-      Image: "sha256:abc",
+      Image: spec.imageId ?? "sha256:abc",
       RestartCount: 0,
       State: {
         Status: spec.state ?? "running",
@@ -444,6 +446,9 @@ export function createHarness(
     wsConnectLimit?: { max: number; windowMs: number };
     stackValidateLimit?: { max: number; windowMs: number };
     evaluateLimit?: { max: number; windowMs: number };
+    scanConcurrency?: number;
+    scanTimeoutMs?: number;
+    scanLimit?: { max: number; windowMs: number };
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -491,6 +496,25 @@ export function createHarness(
   const networks = new NetworkService({ environments, clients, selfContainerId });
   const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId, now: () => new Date(clock.now), log: () => {} });
   const posture = new PostureService({ db, environments, clients, evaluator, now: () => new Date(clock.now) });
+  const trivy = new FakeTrivy();
+  const scanDir = mkdtempSync(join(tmpdir(), "bh-scan-"));
+  const scanner = new ScannerService({
+    db,
+    environments,
+    clients,
+    trivy,
+    config: {
+      ...config.scanner,
+      concurrency: opts.scanConcurrency ?? 2,
+      timeoutMs: opts.scanTimeoutMs ?? config.scanner.timeoutMs,
+      cacheDir: join(scanDir, "trivy"),
+      tmpDir: join(scanDir, "tmp"),
+    },
+    now: () => new Date(clock.now),
+    log: () => {},
+  });
+  evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
+  images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
   const deps = {
     db,
     config,
@@ -505,6 +529,8 @@ export function createHarness(
     volumes,
     networks,
     posture,
+    scanner,
+    scanLimit: { ...(opts.scanLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     evaluateLimit: { ...(opts.evaluateLimit ?? { max: 1000, windowMs: 10_000 }), now: () => clock.now },
     pullLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     stackValidateLimit: { ...(opts.stackValidateLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
@@ -670,6 +696,9 @@ export function createHarness(
     networks,
     evaluator,
     posture,
+    scanner,
+    trivy,
+    scanDir,
     sockets: deps.sockets,
     listen,
     openSocket,

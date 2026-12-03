@@ -1,0 +1,1341 @@
+{
+ "SchemaVersion": 2,
+ "Trivy": {
+  "Version": "0.76.2"
+ },
+ "CreatedAt": "2026-12-02T23:26:30.320051601Z",
+ "ArtifactID": "sha256:acaf69a7f5857b9152ae21a4bd7eb00ab0d0a53e97f9723802494ed7118ca3c8",
+ "ArtifactName": "__INPUT__",
+ "ArtifactType": "container_image",
+ "Metadata": {
+  "Size": 5843968,
+  "OS": {
+   "Family": "alpine",
+   "Name": "3.10.0",
+   "EOSL": true
+  },
+  "ImageID": "sha256:4d90542f0623c71f1f9c11be3da23167174ac9d93731cf91912922e916bab02c",
+  "DiffIDs": [
+   "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+  ],
+  "RepoTags": [
+   "alpine:3.10.0"
+  ],
+  "Reference": "alpine:3.10.0",
+  "ImageConfig": {
+   "architecture": "amd64",
+   "container": "e9121d926d4021e999c59e8ca03a9bbcc6d35a03f6a3a7ca13ec298d4b6b035a",
+   "created": "2019-06-19T21:19:43.678347436Z",
+   "docker_version": "18.06.1-ce",
+   "history": [
+    {
+     "created": "2019-06-19T21:19:43.525598973Z",
+     "created_by": "/bin/sh -c #(nop) ADD file:fef3b00b3ae63967d8f4d83174b3fcecb55c9bada02b3e4f5a9b79a21b6c3bb3 in / "
+    },
+    {
+     "created": "2019-06-19T21:19:43.678347436Z",
+     "created_by": "/bin/sh -c #(nop)  CMD [\"/bin/sh\"]",
+     "empty_layer": true
+    }
+   ],
+   "os": "linux",
+   "rootfs": {
+    "type": "layers",
+    "diff_ids": [
+     "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+    ]
+   },
+   "config": {
+    "Cmd": [
+     "/bin/sh"
+    ],
+    "Env": [
+     "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+     "DB_PASSWORD=__SECRET__"
+    ],
+    "Image": "sha256:6cf938bd24b52e7670589075d75b16c2154a76d4265f5e58b3bba11247a61804",
+    "ArgsEscaped": true
+   }
+  },
+  "Layers": [
+   {
+    "Size": 5843968,
+    "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+    "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+   }
+  ]
+ },
+ "Results": [
+  {
+   "Target": "__INPUT__ (alpine 3.10.0)",
+   "Class": "os-pkgs",
+   "Type": "alpine",
+   "Packages": [
+    {
+     "ID": "alpine-baselayout@3.1.2-r0",
+     "Name": "alpine-baselayout",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-baselayout@3.1.2-r0?arch=x86_64&distro=3.10.0",
+      "UID": "696cd18b05033a15"
+     },
+     "Version": "3.1.2-r0",
+     "Arch": "x86_64",
+     "SrcName": "alpine-baselayout",
+     "SrcVersion": "3.1.2-r0",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "busybox@1.30.1-r2",
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:574d490311b68db01c0a3e44f5491be0cdc79250",
+     "InstalledFiles": [
+      "etc/hosts",
+      "etc/sysctl.conf",
+      "etc/group",
+      "etc/protocols",
+      "etc/fstab",
+      "etc/mtab",
+      "etc/profile",
+      "etc/shells",
+      "etc/motd",
+      "etc/inittab",
+      "etc/hostname",
+      "etc/modules",
+      "etc/services",
+      "etc/shadow",
+      "etc/passwd",
+      "etc/profile.d/color_prompt",
+      "etc/sysctl.d/00-alpine.conf",
+      "etc/modprobe.d/i386.conf",
+      "etc/modprobe.d/blacklist.conf",
+      "etc/modprobe.d/aliases.conf",
+      "etc/modprobe.d/kms.conf",
+      "etc/crontabs/root",
+      "sbin/mkmntdirs",
+      "var/run",
+      "var/spool/cron/crontabs"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "alpine-keys@2.1-r2",
+     "Name": "alpine-keys",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-keys@2.1-r2?arch=x86_64&distro=3.10.0",
+      "UID": "57f6e9073efd9a0"
+     },
+     "Version": "2.1-r2",
+     "Arch": "x86_64",
+     "SrcName": "alpine-keys",
+     "SrcVersion": "2.1-r2",
+     "Licenses": [
+      "MIT"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:6dd672e2dabc14aa324cf9cd4553e98b69a769c1",
+     "InstalledFiles": [
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+      "usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+      "usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+      "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+      "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+      "usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+      "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "apk-tools@2.10.4-r1",
+     "Name": "apk-tools",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/apk-tools@2.10.4-r1?arch=x86_64&distro=3.10.0",
+      "UID": "44fed5d470c6ab78"
+     },
+     "Version": "2.10.4-r1",
+     "Arch": "x86_64",
+     "SrcName": "apk-tools",
+     "SrcVersion": "2.10.4-r1",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "libcrypto1.1@1.1.1c-r0",
+      "libssl1.1@1.1.1c-r0",
+      "musl@1.1.22-r2",
+      "zlib@1.2.11-r1"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:3b081c3cf7d79866b54314a5bb0d3b10e4b28d4b",
+     "InstalledFiles": [
+      "sbin/apk"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "busybox@1.30.1-r2",
+     "Name": "busybox",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/busybox@1.30.1-r2?arch=x86_64&distro=3.10.0",
+      "UID": "50a4d20118fa612c"
+     },
+     "Version": "1.30.1-r2",
+     "Arch": "x86_64",
+     "SrcName": "busybox",
+     "SrcVersion": "1.30.1-r2",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:9c244d7f4909bffcef4c67380b6aed145c41a232",
+     "InstalledFiles": [
+      "bin/busybox",
+      "bin/sh",
+      "etc/securetty",
+      "etc/udhcpd.conf",
+      "etc/logrotate.d/acpid",
+      "etc/network/if-up.d/dad"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "ca-certificates-cacert@20190108-r0",
+     "Name": "ca-certificates-cacert",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/ca-certificates-cacert@20190108-r0?arch=x86_64&distro=3.10.0",
+      "UID": "dcba636a0d24180a"
+     },
+     "Version": "20190108-r0",
+     "Arch": "x86_64",
+     "SrcName": "ca-certificates",
+     "SrcVersion": "20190108-r0",
+     "Licenses": [
+      "MPL-2.0",
+      "GPL-2.0-or-later"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:0d69933c7cd071e82acb24c6e4268e4752f7a3f7",
+     "InstalledFiles": [
+      "etc/ssl/cert.pem"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libc-utils@0.7.1-r0",
+     "Name": "libc-utils",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libc-utils@0.7.1-r0?arch=x86_64&distro=3.10.0",
+      "UID": "526002d32e92893a"
+     },
+     "Version": "0.7.1-r0",
+     "Arch": "x86_64",
+     "SrcName": "libc-dev",
+     "SrcVersion": "0.7.1-r0",
+     "Licenses": [
+      "BSD-3-Clause"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl-utils@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:1ff2cf7a0a53c1e83c8649f27b95aaa07bd4a83e",
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libcrypto1.1@1.1.1c-r0",
+     "Name": "libcrypto1.1",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "Version": "1.1.1c-r0",
+     "Arch": "x86_64",
+     "SrcName": "openssl",
+     "SrcVersion": "1.1.1c-r0",
+     "Licenses": [
+      "OpenSSL"
+     ],
+     "Maintainer": "Timo Teras <timo.teras@iki.fi>",
+     "DependsOn": [
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:547053af84ac3667548b11b990d7b80ef23b9a3f",
+     "InstalledFiles": [
+      "etc/ssl/openssl.cnf.dist",
+      "etc/ssl/ct_log_list.cnf",
+      "etc/ssl/ct_log_list.cnf.dist",
+      "etc/ssl/openssl.cnf",
+      "etc/ssl/misc/CA.pl",
+      "etc/ssl/misc/tsget.pl",
+      "etc/ssl/misc/tsget",
+      "lib/libcrypto.so.1.1",
+      "usr/lib/libcrypto.so.1.1",
+      "usr/lib/engines-1.1/capi.so",
+      "usr/lib/engines-1.1/padlock.so",
+      "usr/lib/engines-1.1/afalg.so"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libssl1.1@1.1.1c-r0",
+     "Name": "libssl1.1",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "Version": "1.1.1c-r0",
+     "Arch": "x86_64",
+     "SrcName": "openssl",
+     "SrcVersion": "1.1.1c-r0",
+     "Licenses": [
+      "OpenSSL"
+     ],
+     "Maintainer": "Timo Teras <timo.teras@iki.fi>",
+     "DependsOn": [
+      "libcrypto1.1@1.1.1c-r0",
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:6f37a428d6f8de036a523d42e6b0c99288153c38",
+     "InstalledFiles": [
+      "lib/libssl.so.1.1",
+      "usr/lib/libssl.so.1.1"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libtls-standalone@2.9.1-r0",
+     "Name": "libtls-standalone",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libtls-standalone@2.9.1-r0?arch=x86_64&distro=3.10.0",
+      "UID": "fcf082a51aa69485"
+     },
+     "Version": "2.9.1-r0",
+     "Arch": "x86_64",
+     "SrcName": "libtls-standalone",
+     "SrcVersion": "2.9.1-r0",
+     "Licenses": [
+      "ISC"
+     ],
+     "DependsOn": [
+      "ca-certificates-cacert@20190108-r0",
+      "libcrypto1.1@1.1.1c-r0",
+      "libssl1.1@1.1.1c-r0",
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:f149b608e1e33cfad61fbcf9e3fdb6494f7d691a",
+     "InstalledFiles": [
+      "usr/lib/libtls-standalone.so.1.0.0",
+      "usr/lib/libtls-standalone.so.1"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "musl@1.1.22-r2",
+     "Name": "musl",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/musl@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "db4167e32fabdf0b"
+     },
+     "Version": "1.1.22-r2",
+     "Arch": "x86_64",
+     "SrcName": "musl",
+     "SrcVersion": "1.1.22-r2",
+     "Licenses": [
+      "MIT"
+     ],
+     "Maintainer": "Timo Ter\u00e4s <timo.teras@iki.fi>",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:5ce85c7a80a08847bdc497f569e7f1bb34c602f8",
+     "InstalledFiles": [
+      "lib/libc.musl-x86_64.so.1",
+      "lib/ld-musl-x86_64.so.1"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "musl-utils@1.1.22-r2",
+     "Name": "musl-utils",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/musl-utils@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "10f3ca3124d0eb0d"
+     },
+     "Version": "1.1.22-r2",
+     "Arch": "x86_64",
+     "SrcName": "musl",
+     "SrcVersion": "1.1.22-r2",
+     "Licenses": [
+      "MIT",
+      "BSD-3-Clause",
+      "GPL-2.0-or-later"
+     ],
+     "Maintainer": "Timo Ter\u00e4s <timo.teras@iki.fi>",
+     "DependsOn": [
+      "musl@1.1.22-r2",
+      "scanelf@1.2.3-r0"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:fdf9ce3dc52ced2ff65f22ea4b8cce827b3f827e",
+     "InstalledFiles": [
+      "sbin/ldconfig",
+      "usr/bin/iconv",
+      "usr/bin/ldd",
+      "usr/bin/getconf",
+      "usr/bin/getent"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "scanelf@1.2.3-r0",
+     "Name": "scanelf",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/scanelf@1.2.3-r0?arch=x86_64&distro=3.10.0",
+      "UID": "a74f8507d69476c1"
+     },
+     "Version": "1.2.3-r0",
+     "Arch": "x86_64",
+     "SrcName": "pax-utils",
+     "SrcVersion": "1.2.3-r0",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:cb3059ce358cea0f5f78a0220a2980e6c4916a94",
+     "InstalledFiles": [
+      "usr/bin/scanelf"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "ssl_client@1.30.1-r2",
+     "Name": "ssl_client",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/ssl_client@1.30.1-r2?arch=x86_64&distro=3.10.0",
+      "UID": "4ab2dbf99b2c4b9"
+     },
+     "Version": "1.30.1-r2",
+     "Arch": "x86_64",
+     "SrcName": "busybox",
+     "SrcVersion": "1.30.1-r2",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "libtls-standalone@2.9.1-r0",
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:1f7afca8301f00cef8a9797124721d9f8c16f586",
+     "InstalledFiles": [
+      "usr/bin/ssl_client"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "zlib@1.2.11-r1",
+     "Name": "zlib",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/zlib@1.2.11-r1?arch=x86_64&distro=3.10.0",
+      "UID": "7488962930435093"
+     },
+     "Version": "1.2.11-r1",
+     "Arch": "x86_64",
+     "SrcName": "zlib",
+     "SrcVersion": "1.2.11-r1",
+     "Licenses": [
+      "Zlib"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.1.22-r2"
+     ],
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "Digest": "sha1:bacb380dfa6f2f5e8dc366144f09b3181001cf76",
+     "InstalledFiles": [
+      "lib/libz.so.1.2.11",
+      "lib/libz.so.1"
+     ],
+     "AnalyzedBy": "apk"
+    }
+   ],
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2021-36159",
+     "PkgID": "apk-tools@2.10.4-r1",
+     "PkgName": "apk-tools",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/apk-tools@2.10.4-r1?arch=x86_64&distro=3.10.0",
+      "UID": "44fed5d470c6ab78"
+     },
+     "InstalledVersion": "2.10.4-r1",
+     "FixedVersion": "2.10.7-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-36159",
+     "Fingerprint": "sha256:6814082bf25e00476468045d730c6f16c95973b2585c56aff8807cbde015568a",
+     "Title": "libfetch: an out of boundary read while libfetch uses strtol to parse the relevant numbers into address bytes leads to information leak or crash",
+     "Description": "libfetch before 2021-07-26, as used in apk-tools, xbps, and other products, mishandles numeric strin",
+     "Severity": "CRITICAL",
+     "CweIDs": [
+      "CWE-125"
+     ],
+     "PublishedDate": "2021-08-03T14:15:08.233Z",
+     "LastModifiedDate": "2026-06-17T03:58:26.08Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-30139",
+     "PkgID": "apk-tools@2.10.4-r1",
+     "PkgName": "apk-tools",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/apk-tools@2.10.4-r1?arch=x86_64&distro=3.10.0",
+      "UID": "44fed5d470c6ab78"
+     },
+     "InstalledVersion": "2.10.4-r1",
+     "FixedVersion": "2.10.6-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-30139",
+     "Fingerprint": "sha256:4ee6f9938d5c223551ce6fbccf49e9609d3c7d94823c8264034b066d94fd6127",
+     "Description": "In Alpine Linux apk-tools before 2.12.5, the tarball parser allows a buffer overflow and crash.",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-125"
+     ],
+     "PublishedDate": "2021-04-21T16:15:08.83Z",
+     "LastModifiedDate": "2026-06-17T03:49:43.98Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-28831",
+     "PkgID": "busybox@1.30.1-r2",
+     "PkgName": "busybox",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/busybox@1.30.1-r2?arch=x86_64&distro=3.10.0",
+      "UID": "50a4d20118fa612c"
+     },
+     "InstalledVersion": "1.30.1-r2",
+     "FixedVersion": "1.30.1-r5",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-28831",
+     "Fingerprint": "sha256:4f8b0922bdbd74e4f1e9618a3726506dd1b150c91989af8419216bfd40cd89b9",
+     "Title": "busybox: invalid free or segmentation fault via malformed gzip data",
+     "Description": "decompress_gunzip.c in BusyBox through 1.32.1 mishandles the error bit on the huft_build result poin",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-755"
+     ],
+     "PublishedDate": "2021-03-19T05:15:13.15Z",
+     "LastModifiedDate": "2026-06-17T03:46:57.42Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-1967",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1g-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-1967",
+     "Fingerprint": "sha256:955e4ff3ba60d50df263d4c7d89be69d4d4a1f24e9d86f28855b095cdbe2eb66",
+     "Title": "openssl: Segmentation fault in SSL_check_chain causes denial of service",
+     "Description": "Server or client applications that call the SSL_check_chain() function during or after a TLS 1.3 han",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2020-04-21T14:15:11.287Z",
+     "LastModifiedDate": "2026-10-08T21:17:24.923Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23840",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23840",
+     "Fingerprint": "sha256:9db25639f5f13f017f4595128aaa81f12840356ea95029412a1b7216af8fb9fa",
+     "Title": "openssl: integer overflow in CipherUpdate",
+     "Description": "Calls to EVP_CipherUpdate, EVP_EncryptUpdate and EVP_DecryptUpdate may overflow the output length ar",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-190"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.3Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.593Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-3450",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1k-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-3450",
+     "Fingerprint": "sha256:629f5c5bcb9459916ac07bfa3aa84ad8ccf7c7e156a22e6199f7363334124f77",
+     "Title": "openssl: CA certificate check bypass with X509_V_FLAG_X509_STRICT",
+     "Description": "The X509_V_FLAG_X509_STRICT flag enables additional security checks of the certificates present in a",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-295"
+     ],
+     "PublishedDate": "2021-03-25T15:15:13.56Z",
+     "LastModifiedDate": "2026-10-08T21:17:40.07Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1547",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1547",
+     "Fingerprint": "sha256:6f53f326b271eced32111db2cbbff654bc6923060797403046d53de701e569c2",
+     "Title": "openssl: side-channel weak encryption vulnerability",
+     "Description": "Normally in OpenSSL EC groups always have a co-factor present and this is used in side channel resis",
+     "Severity": "MEDIUM",
+     "PublishedDate": "2019-09-10T17:15:11.75Z",
+     "LastModifiedDate": "2026-06-17T02:28:43.53Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1549",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1549",
+     "Fingerprint": "sha256:971af2188ad221af8711ea4b19b1abd5ad2cdc10ca35bc61adc63d06535bbb22",
+     "Title": "openssl: information disclosure in fork()",
+     "Description": "OpenSSL 1.1.1 introduced a rewritten random number generator (RNG). This was intended to include pro",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-330"
+     ],
+     "PublishedDate": "2019-09-10T17:15:11.813Z",
+     "LastModifiedDate": "2026-06-17T02:28:43.74Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1551",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1551",
+     "Fingerprint": "sha256:294256d424f21c463621fb49a88c587f9289ba64f26e5d0b098f8f107a03f03d",
+     "Title": "openssl: Integer overflow in RSAZ modular exponentiation on x86_64",
+     "Description": "There is an overflow bug in the x64_64 Montgomery squaring procedure used in exponentiation with 512",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-190"
+     ],
+     "PublishedDate": "2019-12-06T18:15:12.84Z",
+     "LastModifiedDate": "2026-10-08T22:16:51.97Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-1971",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1i-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-1971",
+     "Fingerprint": "sha256:b4643646ff3eb6e7120c13c58a0168034106baf9c56b1fbc25d135267494ac1c",
+     "Title": "openssl: EDIPARTYNAME NULL pointer de-reference",
+     "Description": "The X.509 GeneralName type is a generic type for representing different types of names. One of those",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2020-12-08T16:15:11.73Z",
+     "LastModifiedDate": "2026-06-17T03:02:44.77Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23841",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23841",
+     "Fingerprint": "sha256:32d2fc69393a6c27a92564d62902b96fdb7952a3f2bcd425d4c20536a91082de",
+     "Title": "openssl: NULL pointer dereference in X509_issuer_and_serial_hash()",
+     "Description": "The OpenSSL public API function X509_issuer_and_serial_hash() attempts to create a unique hash value",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.377Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.823Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-3449",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1k-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-3449",
+     "Fingerprint": "sha256:411ec5dc4f299b899fd42819d0c27b5942f066e3d11daac6c5401d7545669668",
+     "Title": "openssl: NULL pointer dereference in signature_algorithms processing",
+     "Description": "An OpenSSL TLS server may crash if sent a maliciously crafted renegotiation ClientHello message from",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2021-03-25T15:15:13.45Z",
+     "LastModifiedDate": "2026-10-08T22:17:11.243Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1563",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1563",
+     "Fingerprint": "sha256:f0b6df0146ff1c54dd7ecc996e5d28bdc3f04c5fdeb3f6b5703f1a3c8a8b9289",
+     "Title": "openssl: information disclosure in PKCS7_dataDecode and CMS_decrypt_set1_pkey",
+     "Description": "In situations where an attacker receives automated notification of the success or failure of a decry",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-203",
+      "CWE-327"
+     ],
+     "PublishedDate": "2019-09-10T17:15:11.89Z",
+     "LastModifiedDate": "2026-10-08T22:16:52.29Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23839",
+     "PkgID": "libcrypto1.1@1.1.1c-r0",
+     "PkgName": "libcrypto1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "2685fee8d551ff0b"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23839",
+     "Fingerprint": "sha256:45a1434d893493680fdbcb445abca3569c7e474dcc4cf749a07fa01f5ce0797c",
+     "Title": "openssl: incorrect SSLv2 rollback protection",
+     "Description": "OpenSSL 1.0.2 supports SSLv2. If a client attempts to negotiate SSLv2 with a server that is configur",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-327"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.19Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.457Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-1967",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1g-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-1967",
+     "Fingerprint": "sha256:41e01a4466e982963f4a886782e706a916191cdfe75e01e3ff0b4fa5547dfda0",
+     "Title": "openssl: Segmentation fault in SSL_check_chain causes denial of service",
+     "Description": "Server or client applications that call the SSL_check_chain() function during or after a TLS 1.3 han",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2020-04-21T14:15:11.287Z",
+     "LastModifiedDate": "2026-10-08T21:17:24.923Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23840",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23840",
+     "Fingerprint": "sha256:de142937f6f602a83dab28a0eee028ae8f1789ed1f9b0a6500779f06c2f25254",
+     "Title": "openssl: integer overflow in CipherUpdate",
+     "Description": "Calls to EVP_CipherUpdate, EVP_EncryptUpdate and EVP_DecryptUpdate may overflow the output length ar",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-190"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.3Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.593Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-3450",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1k-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-3450",
+     "Fingerprint": "sha256:aa979b3dc16f14844e121947a63f5c6c36157d57cfa7a5cba54f3b5ef0f51315",
+     "Title": "openssl: CA certificate check bypass with X509_V_FLAG_X509_STRICT",
+     "Description": "The X509_V_FLAG_X509_STRICT flag enables additional security checks of the certificates present in a",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-295"
+     ],
+     "PublishedDate": "2021-03-25T15:15:13.56Z",
+     "LastModifiedDate": "2026-10-08T21:17:40.07Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1547",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1547",
+     "Fingerprint": "sha256:3647368a2845acf9c9b58065688d26f6d1999ac22dc03af44361c73d58ffd71e",
+     "Title": "openssl: side-channel weak encryption vulnerability",
+     "Description": "Normally in OpenSSL EC groups always have a co-factor present and this is used in side channel resis",
+     "Severity": "MEDIUM",
+     "PublishedDate": "2019-09-10T17:15:11.75Z",
+     "LastModifiedDate": "2026-06-17T02:28:43.53Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1549",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1549",
+     "Fingerprint": "sha256:e3aa35d21b8252238dee008edfe960072d69161f1ed45f0ce920954eeb43e4fd",
+     "Title": "openssl: information disclosure in fork()",
+     "Description": "OpenSSL 1.1.1 introduced a rewritten random number generator (RNG). This was intended to include pro",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-330"
+     ],
+     "PublishedDate": "2019-09-10T17:15:11.813Z",
+     "LastModifiedDate": "2026-06-17T02:28:43.74Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1551",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1551",
+     "Fingerprint": "sha256:98d69d3cc3c333dcbe1d5f369604cdcc30124f888deb4d286f9ff2ac91b5ab3f",
+     "Title": "openssl: Integer overflow in RSAZ modular exponentiation on x86_64",
+     "Description": "There is an overflow bug in the x64_64 Montgomery squaring procedure used in exponentiation with 512",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-190"
+     ],
+     "PublishedDate": "2019-12-06T18:15:12.84Z",
+     "LastModifiedDate": "2026-10-08T22:16:51.97Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-1971",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1i-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-1971",
+     "Fingerprint": "sha256:771d230fed2aeb285f4bcfef144a3f527c52d426d50b62ca6fce375b718299bb",
+     "Title": "openssl: EDIPARTYNAME NULL pointer de-reference",
+     "Description": "The X.509 GeneralName type is a generic type for representing different types of names. One of those",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2020-12-08T16:15:11.73Z",
+     "LastModifiedDate": "2026-06-17T03:02:44.77Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23841",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23841",
+     "Fingerprint": "sha256:ee85e5dfab109cc211c626c96d2c839ecb2b8e55b01b71394a95cbe894fdcdf4",
+     "Title": "openssl: NULL pointer dereference in X509_issuer_and_serial_hash()",
+     "Description": "The OpenSSL public API function X509_issuer_and_serial_hash() attempts to create a unique hash value",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.377Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.823Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-3449",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1k-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-3449",
+     "Fingerprint": "sha256:91817110c00d6e7572b9554e15e5ac10506758c6ca6a2dce1d8e9fceb22bb5e2",
+     "Title": "openssl: NULL pointer dereference in signature_algorithms processing",
+     "Description": "An OpenSSL TLS server may crash if sent a maliciously crafted renegotiation ClientHello message from",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2021-03-25T15:15:13.45Z",
+     "LastModifiedDate": "2026-10-08T22:17:11.243Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-1563",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1d-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-1563",
+     "Fingerprint": "sha256:22d9e133b64e0f3d90fb42ab94ac5a175daa9a2786c01e1415bc48171c1f879e",
+     "Title": "openssl: information disclosure in PKCS7_dataDecode and CMS_decrypt_set1_pkey",
+     "Description": "In situations where an attacker receives automated notification of the success or failure of a decry",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-203",
+      "CWE-327"
+     ],
+     "PublishedDate": "2019-09-10T17:15:11.89Z",
+     "LastModifiedDate": "2026-10-08T22:16:52.29Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-23839",
+     "PkgID": "libssl1.1@1.1.1c-r0",
+     "PkgName": "libssl1.1",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl1.1@1.1.1c-r0?arch=x86_64&distro=3.10.0",
+      "UID": "474f226f363f1a10"
+     },
+     "InstalledVersion": "1.1.1c-r0",
+     "FixedVersion": "1.1.1j-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23839",
+     "Fingerprint": "sha256:414a434db3bc84e05b0e312d866d7d006e585f25fd31a27663321f1dd92b782f",
+     "Title": "openssl: incorrect SSLv2 rollback protection",
+     "Description": "OpenSSL 1.0.2 supports SSLv2. If a client attempts to negotiate SSLv2 with a server that is configur",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-327"
+     ],
+     "PublishedDate": "2021-02-16T17:15:13.19Z",
+     "LastModifiedDate": "2026-06-17T03:38:54.457Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-14697",
+     "PkgID": "musl@1.1.22-r2",
+     "PkgName": "musl",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/musl@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "db4167e32fabdf0b"
+     },
+     "InstalledVersion": "1.1.22-r2",
+     "FixedVersion": "1.1.22-r3",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-14697",
+     "Fingerprint": "sha256:293638d8cd05b130eb390a54e06da766235bb873423cd7aaded4169f119d6671",
+     "Title": "musl libc through 1.1.23 has an x87 floating-point stack adjustment im ...",
+     "Description": "musl libc through 1.1.23 has an x87 floating-point stack adjustment imbalance, related to the math/i",
+     "Severity": "CRITICAL",
+     "CweIDs": [
+      "CWE-787"
+     ],
+     "PublishedDate": "2019-08-06T16:15:11.72Z",
+     "LastModifiedDate": "2026-06-17T02:18:50.25Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-28928",
+     "PkgID": "musl@1.1.22-r2",
+     "PkgName": "musl",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/musl@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "db4167e32fabdf0b"
+     },
+     "InstalledVersion": "1.1.22-r2",
+     "FixedVersion": "1.1.22-r4",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-28928",
+     "Fingerprint": "sha256:a16ca8dc51fa572ff8212abf69e6f7c809dc67ce61e92d8bba551f1aac77a5c8",
+     "Title": "In musl libc through 1.2.1, wcsnrtombs mishandles particular combinati ...",
+     "Description": "In musl libc through 1.2.1, wcsnrtombs mishandles particular combinations of destination buffer size",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-787"
+     ],
+     "PublishedDate": "2020-11-24T18:15:12.207Z",
+     "LastModifiedDate": "2026-06-17T03:10:50.527Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2019-14697",
+     "PkgID": "musl-utils@1.1.22-r2",
+     "PkgName": "musl-utils",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/musl-utils@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "10f3ca3124d0eb0d"
+     },
+     "InstalledVersion": "1.1.22-r2",
+     "FixedVersion": "1.1.22-r3",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2019-14697",
+     "Fingerprint": "sha256:29d8ebac14bf56e65774c9fe726fcd29277bd55cf3f345b2ddcd342dc3191f49",
+     "Title": "musl libc through 1.1.23 has an x87 floating-point stack adjustment im ...",
+     "Description": "musl libc through 1.1.23 has an x87 floating-point stack adjustment imbalance, related to the math/i",
+     "Severity": "CRITICAL",
+     "CweIDs": [
+      "CWE-787"
+     ],
+     "PublishedDate": "2019-08-06T16:15:11.72Z",
+     "LastModifiedDate": "2026-06-17T02:18:50.25Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2020-28928",
+     "PkgID": "musl-utils@1.1.22-r2",
+     "PkgName": "musl-utils",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/musl-utils@1.1.22-r2?arch=x86_64&distro=3.10.0",
+      "UID": "10f3ca3124d0eb0d"
+     },
+     "InstalledVersion": "1.1.22-r2",
+     "FixedVersion": "1.1.22-r4",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2020-28928",
+     "Fingerprint": "sha256:b421be9dfe0ff91f5180ed10bebbbd46856e32cb56d5fcaf7c4838f30d19605e",
+     "Title": "In musl libc through 1.2.1, wcsnrtombs mishandles particular combinati ...",
+     "Description": "In musl libc through 1.2.1, wcsnrtombs mishandles particular combinations of destination buffer size",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-787"
+     ],
+     "PublishedDate": "2020-11-24T18:15:12.207Z",
+     "LastModifiedDate": "2026-06-17T03:10:50.527Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2021-28831",
+     "PkgID": "ssl_client@1.30.1-r2",
+     "PkgName": "ssl_client",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/ssl_client@1.30.1-r2?arch=x86_64&distro=3.10.0",
+      "UID": "4ab2dbf99b2c4b9"
+     },
+     "InstalledVersion": "1.30.1-r2",
+     "FixedVersion": "1.30.1-r5",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:921b31ab772b38172fd9f942a40fae6db24decbd6706f67836260d47a72baab5",
+      "DiffID": "sha256:256a7af3acb11f89914205b6eef07e05e4196e898329575d97185758b450eb52"
+     },
+     "SeveritySource": "nvd",
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-28831",
+     "Fingerprint": "sha256:dc57d3f9212b293add78b15f3f67f9819c5366215190f3bb9686a9aabf272296",
+     "Title": "busybox: invalid free or segmentation fault via malformed gzip data",
+     "Description": "decompress_gunzip.c in BusyBox through 1.32.1 mishandles the error bit on the huft_build result poin",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-755"
+     ],
+     "PublishedDate": "2021-03-19T05:15:13.15Z",
+     "LastModifiedDate": "2026-06-17T03:46:57.42Z"
+    }
+   ]
+  }
+ ]
+}

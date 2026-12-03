@@ -66,10 +66,10 @@ describe("baselines", () => {
     const ids = RULES.map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of RULES) {
-      expect(r.id).toMatch(/^BH-C\d{3}$/);
+      expect(r.id).toMatch(r.checkImage ? /^BH-I\d{3}$/ : /^BH-C\d{3}$/);
       expect(r.remediation.compose).toContain("services:");
       expect(() => parse(r.remediation.compose)).not.toThrow();
-      expect(r.checkContainer ?? r.checkCompose).toBeTruthy();
+      expect(r.checkContainer ?? r.checkCompose ?? r.checkImage).toBeTruthy();
     }
   });
 

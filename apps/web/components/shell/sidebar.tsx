@@ -29,6 +29,7 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
       <SidebarNav
         canManageEnvironments={canManageEnvironments}
         canReadAudit={me.permissions.includes("audit:read")}
+        canReadScanner={me.permissions.includes("scans:read")}
         {...(fallbackEnvId ? { fallbackEnvId } : {})}
       />
       <div className="mt-auto p-2">

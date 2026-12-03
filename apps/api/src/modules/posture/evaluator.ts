@@ -4,6 +4,8 @@ import {
   type ContainerInspect,
   evaluateCompose,
   evaluateContainer,
+  evaluateImage,
+  type ImageScanFacts,
   normalizeCompose,
   RULES_BY_ID,
   SELF_LABEL,
@@ -12,7 +14,7 @@ import {
   type Subject,
   subjectOf,
 } from "@bulkhead/policy";
-import type { FindingStatus } from "@bulkhead/shared";
+import { type FindingStatus, imageRepositories } from "@bulkhead/shared";
 import { parse } from "yaml";
 import { writeAuditInTransaction } from "../audit/service.ts";
 import type { DockerClients } from "../environments/docker.ts";
@@ -101,6 +103,11 @@ export class PostureEvaluator {
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
+  /**
+   * Scan results for the image rules (BH-I…), set by the scanner. Images
+   * without a finished scan get no facts, so no image findings.
+   */
+  imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
 
   constructor(deps: {
     db: Db;
@@ -186,6 +193,7 @@ export class PostureEvaluator {
 
     const subjects = new Map<string, SubjectState>();
     const incomplete = new Set<string>();
+    const byImage: { imageId: string; repositories: string[]; entry: SubjectState; container: LiveContainer }[] = [];
     for (const r of results) {
       if (!r.inspect) {
         // Removed between list and inspect: ignore. Otherwise we can't judge this subject now.
@@ -210,6 +218,17 @@ export class PostureEvaluator {
       entry.containers.push(container);
       entry.isSelf ||= container.isSelf;
       for (const result of evaluateContainer(inspect)) addViolation(entry, result.ruleId, result.severity, result.detail, [container]);
+      if (inspect.Image) byImage.push({ imageId: inspect.Image, repositories: imageRepositories(inspect.Config.Image ? [inspect.Config.Image] : []), entry, container });
+    }
+
+    // Image rules (BH-I…): the image's latest scan counts for every container running it.
+    if (this.imageFacts && byImage.length) {
+      const facts = this.imageFacts(env.id, byImage);
+      for (const b of byImage) {
+        const f = facts.get(b.imageId);
+        if (!f) continue;
+        for (const result of evaluateImage(f)) addViolation(b.entry, result.ruleId, result.severity, result.detail, [b.container]);
+      }
     }
 
     // Rules that judge deployed Bulkhead stacks from their stored compose file (BH-C014).
@@ -399,6 +418,13 @@ export class PostureEvaluator {
       this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer });
       watcher.start();
     }
+  }
+
+  /** Re-evaluate soon (debounced with Docker events), e.g. after a scan finished. */
+  schedule(envId: string): void {
+    const w = this.#watchers.get(envId);
+    if (w) w.debouncer.trigger();
+    else void this.evaluate(envId).catch(() => {});
   }
 
   watcherConnected(envId: string): boolean {

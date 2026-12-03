@@ -32,6 +32,8 @@ export interface Rule {
   };
   checkContainer?: (inspect: ContainerInspect) => Violation | null;
   checkCompose?: (service: ComposeService, project: ComposeProject, ctx: ComposeContext) => Violation | null;
+  /** Image rules (BH-I…): judged from the latest scan of the container's image. */
+  checkImage?: (facts: ImageScanFacts) => Violation | null;
   /**
    * Also judge deployed Bulkhead stacks from their stored compose file. Used
    * when the compose file knows something the container doesn't (whether an
@@ -44,6 +46,8 @@ export interface Rule {
 export interface ContainerInspect {
   Id: string;
   Name: string;
+  /** The image id (sha256:…) the container runs. */
+  Image?: string | null;
   Config: {
     User?: string | null;
     Image?: string | null;
@@ -121,6 +125,18 @@ export interface ComposeProject {
 }
 
 /** What the caller knows about images that are already on the host (no pulls). */
+/**
+ * What a scan says about an image, as the caller computed it: vulnerability
+ * ids per bucket with accepted ones already left out, and where secrets were
+ * found (never the secret itself). Unscanned images have no facts.
+ */
+export interface ImageScanFacts {
+  criticalFixable: string[];
+  criticalUnfixed: string[];
+  highFixable: string[];
+  secrets: { path: string; title: string }[];
+}
+
 export interface ImageFacts {
   user: string;
   healthcheck: boolean;

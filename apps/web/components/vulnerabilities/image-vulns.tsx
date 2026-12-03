@@ -1,0 +1,721 @@
+"use client";
+
+import {
+  type ScanView,
+  VULN_SEVERITIES,
+  type VulnerabilityView,
+  type VulnSeverity,
+} from "@bulkhead/shared";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@bulkhead/ui/components/empty";
+import { Input } from "@bulkhead/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@bulkhead/ui/components/select";
+import { Spinner } from "@bulkhead/ui/components/spinner";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@bulkhead/ui/components/tabs";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@bulkhead/ui/components/toggle-group";
+import { cn } from "@bulkhead/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { useTable, type SortingState } from "@tanstack/react-table";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { RelativeTime } from "@/components/relative-time";
+import { DetailHeader, GoneNotice } from "@/components/resources/detail-parts";
+import {
+  isTypingTarget,
+  resourceColumns,
+  resourceFeatures,
+} from "@/components/resources/resource-table";
+import { useCan } from "@/lib/permissions";
+import {
+  imageCvesQuery,
+  imageRouteId,
+  imageScanQuery,
+  imageSecretsQuery,
+  SCAN_STATUS_LABEL,
+  TRIGGER_LABEL,
+  VULN_SEVERITY_LABEL,
+  type VulnFilters,
+} from "@/lib/vulnerabilities";
+import { isGone } from "@/lib/resources";
+import { AdvisoryLink, CveSheet } from "./cve-sheet";
+import {
+  ScanNowButton,
+  ScanStatusLabel,
+  VulnCountsText,
+  VulnSeverityLabel,
+} from "./parts";
+
+const TABS = ["cves", "secrets", "history"] as const;
+type Tab = (typeof TABS)[number];
+const ANY = "__any";
+const sevRank = (s: VulnSeverity) => VULN_SEVERITIES.indexOf(s);
+
+const col = resourceColumns<VulnerabilityView>();
+const columns = col.columns([
+  col.accessor("cveId", {
+    header: "Vulnerability",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <AdvisoryLink id={info.getValue()} url={info.row.original.advisoryUrl} />
+    ),
+  }),
+  col.accessor((v) => sevRank(v.severity), {
+    id: "severity",
+    header: "Severity",
+    sortFn: "basic",
+    cell: (info) => <VulnSeverityLabel severity={info.row.original.severity} />,
+  }),
+  col.accessor("pkgName", {
+    header: "Package",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <span
+        className="truncate font-mono text-xs text-foreground"
+        title={info.row.original.pkgPath ?? info.row.original.target}
+      >
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  col.accessor((v) => v.fixedVersion ?? "", {
+    id: "versions",
+    header: "Installed → fixed",
+    sortFn: "alphanumeric",
+    cell: (info) => {
+      const v = info.row.original;
+      return (
+        <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
+          <span className="truncate text-muted-foreground">
+            {v.installedVersion || "—"}
+          </span>
+          <span className="text-muted-foreground">→</span>
+          {v.fixedVersion ? (
+            <span className="truncate text-foreground">{v.fixedVersion}</span>
+          ) : (
+            <span className="font-sans text-muted-foreground">no fix</span>
+          )}
+        </span>
+      );
+    },
+  }),
+  col.accessor((v) => v.title ?? "", {
+    id: "title",
+    header: "Title",
+    sortFn: "alphanumeric",
+    cell: (info) => {
+      const v = info.row.original;
+      return (
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-foreground">
+            {v.title ?? <span className="text-muted-foreground">No title</span>}
+          </span>
+          {v.acceptance && (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              · accepted
+            </span>
+          )}
+        </span>
+      );
+    },
+  }),
+]);
+const GRID =
+  "grid-cols-[minmax(9rem,1fr)_5.5rem_minmax(7rem,1fr)_minmax(10rem,1.2fr)_minmax(12rem,2fr)]";
+
+/** Thousands of rows stay smooth: only the visible 40px rows are rendered. */
+function CveTable({
+  data,
+  onOpen,
+}: {
+  data: VulnerabilityView[];
+  onOpen: (v: VulnerabilityView) => void;
+}) {
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "severity", desc: false },
+  ]);
+  const [cursor, setCursor] = useState(0);
+  const table = useTable({
+    features: resourceFeatures,
+    columns,
+    data,
+    getRowId: (v) => v.id,
+    state: { sorting },
+    onSortingChange: setSorting,
+  });
+  const rows = table.getRowModel().rows;
+  const parentRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 40,
+    overscan: 12,
+  });
+  const active = Math.min(cursor, Math.max(rows.length - 1, 0));
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (isTypingTarget(event.target)) return;
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = Math.min(active + 1, rows.length - 1);
+      setCursor(next);
+      virtualizer.scrollToIndex(next);
+    } else if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = Math.max(active - 1, 0);
+      setCursor(next);
+      virtualizer.scrollToIndex(next);
+    } else if (event.key === "Enter" && rows[active]) {
+      event.preventDefault();
+      onOpen(rows[active].original);
+    }
+  }
+
+  return (
+    <div
+      ref={parentRef}
+      className="min-h-0 flex-1 overflow-auto outline-none"
+      role="grid"
+      aria-label="Vulnerabilities"
+      aria-rowcount={rows.length}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+    >
+      <div
+        role="row"
+        className={cn(
+          "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground",
+          GRID,
+        )}
+      >
+        {table.getHeaderGroups()[0]?.headers.map((header) => {
+          const dir = header.column.getIsSorted();
+          return (
+            <div
+              key={header.id}
+              role="columnheader"
+              aria-sort={
+                dir === "asc"
+                  ? "ascending"
+                  : dir === "desc"
+                    ? "descending"
+                    : undefined
+              }
+            >
+              <button
+                type="button"
+                onClick={header.column.getToggleSortingHandler()}
+                className="inline-flex items-center gap-1 hover:text-foreground"
+              >
+                <table.FlexRender header={header} />
+                {dir === "asc" && <ArrowUpIcon className="size-3" />}
+                {dir === "desc" && <ArrowDownIcon className="size-3" />}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((item) => {
+          const row = rows[item.index];
+          if (!row) return null;
+          return (
+            <div
+              key={row.id}
+              role="row"
+              aria-rowindex={item.index + 1}
+              aria-selected={item.index === active}
+              onClick={() => onOpen(row.original)}
+              onMouseMove={() => item.index !== active && setCursor(item.index)}
+              className={cn(
+                "absolute inset-x-0 grid h-10 cursor-pointer items-center gap-3 border-b border-border px-4 text-sm",
+                GRID,
+                item.index === active
+                  ? "bg-group-header"
+                  : "hover:bg-group-header/60",
+              )}
+              style={{ transform: `translateY(${item.start}px)` }}
+            >
+              {row.getAllCells().map((cell) => (
+                <div
+                  key={cell.id}
+                  role="gridcell"
+                  className="flex min-w-0 items-center"
+                >
+                  <table.FlexRender cell={cell} />
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const ACCEPTED_ITEMS = [
+  { value: "false", label: "Hide accepted" },
+  { value: ANY, label: "Include accepted" },
+  { value: "true", label: "Only accepted" },
+];
+
+function CvesTab({ envId, imageId }: { envId: string; imageId: string }) {
+  const params = useSearchParams();
+  // ⌘K "jump to a CVE" lands here with ?cve=CVE-…: open its panel once the rows load.
+  const [open, setOpen] = useState<{ id: string } | { cveId: string } | null>(
+    () => {
+      const cve = params.get("cve");
+      return cve ? { cveId: cve.toUpperCase() } : null;
+    },
+  );
+  const [severity, setSeverity] = useState<VulnSeverity[]>([]);
+  const [fixable, setFixable] = useState(false);
+  const [accepted, setAccepted] = useState<string>(ANY);
+  const [pkg, setPkg] = useState("");
+  const deferredPkg = useDeferredValue(pkg.trim());
+  const filters: VulnFilters = {
+    ...(severity.length ? { severity } : {}),
+    ...(fixable ? { fixable: true } : {}),
+    ...(accepted !== ANY ? { accepted: accepted === "true" } : {}),
+    ...(deferredPkg ? { pkg: deferredPkg } : {}),
+  };
+  const { data, isPending, error } = useQuery(
+    imageCvesQuery(envId, imageId, filters),
+  );
+  const filtered =
+    severity.length > 0 || fixable || accepted !== ANY || Boolean(deferredPkg);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <ToggleGroup
+          multiple
+          value={severity}
+          onValueChange={(v: string[]) => setSeverity(v as VulnSeverity[])}
+          variant="outline"
+          size="sm"
+          aria-label="Severity"
+        >
+          {VULN_SEVERITIES.map((s) => (
+            <ToggleGroupItem key={s} value={s}>
+              {VULN_SEVERITY_LABEL[s]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <ToggleGroup
+          value={fixable ? ["fixable"] : []}
+          onValueChange={(v: string[]) => setFixable(v.includes("fixable"))}
+          variant="outline"
+          size="sm"
+          aria-label="Fix available"
+        >
+          <ToggleGroupItem value="fixable">Fix available</ToggleGroupItem>
+        </ToggleGroup>
+        <Select
+          items={ACCEPTED_ITEMS}
+          value={accepted}
+          onValueChange={(v) => setAccepted(String(v))}
+        >
+          <SelectTrigger size="sm" className="w-40" aria-label="Accepted">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ACCEPTED_ITEMS.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Input
+          value={pkg}
+          onChange={(e) => setPkg(e.target.value)}
+          placeholder="Package"
+          aria-label="Filter by package"
+          className="h-7 w-44 font-mono text-xs"
+          maxLength={200}
+        />
+        {data && (
+          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+            {data.vulnerabilities.length}{" "}
+            {data.vulnerabilities.length === 1 ? "row" : "rows"}
+          </span>
+        )}
+      </div>
+      {isPending ? (
+        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <Spinner /> Loading…
+        </div>
+      ) : error ? (
+        <p className="px-4 py-6 text-sm text-severity-critical">
+          Couldn&apos;t load vulnerabilities.
+        </p>
+      ) : !data.scan ? (
+        <Empty className="py-16">
+          <EmptyHeader>
+            <EmptyTitle>Not scanned yet</EmptyTitle>
+            <EmptyDescription>
+              Results appear here after the first scan.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : data.vulnerabilities.length === 0 ? (
+        <Empty className="py-16">
+          <EmptyHeader>
+            <EmptyTitle>
+              {filtered ? "Nothing matches" : "No known vulnerabilities"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {filtered
+                ? "Try other filters."
+                : "Trivy found no vulnerable packages in this image."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <CveTable
+          data={data.vulnerabilities}
+          onOpen={(v) => setOpen({ id: v.id })}
+        />
+      )}
+      {/* Looked up from live data so the panel reflects an accept or revoke right away. */}
+      <CveSheet
+        envId={envId}
+        imageId={imageId}
+        vuln={
+          (open &&
+            data?.vulnerabilities.find((v) =>
+              "id" in open ? v.id === open.id : v.cveId === open.cveId,
+            )) ||
+          null
+        }
+        repositories={data?.repositories ?? []}
+        onClose={() => setOpen(null)}
+      />
+    </div>
+  );
+}
+
+function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
+  const { data, isPending } = useQuery(imageSecretsQuery(envId, imageId));
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+        Where a secret was found and which rule matched. Bulkhead never stores
+        or shows the matched text: open the file in the image to see it, then
+        rotate the secret and rebuild without it.
+      </p>
+      {isPending ? (
+        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <Spinner /> Loading…
+        </div>
+      ) : !data?.length ? (
+        <Empty className="py-16">
+          <EmptyHeader>
+            <EmptyTitle>No secrets found</EmptyTitle>
+            <EmptyDescription>
+              Trivy&apos;s secret rules matched nothing in this image&apos;s
+              files.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <ul aria-label="Secrets">
+          {data.map((s) => (
+            <li
+              key={s.id}
+              className="grid h-10 grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_7rem] items-center gap-3 border-b border-border px-4 text-sm"
+            >
+              <VulnSeverityLabel severity={s.severity} />
+              <span
+                className="truncate font-mono text-xs text-foreground"
+                title={s.path}
+              >
+                {s.path}
+              </span>
+              <span className="truncate text-foreground">{s.title}</span>
+              <span className="truncate font-mono text-xs text-muted-foreground">
+                {s.ruleId}
+              </span>
+              <span
+                className="truncate font-mono text-xs text-muted-foreground"
+                title={s.layer ?? undefined}
+              >
+                {s.layer ? `layer ${s.layer.slice(7, 19)}` : "—"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function HistoryTab({ history }: { history: ScanView[] }) {
+  if (!history.length)
+    return (
+      <p className="px-4 py-6 text-sm text-muted-foreground">No scans yet.</p>
+    );
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <ul aria-label="Scan history">
+        {history.map((s) => {
+          const ms =
+            s.startedAt && s.finishedAt
+              ? Date.parse(s.finishedAt) - Date.parse(s.startedAt)
+              : null;
+          return (
+            <li
+              key={s.id}
+              className="grid min-h-10 grid-cols-[7rem_6.5rem_minmax(0,1fr)_minmax(0,2fr)_7rem] items-center gap-3 border-b border-border px-4 py-1.5 text-sm"
+            >
+              <span className="text-xs text-muted-foreground">
+                <RelativeTime iso={s.finishedAt ?? s.startedAt ?? s.queuedAt} />
+              </span>
+              <ScanStatusLabel status={s.status} />
+              <span className="truncate text-xs text-muted-foreground">
+                {TRIGGER_LABEL[s.trigger]}
+                {s.requestedBy && ` by ${s.requestedBy.name}`}
+              </span>
+              <span className="min-w-0 text-xs">
+                {s.status === "failed" ? (
+                  <span className="break-words text-severity-high">
+                    {s.error}
+                  </span>
+                ) : s.summary ? (
+                  <VulnCountsText counts={s.summary.counts} />
+                ) : (
+                  <span className="text-muted-foreground">
+                    {SCAN_STATUS_LABEL[s.status]}
+                  </span>
+                )}
+              </span>
+              <span
+                className="truncate text-right text-xs text-muted-foreground"
+                title={
+                  s.dbUpdatedAt
+                    ? `Vulnerability DB of ${new Date(s.dbUpdatedAt).toLocaleString()}`
+                    : undefined
+                }
+              >
+                {ms !== null ? `${(ms / 1000).toFixed(1)} s` : ""}
+                {s.scannerVersion && ` · v${s.scannerVersion}`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function ImageVulnsView({
+  envId,
+  imageId,
+}: {
+  envId: string;
+  imageId: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const canScan = useCan("scans:run", envId);
+  const {
+    data: image,
+    error,
+    isPending,
+  } = useQuery(imageScanQuery(envId, imageId));
+  const tab: Tab = TABS.find((t) => t === params.get("tab")) ?? "cves";
+  const back = `/env/${envId}/vulnerabilities`;
+  const name = image?.tags[0] ?? `<none> ${imageId.slice(7, 19)}`;
+  const summary = image?.latest?.summary;
+  const fixable = useMemo(
+    () =>
+      summary ? Object.values(summary.fixable).reduce((a, b) => a + b, 0) : 0,
+    [summary],
+  );
+
+  function selectTab(next: Tab) {
+    const q = new URLSearchParams(params);
+    if (next === "cves") q.delete("tab");
+    else q.set("tab", next);
+    const qs = q.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  if (isGone(error))
+    return (
+      <GoneNotice
+        what="image"
+        name={imageId.slice(7, 19)}
+        backHref={back}
+        back="vulnerabilities"
+      />
+    );
+  if (isPending || !image) {
+    return (
+      <>
+        <DetailHeader
+          back="Vulnerabilities"
+          backHref={back}
+          title={imageId.slice(7, 19)}
+        />
+        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
+          <Spinner /> Loading…
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <DetailHeader back="Vulnerabilities" backHref={back} title={name}>
+        <Link
+          href={`/env/${envId}/images/${imageRouteId(imageId)}`}
+          className="text-xs text-muted-foreground hover:text-foreground"
+        >
+          Image details
+        </Link>
+        {canScan && (
+          <ScanNowButton
+            envId={envId}
+            imageId={imageId}
+            label={image.latest ? "Rescan" : "Scan now"}
+          />
+        )}
+      </DetailHeader>
+
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
+        {image.active ? (
+          <ScanStatusLabel status={image.active.status} />
+        ) : image.status === "failed" ? (
+          <ScanStatusLabel status="failed" />
+        ) : null}
+        {image.counts ? (
+          <VulnCountsText counts={image.counts} />
+        ) : (
+          <span>Not scanned</span>
+        )}
+        {image.latest && (
+          <>
+            <span>
+              <span className="font-medium text-foreground tabular-nums">
+                {fixable}
+              </span>{" "}
+              with a fix
+            </span>
+            {image.accepted > 0 && (
+              <span>
+                <span className="font-medium text-foreground tabular-nums">
+                  {image.accepted}
+                </span>{" "}
+                accepted
+              </span>
+            )}
+            {summary && summary.secrets > 0 && (
+              <span className="text-severity-critical">
+                {summary.secrets} {summary.secrets === 1 ? "secret" : "secrets"}
+              </span>
+            )}
+            {summary?.os && (
+              <span className="font-mono">
+                {summary.os}
+                {summary.eosl && (
+                  <span className="font-sans text-severity-high">
+                    {" "}
+                    · end of life
+                  </span>
+                )}
+              </span>
+            )}
+            <span>
+              scanned <RelativeTime iso={image.latest.finishedAt} />
+            </span>
+            {image.latest.dbUpdatedAt && (
+              <span>
+                DB of {new Date(image.latest.dbUpdatedAt).toLocaleDateString()}
+              </span>
+            )}
+          </>
+        )}
+        <span className="ml-auto">
+          {image.containers.length === 0 ? (
+            "Not used by any container"
+          ) : (
+            <>
+              Used by{" "}
+              {image.containers.slice(0, 3).map((c, i) => (
+                <span key={c.id}>
+                  {i > 0 && ", "}
+                  <Link
+                    href={`/env/${envId}/containers/${c.id}`}
+                    className="font-mono text-foreground hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                </span>
+              ))}
+              {image.containers.length > 3 &&
+                ` +${image.containers.length - 3}`}
+            </>
+          )}
+        </span>
+      </div>
+      {image.status === "failed" && image.history[0]?.error && (
+        <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
+          Last scan failed: {image.history[0].error}
+        </p>
+      )}
+
+      <Tabs
+        value={tab}
+        onValueChange={(v) => selectTab(v as Tab)}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <TabsList
+          variant="line"
+          className="h-10 w-full shrink-0 justify-start gap-2 rounded-none border-b border-border px-4"
+        >
+          <TabsTrigger value="cves" className="flex-none">
+            Vulnerabilities
+          </TabsTrigger>
+          <TabsTrigger value="secrets" className="flex-none">
+            Secrets{summary ? ` (${summary.secrets})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="history" className="flex-none">
+            History
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="cves" className="flex min-h-0 flex-1 flex-col">
+          <CvesTab envId={envId} imageId={imageId} />
+        </TabsContent>
+        <TabsContent value="secrets" className="flex min-h-0 flex-1 flex-col">
+          <SecretsTab envId={envId} imageId={imageId} />
+        </TabsContent>
+        <TabsContent value="history" className="flex min-h-0 flex-1 flex-col">
+          <HistoryTab history={image.history} />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}

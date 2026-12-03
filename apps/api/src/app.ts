@@ -33,6 +33,8 @@ import { networkRoutes } from "./modules/networks/routes.ts";
 import { postureRoutes } from "./modules/posture/routes.ts";
 import type { PostureService } from "./modules/posture/service.ts";
 import type { NetworkService } from "./modules/networks/service.ts";
+import { scannerRoutes, vulnerabilityRoutes } from "./modules/scanner/routes.ts";
+import type { ScannerService } from "./modules/scanner/service.ts";
 import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
@@ -51,9 +53,12 @@ export interface AppDeps {
   volumes: VolumeService;
   networks: NetworkService;
   posture: PostureService;
+  scanner: ScannerService;
   sockets: SocketRegistry;
   /** Injected in tests. */
   evaluateLimit?: { max: number; windowMs: number; now?: () => number };
+  /** Injected in tests. */
+  scanLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   pullLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
@@ -123,7 +128,12 @@ function buildApi(deps: AppDeps) {
     .route(
       "/environments/:envId/posture",
       postureRoutes({ posture: deps.posture, ...(deps.evaluateLimit ? { evaluateLimit: deps.evaluateLimit } : {}) }),
-    );
+    )
+    .route(
+      "/environments/:envId/vulnerabilities",
+      vulnerabilityRoutes({ scanner: deps.scanner, ...(deps.scanLimit ? { scanLimit: deps.scanLimit } : {}) }),
+    )
+    .route("/scanner", scannerRoutes({ scanner: deps.scanner }));
 }
 
 /**

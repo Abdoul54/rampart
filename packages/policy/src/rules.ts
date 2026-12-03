@@ -124,6 +124,8 @@ const composeBinds = (s: ComposeService) =>
   s.volumes.filter((v) => v.type === "bind" && v.source).map((v) => ({ source: v.source as string, readOnly: v.readOnly }));
 
 const list = (items: string[]) => items.join(", ");
+/** The first few ids, then "+N more". */
+const sample = (items: string[], n = 3) => (items.length > n ? `${items.slice(0, n).join(", ")} +${items.length - n} more` : items.join(", "));
 const hit = (detail: string, severity?: Severity): Violation => (severity ? { detail, severity } : { detail });
 
 // ---------------------------------------------------------------- rules
@@ -472,6 +474,59 @@ export const RULES: readonly Rule[] = [
     },
     checkContainer: (c) => ((c.HostConfig.SecurityOpt ?? []).some((o) => NO_NEW_PRIVILEGES.test(o)) ? null : hit("no-new-privileges isn't set")),
     checkCompose: (s) => (s.securityOpt.some((o) => NO_NEW_PRIVILEGES.test(o)) ? null : hit("no-new-privileges isn't set")),
+  },
+  // ---- Image rules, fed by scan results (the scanner computes the facts).
+  {
+    id: "BH-I001",
+    title: "Critical vulnerabilities with a fix",
+    severity: "high",
+    category: "supply-chain",
+    description:
+      "The image has critical vulnerabilities that already have a fixed package version. These are the cheapest serious risks to remove: rebuild or update the image.",
+    remediation: {
+      text: "Update to an image tag that includes the fixed packages, or rebuild your image on an updated base and upgrade the packages.",
+      compose: "services:\n  app:\n    image: nginx:1.27.3  # a newer tag with the fixes\n    pull_policy: always",
+    },
+    checkImage: (f) => (f.criticalFixable.length ? hit(`${f.criticalFixable.length} critical: ${sample(f.criticalFixable)}`) : null),
+  },
+  {
+    id: "BH-I002",
+    title: "Critical vulnerabilities without a fix",
+    severity: "medium",
+    category: "supply-chain",
+    description:
+      "The image has critical vulnerabilities with no fixed version yet. Nothing to upgrade today, but check whether the affected package is reachable, and consider a smaller base image without it.",
+    remediation: {
+      text: "Check if the vulnerable package is used; switch to a minimal or distroless base that doesn't ship it, or accept the CVE with a reason until a fix exists.",
+      compose: "services:\n  app:\n    image: gcr.io/distroless/static-debian12  # fewer packages, fewer CVEs",
+    },
+    checkImage: (f) => (f.criticalUnfixed.length ? hit(`${f.criticalUnfixed.length} critical without a fix: ${sample(f.criticalUnfixed)}`) : null),
+  },
+  {
+    id: "BH-I003",
+    title: "High vulnerabilities with a fix",
+    severity: "medium",
+    category: "supply-chain",
+    description: "The image has high-severity vulnerabilities with a fixed package version available.",
+    remediation: {
+      text: "Update to an image tag that includes the fixed packages, or rebuild on an updated base.",
+      compose: "services:\n  app:\n    image: nginx:1.27.3  # a newer tag with the fixes",
+    },
+    checkImage: (f) => (f.highFixable.length ? hit(`${f.highFixable.length} high: ${sample(f.highFixable)}`) : null),
+  },
+  {
+    id: "BH-I004",
+    title: "Secret found in the image",
+    severity: "critical",
+    category: "secrets",
+    description:
+      "A file in the image matches a secret pattern (a token, key or password). Anyone who can pull the image can read it, and it stays in the layer history even if a later layer deletes the file. Treat it as leaked.",
+    remediation: {
+      text: "Rotate the secret, remove it from the build (use build secrets or runtime secrets instead) and rebuild. Deleting it in a later layer isn't enough.",
+      compose: "services:\n  app:\n    secrets:\n      - api_token  # mounted at runtime, not baked in\nsecrets:\n  api_token:\n    file: ./api_token.txt",
+    },
+    checkImage: (f) =>
+      f.secrets.length ? hit(`${f.secrets.length} secret${f.secrets.length === 1 ? "" : "s"}: ${sample(f.secrets.map((s) => `${s.title} in ${s.path}`))}`) : null,
   },
 ];
 

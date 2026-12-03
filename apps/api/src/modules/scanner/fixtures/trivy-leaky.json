@@ -1,0 +1,1407 @@
+{
+ "SchemaVersion": 2,
+ "Trivy": {
+  "Version": "0.76.2"
+ },
+ "CreatedAt": "2026-12-02T23:26:30.487448152Z",
+ "ArtifactID": "sha256:f58e8e2d83935fd2aa48cb591f59a10864039a7408ba1fa9c250565b042e85ee",
+ "ArtifactName": "__INPUT__",
+ "ArtifactType": "container_image",
+ "Metadata": {
+  "Size": 8716288,
+  "OS": {
+   "Family": "alpine",
+   "Name": "3.24.4"
+  },
+  "ImageID": "sha256:c434a7d2e98f53bbb6d5b8c1b039e17973a9aa10799031b5282728aee1c5a7f2",
+  "DiffIDs": [
+   "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+   "sha256:a3d94231b22419454fdb706bed0d26983929a02ddd79ff87052ce0fc99165cde"
+  ],
+  "RepoTags": [
+   "e2e/leaky:1"
+  ],
+  "Reference": "e2e/leaky:1",
+  "ImageConfig": {
+   "architecture": "amd64",
+   "created": "2026-12-02T23:26:23.477791018Z",
+   "history": [
+    {
+     "created": "2026-11-05T18:00:28.583714131Z",
+     "created_by": "ADD alpine-minirootfs-3.24.4-x86_64.tar.gz / # buildkit",
+     "comment": "buildkit.dockerfile.v0"
+    },
+    {
+     "created": "2026-11-05T18:00:28.583714131Z",
+     "created_by": "CMD [\"/bin/sh\"]",
+     "comment": "buildkit.dockerfile.v0",
+     "empty_layer": true
+    },
+    {
+     "created": "2026-12-02T23:26:23.477791018Z",
+     "created_by": "true"
+    }
+   ],
+   "os": "linux",
+   "rootfs": {
+    "type": "layers",
+    "diff_ids": [
+     "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+     "sha256:a3d94231b22419454fdb706bed0d26983929a02ddd79ff87052ce0fc99165cde"
+    ]
+   },
+   "config": {
+    "Cmd": [
+     "true"
+    ],
+    "Env": [
+     "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+     "DB_PASSWORD=__SECRET__"
+    ],
+    "WorkingDir": "/"
+   }
+  },
+  "Layers": [
+   {
+    "Size": 8713728,
+    "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+    "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+   },
+   {
+    "Size": 2560,
+    "Digest": "sha256:26b7c99b9be43920193619decf6431306a0972ed6211ed9095a0961dc9c26a05",
+    "DiffID": "sha256:a3d94231b22419454fdb706bed0d26983929a02ddd79ff87052ce0fc99165cde"
+   }
+  ]
+ },
+ "Results": [
+  {
+   "Target": "__INPUT__ (alpine 3.24.4)",
+   "Class": "os-pkgs",
+   "Type": "alpine",
+   "Packages": [
+    {
+     "ID": "alpine-baselayout@3.7.2-r1",
+     "Name": "alpine-baselayout",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-baselayout@3.7.2-r1?arch=x86_64&distro=3.24.4",
+      "UID": "1b9c543300f8073e"
+     },
+     "Version": "3.7.2-r1",
+     "Arch": "x86_64",
+     "SrcName": "alpine-baselayout",
+     "SrcVersion": "3.7.2-r1",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "alpine-baselayout-data@3.7.2-r1",
+      "busybox-binsh@1.37.0-r31"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:f0fcfdc2f4da058af6473bc45c4eab62916225b2",
+     "InstalledFiles": [
+      "etc/motd",
+      "etc/crontabs/root",
+      "etc/modprobe.d/aliases.conf",
+      "etc/modprobe.d/blacklist.conf",
+      "etc/modprobe.d/i386.conf",
+      "etc/profile.d/20locale.sh",
+      "etc/profile.d/README",
+      "etc/profile.d/color_prompt.sh.disabled",
+      "usr/lib/sysctl.d/00-alpine.conf",
+      "var/lock",
+      "var/run",
+      "var/spool/mail",
+      "var/spool/cron/crontabs"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "alpine-baselayout-data@3.7.2-r1",
+     "Name": "alpine-baselayout-data",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-baselayout-data@3.7.2-r1?arch=x86_64&distro=3.24.4",
+      "UID": "fcc3cd90122d8aa7"
+     },
+     "Version": "3.7.2-r1",
+     "Arch": "x86_64",
+     "SrcName": "alpine-baselayout",
+     "SrcVersion": "3.7.2-r1",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:c6f9bded17d844b6f1b0bb5766d2c35c0d5c8508",
+     "InstalledFiles": [
+      "etc/fstab",
+      "etc/group",
+      "etc/hostname",
+      "etc/hosts",
+      "etc/inittab",
+      "etc/modules",
+      "etc/mtab",
+      "etc/nsswitch.conf",
+      "etc/passwd",
+      "etc/profile",
+      "etc/protocols",
+      "etc/services",
+      "etc/shadow",
+      "etc/shells",
+      "etc/sysctl.conf"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "alpine-keys@2.6-r0",
+     "Name": "alpine-keys",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-keys@2.6-r0?arch=x86_64&distro=3.24.4",
+      "UID": "cb1f6c8fa74713e0"
+     },
+     "Version": "2.6-r0",
+     "Arch": "x86_64",
+     "SrcName": "alpine-keys",
+     "SrcVersion": "2.6-r0",
+     "Licenses": [
+      "MIT"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:d8d6b80e53c059a77e4915da78ba964f3ffea240",
+     "InstalledFiles": [
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "etc/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub",
+      "usr/share/apk/keys/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub",
+      "usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-58199dcc.rsa.pub",
+      "usr/share/apk/keys/aarch64/alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub",
+      "usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+      "usr/share/apk/keys/armhf/alpine-devel@lists.alpinelinux.org-616a9724.rsa.pub",
+      "usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-524d27bb.rsa.pub",
+      "usr/share/apk/keys/armv7/alpine-devel@lists.alpinelinux.org-616adfeb.rsa.pub",
+      "usr/share/apk/keys/loongarch64/alpine-devel@lists.alpinelinux.org-66ba20fe.rsa.pub",
+      "usr/share/apk/keys/mips64/alpine-devel@lists.alpinelinux.org-5e69ca50.rsa.pub",
+      "usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-58cbb476.rsa.pub",
+      "usr/share/apk/keys/ppc64le/alpine-devel@lists.alpinelinux.org-616abc23.rsa.pub",
+      "usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-60ac2099.rsa.pub",
+      "usr/share/apk/keys/riscv64/alpine-devel@lists.alpinelinux.org-616db30d.rsa.pub",
+      "usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-58e4f17d.rsa.pub",
+      "usr/share/apk/keys/s390x/alpine-devel@lists.alpinelinux.org-616ac3bc.rsa.pub",
+      "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-5243ef4b.rsa.pub",
+      "usr/share/apk/keys/x86/alpine-devel@lists.alpinelinux.org-61666e3f.rsa.pub",
+      "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-4a6a0840.rsa.pub",
+      "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-5261cecb.rsa.pub",
+      "usr/share/apk/keys/x86_64/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "alpine-release@3.24.4-r0",
+     "Name": "alpine-release",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/alpine-release@3.24.4-r0?arch=x86_64&distro=3.24.4",
+      "UID": "15b8e9817f0698d8"
+     },
+     "Version": "3.24.4-r0",
+     "Arch": "x86_64",
+     "SrcName": "alpine-base",
+     "SrcVersion": "3.24.4-r0",
+     "Licenses": [
+      "MIT"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "alpine-keys@2.6-r0"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:87bf87b1072870b784437d26bbbb7ab4df851590",
+     "InstalledFiles": [
+      "etc/alpine-release",
+      "etc/issue",
+      "etc/os-release",
+      "etc/secfixes.d/alpine",
+      "usr/lib/os-release"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "apk-tools@3.0.9-r0",
+     "Name": "apk-tools",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/apk-tools@3.0.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "cee1f7d4978ea6b0"
+     },
+     "Version": "3.0.9-r0",
+     "Arch": "x86_64",
+     "SrcName": "apk-tools",
+     "SrcVersion": "3.0.9-r0",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "ca-certificates-bundle@20261020-r0",
+      "libapk@3.0.9-r0",
+      "libcrypto3@3.5.9-r0",
+      "musl@1.2.6-r3",
+      "zlib@1.3.2-r1"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:27bc7866754fcf6b1eb12774b5c8e6c0842390d6",
+     "InstalledFiles": [
+      "sbin/apk"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "busybox@1.37.0-r31",
+     "Name": "busybox",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "fc424f8052296b79"
+     },
+     "Version": "1.37.0-r31",
+     "Arch": "x86_64",
+     "SrcName": "busybox",
+     "SrcVersion": "1.37.0-r31",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "S\u00f6ren Tempel <soeren+alpine@soeren-tempel.net>",
+     "DependsOn": [
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:b5405ebc02f7dd8be95b6265c54b243d5456ab8f",
+     "InstalledFiles": [
+      "bin/busybox",
+      "etc/securetty",
+      "etc/busybox-paths.d/busybox",
+      "etc/logrotate.d/acpid",
+      "etc/network/if-up.d/dad",
+      "etc/udhcpc/udhcpc.conf",
+      "usr/share/udhcpc/default.script"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "busybox-binsh@1.37.0-r31",
+     "Name": "busybox-binsh",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "1ec8a3d5d2b63297"
+     },
+     "Version": "1.37.0-r31",
+     "Arch": "x86_64",
+     "SrcName": "busybox",
+     "SrcVersion": "1.37.0-r31",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "S\u00f6ren Tempel <soeren+alpine@soeren-tempel.net>",
+     "DependsOn": [
+      "busybox@1.37.0-r31"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:5cbd14acc6f1804c5bac6c77dc2c492f010b0fc7",
+     "InstalledFiles": [
+      "bin/sh"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "ca-certificates-bundle@20261020-r0",
+     "Name": "ca-certificates-bundle",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/ca-certificates-bundle@20261020-r0?arch=x86_64&distro=3.24.4",
+      "UID": "a70608abcaf07d7a"
+     },
+     "Version": "20261020-r0",
+     "Arch": "x86_64",
+     "SrcName": "ca-certificates",
+     "SrcVersion": "20261020-r0",
+     "Licenses": [
+      "MPL-2.0",
+      "MIT"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:7c6e635f86aafb46cb3b015d8505b3a5f61156bd",
+     "InstalledFiles": [
+      "etc/ssl/cert.pem",
+      "etc/ssl/certs/ca-certificates.crt",
+      "etc/ssl1.1/cert.pem",
+      "etc/ssl1.1/certs"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libapk@3.0.9-r0",
+     "Name": "libapk",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libapk@3.0.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "2a1befcdcd392822"
+     },
+     "Version": "3.0.9-r0",
+     "Arch": "x86_64",
+     "SrcName": "apk-tools",
+     "SrcVersion": "3.0.9-r0",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "libcrypto3@3.5.9-r0",
+      "libssl3@3.5.9-r0",
+      "musl@1.2.6-r3",
+      "zlib@1.3.2-r1"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:a94f4d7f67ee47ba5c5185864af1d4b16113c598",
+     "InstalledFiles": [
+      "usr/lib/libapk.so.3.0.0"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libcrypto3@3.5.9-r0",
+     "Name": "libcrypto3",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "Version": "3.5.9-r0",
+     "Arch": "x86_64",
+     "SrcName": "openssl",
+     "SrcVersion": "3.5.9-r0",
+     "Licenses": [
+      "Apache-2.0"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:1c0dee9734cf22fc97cdd181913bbd710e6dfb08",
+     "InstalledFiles": [
+      "etc/ssl/ct_log_list.cnf",
+      "etc/ssl/ct_log_list.cnf.dist",
+      "etc/ssl/openssl.cnf",
+      "etc/ssl/openssl.cnf.dist",
+      "usr/lib/libcrypto.so.3",
+      "usr/lib/engines-3/afalg.so",
+      "usr/lib/engines-3/capi.so",
+      "usr/lib/engines-3/loader_attic.so",
+      "usr/lib/engines-3/padlock.so",
+      "usr/lib/ossl-modules/legacy.so"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "libssl3@3.5.9-r0",
+     "Name": "libssl3",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "Version": "3.5.9-r0",
+     "Arch": "x86_64",
+     "SrcName": "openssl",
+     "SrcVersion": "3.5.9-r0",
+     "Licenses": [
+      "Apache-2.0"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "libcrypto3@3.5.9-r0",
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:20c4c90ea9d20a9dd3a04deadf2c6c4f64233643",
+     "InstalledFiles": [
+      "usr/lib/libssl.so.3"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "musl@1.2.6-r3",
+     "Name": "musl",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/musl@1.2.6-r3?arch=x86_64&distro=3.24.4",
+      "UID": "43d4b05c5472a58c"
+     },
+     "Version": "1.2.6-r3",
+     "Arch": "x86_64",
+     "SrcName": "musl",
+     "SrcVersion": "1.2.6-r3",
+     "Licenses": [
+      "MIT"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:770e8304d958dced98d76997df9e8fa1db5ca32f",
+     "InstalledFiles": [
+      "lib/ld-musl-x86_64.so.1",
+      "lib/libc.musl-x86_64.so.1"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "musl-utils@1.2.6-r3",
+     "Name": "musl-utils",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/musl-utils@1.2.6-r3?arch=x86_64&distro=3.24.4",
+      "UID": "1bd73db44d355699"
+     },
+     "Version": "1.2.6-r3",
+     "Arch": "x86_64",
+     "SrcName": "musl",
+     "SrcVersion": "1.2.6-r3",
+     "Licenses": [
+      "MIT",
+      "BSD-2-Clause",
+      "GPL-2.0-or-later"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.2.6-r3",
+      "scanelf@1.3.9-r1"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:51372daafb234646960eca4d7a13f706324f24d6",
+     "InstalledFiles": [
+      "sbin/ldconfig",
+      "usr/bin/getconf",
+      "usr/bin/getent",
+      "usr/bin/iconv",
+      "usr/bin/ldd"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "scanelf@1.3.9-r1",
+     "Name": "scanelf",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/scanelf@1.3.9-r1?arch=x86_64&distro=3.24.4",
+      "UID": "f832b0b0d6c76e18"
+     },
+     "Version": "1.3.9-r1",
+     "Arch": "x86_64",
+     "SrcName": "pax-utils",
+     "SrcVersion": "1.3.9-r1",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:013f903d0ba219673aebbdd04f74bb5ed82b01f0",
+     "InstalledFiles": [
+      "usr/bin/scanelf"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "ssl_client@1.37.0-r31",
+     "Name": "ssl_client",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "3e7a1baa8bc3bfe0"
+     },
+     "Version": "1.37.0-r31",
+     "Arch": "x86_64",
+     "SrcName": "busybox",
+     "SrcVersion": "1.37.0-r31",
+     "Licenses": [
+      "GPL-2.0-only"
+     ],
+     "Maintainer": "S\u00f6ren Tempel <soeren+alpine@soeren-tempel.net>",
+     "DependsOn": [
+      "libcrypto3@3.5.9-r0",
+      "libssl3@3.5.9-r0",
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:c220f4a5125a313af733e98def94132bb1e9d40d",
+     "InstalledFiles": [
+      "usr/bin/ssl_client"
+     ],
+     "AnalyzedBy": "apk"
+    },
+    {
+     "ID": "zlib@1.3.2-r1",
+     "Name": "zlib",
+     "Identifier": {
+      "PURL": "pkg:apk/alpine/zlib@1.3.2-r1?arch=x86_64&distro=3.24.4",
+      "UID": "926381dc853769fb"
+     },
+     "Version": "1.3.2-r1",
+     "Arch": "x86_64",
+     "SrcName": "zlib",
+     "SrcVersion": "1.3.2-r1",
+     "Licenses": [
+      "Zlib"
+     ],
+     "Maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+     "DependsOn": [
+      "musl@1.2.6-r3"
+     ],
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "Digest": "sha1:4f525c8cc204f84b8b4ca40db3be389958f056c6",
+     "InstalledFiles": [
+      "usr/lib/libz.so.1",
+      "usr/lib/libz.so.1.3.2"
+     ],
+     "AnalyzedBy": "apk"
+    }
+   ],
+   "Vulnerabilities": [
+    {
+     "VulnerabilityID": "CVE-2026-140044",
+     "PkgID": "busybox@1.37.0-r31",
+     "PkgName": "busybox",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/busybox@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "fc424f8052296b79"
+     },
+     "InstalledVersion": "1.37.0-r31",
+     "FixedVersion": "1.37.0-r32",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-140044",
+     "Fingerprint": "sha256:5d9ddc34621912b9d6fa4802a4089385cc5868d501fb83d26b361ae3b1bfc2bf",
+     "Title": "busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root",
+     "Description": "Alpine Linux busybox-extras-openrc 1.38.0-r8 starts BusyBox httpd without an explicit document root ",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-552"
+     ],
+     "PublishedDate": "2026-12-01T18:17:26.577Z",
+     "LastModifiedDate": "2026-12-01T22:17:59.123Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-140044",
+     "PkgID": "busybox-binsh@1.37.0-r31",
+     "PkgName": "busybox-binsh",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/busybox-binsh@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "1ec8a3d5d2b63297"
+     },
+     "InstalledVersion": "1.37.0-r31",
+     "FixedVersion": "1.37.0-r32",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-140044",
+     "Fingerprint": "sha256:5656effd10130ba9dc427090b666da4dc7807c200cba4f36ea48a6a98844cfcc",
+     "Title": "busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root",
+     "Description": "Alpine Linux busybox-extras-openrc 1.38.0-r8 starts BusyBox httpd without an explicit document root ",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-552"
+     ],
+     "PublishedDate": "2026-12-01T18:17:26.577Z",
+     "LastModifiedDate": "2026-12-01T22:17:59.123Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107494",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107494",
+     "Fingerprint": "sha256:0701503c5724ed28dd9122a3b933f71c42733eaddb118b5e6bdd571718860a29",
+     "Title": "openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing",
+     "Description": "Issue summary: The QUIC stack queues a RETIRE_CONNECTION_ID frame also for\nretransmitted NEW_CONNECT",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-770"
+     ],
+     "PublishedDate": "2026-11-18T12:17:01.347Z",
+     "LastModifiedDate": "2026-11-24T12:17:15.133Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-124709",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-124709",
+     "Fingerprint": "sha256:4d433648675eabc6239de9b62ba83820476fc78516960e99876226b08265e043",
+     "Title": "openssl: openssl: Denial of Service via memory leak in QUIC stream handling",
+     "Description": "Issue summary: A QUIC server that rejects a stream opened by the peer may\nretain that stream's state",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-401"
+     ],
+     "PublishedDate": "2026-11-17T09:17:27.227Z",
+     "LastModifiedDate": "2026-11-17T22:17:22.377Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107496",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107496",
+     "Fingerprint": "sha256:3e580e4f280120e9fc28e8152cb6e8fd99d4b49a4c150c35c74b314bb3639b50",
+     "Title": "openssl: openssl: Denial of Service via crafted EC certificate in CMS encryption",
+     "Description": "Issue summary: Encrypting a CMS message to an EC certificate whose group order\nis 1 may cause CMS_en",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-835"
+     ],
+     "PublishedDate": "2026-11-10T19:18:02.583Z",
+     "LastModifiedDate": "2026-11-16T19:17:24.6Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-120666",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-120666",
+     "Fingerprint": "sha256:8b640e574443b398103532597d4516850214cee2546cf86563e37a2540d96253",
+     "Title": "Issue summary: An application that passes additional authenticated dat ...",
+     "Description": "Issue summary: An application that passes additional authenticated data to\nEVP_EncryptUpdate() or EV",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-345"
+     ],
+     "PublishedDate": "2026-12-01T17:17:20.363Z",
+     "LastModifiedDate": "2026-12-01T17:17:20.363Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-121482",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-121482",
+     "Fingerprint": "sha256:8539ee32b3095a305e22e5b8b37bac82b1396138137f68a8993c5d38052cd64e",
+     "Title": "openssl: openssl: Denial of Service via crafted CMS or PKCS#7 SignedData message",
+     "Description": "Issue summary: Verifying a maliciously crafted CMS or PKCS#7 SignedData\nmessage with CRL checking en",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-407",
+      "CWE-400"
+     ],
+     "PublishedDate": "2026-11-18T12:17:04.423Z",
+     "LastModifiedDate": "2026-11-24T12:17:17.953Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-84786",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-84786",
+     "Fingerprint": "sha256:7f2f9a2e9e85f8371d6ba21abe746e62f2e2116b8c2832ee344b3e83b9ff5c20",
+     "Title": "openssl: OpenSSL: Denial of Service via NULL pointer dereference during DANE TLSA record processing",
+     "Description": "Issue summary: A DANE-enabled TLS client may crash by dereferencing a NULL\npointer when processing a",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2026-11-18T12:17:23.473Z",
+     "LastModifiedDate": "2026-11-24T12:17:26.13Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-95691",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-95691",
+     "Fingerprint": "sha256:e547950952568c8b5d69d5a8e1f38fe3f3b0ed16c320e33103201cbf362f3b25",
+     "Title": "openssl: openssl: Denial of Service via overlapping QUIC CRYPTO frame processing",
+     "Description": "Issue summary: A retransmitted QUIC CRYPTO frame can release packet storage\nwhile the TLS record lay",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-416"
+     ],
+     "PublishedDate": "2026-11-10T19:21:39.377Z",
+     "LastModifiedDate": "2026-11-16T20:19:19.43Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-95692",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-95692",
+     "Fingerprint": "sha256:6d8ec0825bfddfdf58cfde8479be4853b72aeaa08d6cfe95a236ea0391dd8923",
+     "Title": "openssl: OpenSSL: Denial of Service via out-of-bounds read in AES-GCM-SIV",
+     "Description": "Issue summary: Setting an AES-GCM-SIV IV shorter than the expected nonce\nlength via EVP_CipherInit_e",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-125"
+     ],
+     "PublishedDate": "2026-11-10T19:21:39.53Z",
+     "LastModifiedDate": "2026-11-16T19:17:54.88Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107493",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107493",
+     "Fingerprint": "sha256:8a9c31d0857b1ef942d75276f62be7005ccbf8ef018895dfccaa4c4d7557aedc",
+     "Title": "openssl: openssl: Denial of Service via malformed PEM data in PEM_X509_INFO_read_bio_ex",
+     "Description": "Issue summary: When an application passes a stack to\nPEM_X509_INFO_read_bio_ex() to add entries to, ",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-416"
+     ],
+     "PublishedDate": "2026-11-17T09:17:25.87Z",
+     "LastModifiedDate": "2026-11-17T22:17:20.83Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-84785",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-84785",
+     "Fingerprint": "sha256:2a4f7876e71f511515cdb64c05ffddb794d89423bf371c98d95fbc9a083e826f",
+     "Title": "openssl: OpenSSL: Denial of Service via unbounded out-of-order QUIC stream fragment buffering",
+     "Description": "Issue summary: A QUIC peer that sends many small out-of-order STREAM fragments\nwhile withholding the",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-770"
+     ],
+     "PublishedDate": "2026-11-24T12:17:25.983Z",
+     "LastModifiedDate": "2026-11-30T17:18:57.517Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-88822",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-88822",
+     "Fingerprint": "sha256:9aa5bb395bdf23583d9cc10b03e1fd12f3d9a3fa7e0bd19181459dbb67cec7da",
+     "Title": "openssl: openssl: Information disclosure via uninitialized memory in QUIC peer detection",
+     "Description": "Issue summary: QUIC, when performing automated peer detection, may allow\nuninitialized stack data to",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-457"
+     ],
+     "PublishedDate": "2026-11-10T19:21:34.623Z",
+     "LastModifiedDate": "2026-11-16T20:19:17.693Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-88823",
+     "PkgID": "libcrypto3@3.5.9-r0",
+     "PkgName": "libcrypto3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libcrypto3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "3de134b31d66634f"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-88823",
+     "Fingerprint": "sha256:74b82eb23dff041119f34b62684212998bd10e569adc700d597ea5993382cca3",
+     "Title": "openssl: OpenSSL: Message authentication bypass via zero-length AAD update",
+     "Description": "Issue summary: The AES-GCM-SIV implementation treats a zero-length Additional\nAuthenticated Data (AA",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-325"
+     ],
+     "PublishedDate": "2026-11-10T19:21:34.847Z",
+     "LastModifiedDate": "2026-11-16T20:19:17.89Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107494",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107494",
+     "Fingerprint": "sha256:ce08cc59c1335afa051a0f8c297f9116e27fd4da2368f31b6f5dd868001b5032",
+     "Title": "openssl: OpenSSL: Denial of Service via unbounded QUIC frame queueing",
+     "Description": "Issue summary: The QUIC stack queues a RETIRE_CONNECTION_ID frame also for\nretransmitted NEW_CONNECT",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-770"
+     ],
+     "PublishedDate": "2026-11-18T12:17:01.347Z",
+     "LastModifiedDate": "2026-11-24T12:17:15.133Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-124709",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-124709",
+     "Fingerprint": "sha256:9265ad6bdb76c88c6543bc5237960cab81398c74e1e0c6fe958c91a1a5c52b1a",
+     "Title": "openssl: openssl: Denial of Service via memory leak in QUIC stream handling",
+     "Description": "Issue summary: A QUIC server that rejects a stream opened by the peer may\nretain that stream's state",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-401"
+     ],
+     "PublishedDate": "2026-11-17T09:17:27.227Z",
+     "LastModifiedDate": "2026-11-17T22:17:22.377Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107496",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107496",
+     "Fingerprint": "sha256:a13244c1c106c299ef323635e9e8bf9283e9e528936197424f56d2a2ca65f997",
+     "Title": "openssl: openssl: Denial of Service via crafted EC certificate in CMS encryption",
+     "Description": "Issue summary: Encrypting a CMS message to an EC certificate whose group order\nis 1 may cause CMS_en",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-835"
+     ],
+     "PublishedDate": "2026-11-10T19:18:02.583Z",
+     "LastModifiedDate": "2026-11-16T19:17:24.6Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-120666",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-120666",
+     "Fingerprint": "sha256:ff219cdd3a49b4340479d3e795389ed68248db69b324dc41668834693f359f73",
+     "Title": "Issue summary: An application that passes additional authenticated dat ...",
+     "Description": "Issue summary: An application that passes additional authenticated data to\nEVP_EncryptUpdate() or EV",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-345"
+     ],
+     "PublishedDate": "2026-12-01T17:17:20.363Z",
+     "LastModifiedDate": "2026-12-01T17:17:20.363Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-121482",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-121482",
+     "Fingerprint": "sha256:20d102dd21b12acd516f4a6c5930edb8aed49b595b226740505f5b9ac058f123",
+     "Title": "openssl: openssl: Denial of Service via crafted CMS or PKCS#7 SignedData message",
+     "Description": "Issue summary: Verifying a maliciously crafted CMS or PKCS#7 SignedData\nmessage with CRL checking en",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-407",
+      "CWE-400"
+     ],
+     "PublishedDate": "2026-11-18T12:17:04.423Z",
+     "LastModifiedDate": "2026-11-24T12:17:17.953Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-84786",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-84786",
+     "Fingerprint": "sha256:b04ae9f9c4a80071fbcedf7b61e2d25e4adaf1670c5cd0ff4a55d5cbdbbbf927",
+     "Title": "openssl: OpenSSL: Denial of Service via NULL pointer dereference during DANE TLSA record processing",
+     "Description": "Issue summary: A DANE-enabled TLS client may crash by dereferencing a NULL\npointer when processing a",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-476"
+     ],
+     "PublishedDate": "2026-11-18T12:17:23.473Z",
+     "LastModifiedDate": "2026-11-24T12:17:26.13Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-95691",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-95691",
+     "Fingerprint": "sha256:5d0e5c21cab93fc5b74af1cac1d78621670d16555c4e9a486d7ca0cb9e4246c3",
+     "Title": "openssl: openssl: Denial of Service via overlapping QUIC CRYPTO frame processing",
+     "Description": "Issue summary: A retransmitted QUIC CRYPTO frame can release packet storage\nwhile the TLS record lay",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-416"
+     ],
+     "PublishedDate": "2026-11-10T19:21:39.377Z",
+     "LastModifiedDate": "2026-11-16T20:19:19.43Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-95692",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-95692",
+     "Fingerprint": "sha256:498f7ed525251b92b3245e1be711eea1b7e01409791b21b0b25b519f2be0f42b",
+     "Title": "openssl: OpenSSL: Denial of Service via out-of-bounds read in AES-GCM-SIV",
+     "Description": "Issue summary: Setting an AES-GCM-SIV IV shorter than the expected nonce\nlength via EVP_CipherInit_e",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-125"
+     ],
+     "PublishedDate": "2026-11-10T19:21:39.53Z",
+     "LastModifiedDate": "2026-11-16T19:17:54.88Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-107493",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r2",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-107493",
+     "Fingerprint": "sha256:3827b02f08aa86d7af713774ecda24cc4da4152c0473393b1d0184dc05285b5e",
+     "Title": "openssl: openssl: Denial of Service via malformed PEM data in PEM_X509_INFO_read_bio_ex",
+     "Description": "Issue summary: When an application passes a stack to\nPEM_X509_INFO_read_bio_ex() to add entries to, ",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-416"
+     ],
+     "PublishedDate": "2026-11-17T09:17:25.87Z",
+     "LastModifiedDate": "2026-11-17T22:17:20.83Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-84785",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.10-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-84785",
+     "Fingerprint": "sha256:cef579cb1365442b9db228cca466652ba9d56f3d5ced6dfddb253f21cd5642b5",
+     "Title": "openssl: OpenSSL: Denial of Service via unbounded out-of-order QUIC stream fragment buffering",
+     "Description": "Issue summary: A QUIC peer that sends many small out-of-order STREAM fragments\nwhile withholding the",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-770"
+     ],
+     "PublishedDate": "2026-11-24T12:17:25.983Z",
+     "LastModifiedDate": "2026-11-30T17:18:57.517Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-88822",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-88822",
+     "Fingerprint": "sha256:e304011fcd22e35d69fbc448698b1576176a381269dc9fbe9284424db472d6ac",
+     "Title": "openssl: openssl: Information disclosure via uninitialized memory in QUIC peer detection",
+     "Description": "Issue summary: QUIC, when performing automated peer detection, may allow\nuninitialized stack data to",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-457"
+     ],
+     "PublishedDate": "2026-11-10T19:21:34.623Z",
+     "LastModifiedDate": "2026-11-16T20:19:17.693Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-88823",
+     "PkgID": "libssl3@3.5.9-r0",
+     "PkgName": "libssl3",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/libssl3@3.5.9-r0?arch=x86_64&distro=3.24.4",
+      "UID": "c5a60e84169f3215"
+     },
+     "InstalledVersion": "3.5.9-r0",
+     "FixedVersion": "3.5.9-r1",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-88823",
+     "Fingerprint": "sha256:c32db518c43ae54daff994140875bcb76da10a21f36a5601c09e1173ab62fe6e",
+     "Title": "openssl: OpenSSL: Message authentication bypass via zero-length AAD update",
+     "Description": "Issue summary: The AES-GCM-SIV implementation treats a zero-length Additional\nAuthenticated Data (AA",
+     "Severity": "LOW",
+     "CweIDs": [
+      "CWE-325"
+     ],
+     "PublishedDate": "2026-11-10T19:21:34.847Z",
+     "LastModifiedDate": "2026-11-16T20:19:17.89Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-140044",
+     "PkgID": "ssl_client@1.37.0-r31",
+     "PkgName": "ssl_client",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/ssl_client@1.37.0-r31?arch=x86_64&distro=3.24.4",
+      "UID": "3e7a1baa8bc3bfe0"
+     },
+     "InstalledVersion": "1.37.0-r31",
+     "FixedVersion": "1.37.0-r32",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-140044",
+     "Fingerprint": "sha256:8e0ad507d2e6a45b25a0a191617172f19b9a6eaf28771fd6e0e8e28ec2350ef5",
+     "Title": "busybox: BusyBox: Information disclosure via unconfigured HTTP daemon document root",
+     "Description": "Alpine Linux busybox-extras-openrc 1.38.0-r8 starts BusyBox httpd without an explicit document root ",
+     "Severity": "HIGH",
+     "CweIDs": [
+      "CWE-552"
+     ],
+     "PublishedDate": "2026-12-01T18:17:26.577Z",
+     "LastModifiedDate": "2026-12-01T22:17:59.123Z"
+    },
+    {
+     "VulnerabilityID": "CVE-2026-4738",
+     "PkgID": "zlib@1.3.2-r1",
+     "PkgName": "zlib",
+     "PkgIdentifier": {
+      "PURL": "pkg:apk/alpine/zlib@1.3.2-r1?arch=x86_64&distro=3.24.4",
+      "UID": "926381dc853769fb"
+     },
+     "InstalledVersion": "1.3.2-r1",
+     "FixedVersion": "1.4-r0",
+     "Status": "fixed",
+     "Layer": {
+      "Digest": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17",
+      "DiffID": "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"
+     },
+     "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-4738",
+     "Fingerprint": "sha256:f75e41a4943c27832f9746b5885199cba074b035c902f1712580ffa942470112",
+     "Title": "Improper Restriction of Operations within the Bounds of a Memory Buffe ...",
+     "Description": "Improper Restriction of Operations within the Bounds of a Memory Buffer vulnerability in OSGeo gdal ",
+     "Severity": "MEDIUM",
+     "CweIDs": [
+      "CWE-119"
+     ],
+     "PublishedDate": "2026-03-24T04:17:29Z",
+     "LastModifiedDate": "2026-06-17T10:57:09.03Z"
+    }
+   ]
+  },
+  {
+   "Target": "/app/config.env",
+   "Class": "secret",
+   "Secrets": [
+    {
+     "RuleID": "github-pat",
+     "Category": "GitHub",
+     "Severity": "CRITICAL",
+     "Title": "GitHub Personal Access Token",
+     "StartLine": 1,
+     "EndLine": 1,
+     "Code": {
+      "Lines": [
+       {
+        "Number": 1,
+        "Content": "GITHUB_TOKEN=__SECRET__",
+        "IsCause": true,
+        "Annotation": "",
+        "Truncated": false,
+        "Highlighted": "GITHUB_TOKEN=__SECRET__",
+        "FirstCause": true,
+        "LastCause": true
+       },
+       {
+        "Number": 2,
+        "Content": "",
+        "IsCause": false,
+        "Annotation": "",
+        "Truncated": false,
+        "FirstCause": false,
+        "LastCause": false
+       }
+      ]
+     },
+     "Match": "GITHUB_TOKEN=__SECRET__",
+     "Layer": {
+      "Digest": "sha256:26b7c99b9be43920193619decf6431306a0972ed6211ed9095a0961dc9c26a05",
+      "DiffID": "sha256:a3d94231b22419454fdb706bed0d26983929a02ddd79ff87052ce0fc99165cde",
+      "CreatedBy": "true"
+     },
+     "Offset": 13
+    }
+   ]
+  }
+ ]
+}

@@ -57,6 +57,8 @@ export type DockerFilters = Record<string, string[]>;
 
 export interface DockerImage {
   inspect(): Promise<Json>;
+  /** GET /images/{id}/get: the image as a tar stream (docker save). */
+  get(): Promise<NodeJS.ReadableStream>;
   history(): Promise<Json[]>;
   remove(opts: { force: boolean; noprune: boolean }): Promise<Json[]>;
 }

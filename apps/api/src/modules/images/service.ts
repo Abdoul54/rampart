@@ -45,6 +45,8 @@ export class ImageService {
   readonly #clients: DockerClients;
   readonly #selfId: string | null;
   readonly jobs: PullJobs;
+  /** After a successful pull (the scanner queues the image first). */
+  onPulled: (envId: string, imageId: string, ref: string, actor: { id: string }) => void = () => {};
 
   constructor(deps: { db: Db; environments: EnvironmentService; clients: DockerClients; jobs: PullJobs; selfContainerId: string | null }) {
     this.#db = deps.db;
@@ -234,6 +236,13 @@ export class ImageService {
           outcome: job.status === "succeeded" ? "success" : "error",
         },
       });
+      if (job.status === "succeeded" && imageId) {
+        try {
+          this.onPulled(envId, imageId, ref.display, { id: actor.id });
+        } catch {
+          // Scanning is best effort here: the daily sweep catches it.
+        }
+      }
     };
 
     const job = this.jobs.start({

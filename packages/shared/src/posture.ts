@@ -19,7 +19,7 @@ export type AcceptFindingInput = z.infer<typeof acceptFindingSchema>;
 
 export const revokeAcceptanceSchema = z.object({ reason: z.string().trim().max(1000).optional() });
 
-const csv = <T extends string>(values: readonly [T, ...T[]]) =>
+export const csvOf = <T extends string>(values: readonly [T, ...T[]]) =>
   z
     .string()
     .optional()
@@ -36,8 +36,8 @@ const csv = <T extends string>(values: readonly [T, ...T[]]) =>
     });
 
 export const findingsQuerySchema = z.object({
-  severity: csv(FINDING_SEVERITIES),
-  status: csv(FINDING_STATUSES),
+  severity: csvOf(FINDING_SEVERITIES),
+  status: csvOf(FINDING_STATUSES),
   rule: z.string().regex(/^BH-[A-Z]\d{3}$/).optional(),
   /** Compose project name. */
   stack: z.string().max(255).optional(),

@@ -18,6 +18,7 @@ import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
 import { useCan } from "@/lib/permissions";
 import { ContainerActionsMenu } from "./actions";
 import { SubjectFindings } from "@/components/posture/subject-findings";
+import { ImageCveSummary } from "@/components/vulnerabilities/image-cve-summary";
 import { LogsTab } from "./logs-tab";
 import { ContainerStateLabel } from "./status";
 import { TerminalTab } from "./terminal-tab";
@@ -65,10 +66,11 @@ function StatsStrip({ stats }: { stats: ContainerStats }) {
   );
 }
 
-function OverviewTab({ c }: { c: ContainerDetail }) {
+function OverviewTab({ envId, c }: { envId: string; c: ContainerDetail }) {
   const cpus = c.resources.nanoCpus ? c.resources.nanoCpus / 1e9 : 0;
   return (
     <div className="flex flex-col">
+      <ImageCveSummary envId={envId} imageId={c.imageId} />
       <Section title="Ports">
         {c.ports.length === 0 ? <Row label="Published">{<Muted>None</Muted>}</Row> : <Row label="Published" mono>{formatPorts(c.ports)}</Row>}
       </Section>
@@ -306,7 +308,7 @@ export function ContainerDetailView({
             ))}
           </TabsList>
           <TabsContent value="overview">
-            <OverviewTab c={c} />
+            <OverviewTab envId={envId} c={c} />
           </TabsContent>
           {canPosture && (
             <TabsContent value="findings">

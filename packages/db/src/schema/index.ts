@@ -6,3 +6,4 @@ export * from "./environments.ts";
 export * from "./posture.ts";
 export * from "./rbac.ts";
 export * from "./stacks.ts";
+export * from "./scans.ts";
