@@ -53,8 +53,8 @@ Maintainers only.
 
 | Tag | Moves? |
 | --- | --- |
-| `0.1.0` | Never: the release as built at the tag |
-| `0.1.0-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
+| `0.1.1` | Never: the release as built at the tag |
+| `0.1.1-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
 | `0.1` | Yes: the newest of the above for the newest patch. Docs and `compose.yml` use it |
 
 There is no `:latest`: Rampart's own posture rules flag it.

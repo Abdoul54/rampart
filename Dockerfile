@@ -3,7 +3,7 @@
 # Rampart: one image, linux/amd64 and linux/arm64.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) -t ghcr.io/abdoul54/rampart:0.1.0 .
+#     --build-arg VERSION=0.1.1 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/abdoul54/rampart:0.1.1 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
