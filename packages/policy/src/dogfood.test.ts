@@ -31,7 +31,7 @@ describe("dogfood: the recommended compose.yml", () => {
     const minor = version.split(".").slice(0, 2).join(".");
     expect(minor).toMatch(/^\d+\.\d+$/);
     // Docker Hub is the primary address (GHCR is an identical mirror, documented in compose.yml).
-    expect(project.services.map((s) => s.image)).toEqual([`docker.io/abdoul54/rampart:${minor}`, `docker.io/abdoul54/rampart-socket-proxy:${minor}`]);
+    expect(project.services.map((s) => s.image)).toEqual([`docker.io/lo119/rampart:${minor}`, `docker.io/lo119/rampart-socket-proxy:${minor}`]);
     const local = normalizeCompose(raw, {
       project: "rampart",
       env: { DOCKER_GID: "999", RAMPART_IMAGE: "rampart:dev", RAMPART_PROXY_IMAGE: "rampart-socket-proxy:dev" },

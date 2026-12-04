@@ -2,10 +2,13 @@
 // tag, grouped, then the published images and how to verify them. Used by
 // release.yml (github-release job); no dependencies, git only (no shell).
 //
-//   TAG=v0.1.1 REGISTRIES="docker.io/abdoul54 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
+//   TAG=v0.1.2 REGISTRIES="docker.io/lo119 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
 //   GITHUB_REPOSITORY=Abdoul54/rampart node scripts/release-notes.mjs
 //
 // TO=<ref> reads commits up to another ref (e.g. HEAD before the tag exists).
+// SINCE=<tag> starts from that tag instead of the previous one (release.yml passes
+// the previous published GitHub Release, so a tag that was never released, like
+// v0.1.1, doesn't hide its commits).
 import { execFileSync } from "node:child_process";
 
 const env = process.env;
@@ -19,14 +22,14 @@ const minor = version.split(".").slice(0, 2).join(".");
 const repo = env.GITHUB_REPOSITORY ?? "Abdoul54/rampart";
 const server = env.GITHUB_SERVER_URL ?? "https://github.com";
 // The first registry is the primary address; the others are mirrors with identical digests.
-const registries = (env.REGISTRIES ?? `docker.io/abdoul54 ghcr.io/${repo.split("/")[0].toLowerCase()}`).split(/\s+/).filter(Boolean);
+const registries = (env.REGISTRIES ?? `docker.io/lo119 ghcr.io/${repo.split("/")[0].toLowerCase()}`).split(/\s+/).filter(Boolean);
 const [primary, ...mirrors] = registries;
 const digests = { rampart: env.RAMPART_DIGEST || "sha256:<digest>", "rampart-socket-proxy": env.PROXY_DIGEST || "sha256:<digest>" };
 const to = env.TO ?? tag;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-let from = null;
-try {
+let from = env.SINCE || null;
+if (!from) try {
   from = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*", `${to}^`);
 } catch {
   // First release: every commit.

@@ -4,11 +4,19 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.1.2 (2026-12-04)
+
+### Fixed
+
+- Fix Docker Hub namespace (lo119): images are `docker.io/lo119/rampart` and `docker.io/lo119/rampart-socket-proxy`, and `compose.yml`, the docs and the release workflow use them. GHCR (`ghcr.io/abdoul54/…`) and the GitHub repository (`Abdoul54/rampart`) are unchanged.
+
 ## 0.1.1 (2026-12-04)
+
+> **Not published to Docker Hub.** The release used the wrong Docker Hub namespace (`abdoul54` instead of `lo119`) and stopped before pushing anything, so 0.1.1 has no images in either registry and no GitHub Release. Its changes ship in 0.1.2.
 
 ### Added
 
-- Images are now also published to Docker Hub: `docker.io/abdoul54/rampart` and `docker.io/abdoul54/rampart-socket-proxy`. Docker Hub is now the primary address in `compose.yml` and the docs. GHCR (`ghcr.io/abdoul54/…`) stays as an identical mirror, with the same digests and signatures, for anyone who hits Docker Hub's pull rate limits.
+- Images are now also published to Docker Hub (namespace: see 0.1.2). Docker Hub is now the primary address in `compose.yml` and the docs. GHCR (`ghcr.io/abdoul54/…`) stays as an identical mirror, with the same digests and signatures, for anyone who hits Docker Hub's pull rate limits.
 - The images are signed in both registries, and the release checks that both serve the same digest. Provenance and SBOM attestations are keyed by digest, so `gh attestation verify` works with either registry.
 - Docker Hub repository descriptions are generated from `DOCKERHUB.md`.
 
