@@ -92,6 +92,28 @@ if (!proxy) throw new Error("no socket-proxy container: is compose.yml the recom
 pass(`own container detected: ${self.name} (${self.image})`);
 
 // 3. Scan the images we ship --------------------------------------------------
+// On a fresh data volume Rampart downloads the Trivy DB (~1 GB) after it starts,
+// and a scan that runs before the DB is there fails ("Downloading the
+// vulnerability database…"). Wait for the scanner as an admin would, and report
+// the download's own error if it fails. (--seed-trivy-db skips the download.)
+async function waitForScanner() {
+  console.log("[dogfood] scanner");
+  const started = Date.now();
+  let said = "";
+  for (;;) {
+    const { scanner } = await api("/api/scanner/status");
+    if (!scanner.unavailable) {
+      pass(`scanner ready: Trivy ${scanner.trivy.version}, DB ${scanner.db.updatedAt} (waited ${Math.round((Date.now() - started) / 1000)} s)`);
+      return;
+    }
+    if (scanner.trivy.error) throw new Error(`Trivy unusable: ${scanner.trivy.error}`);
+    if (scanner.db.state === "error") throw new Error(`Trivy DB download failed: ${scanner.db.error}`);
+    if (scanner.unavailable !== said) console.log(`  ${(said = scanner.unavailable)}`);
+    if (Date.now() - started > SCAN_TIMEOUT_MS) throw new Error(`scanner not ready after ${SCAN_TIMEOUT_MS / 60_000} min: ${scanner.unavailable}`);
+    await sleep(5000);
+  }
+}
+
 async function scan(c) {
   console.log(`[dogfood] scanning ${c.image} (${c.imageId.slice(7, 19)})`);
   const started = Date.now();
@@ -154,6 +176,7 @@ async function gateImage(c) {
     for (const s of secrets) console.log(`         ${s.ruleId} ${s.path}`);
   }
 }
+await waitForScanner();
 await gateImage(self);
 await gateImage(proxy);
 
