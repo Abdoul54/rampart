@@ -1,4 +1,4 @@
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import { writeAudit } from "../audit/service.ts";
 import { type DockerClients, withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";

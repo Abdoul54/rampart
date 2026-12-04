@@ -1,4 +1,4 @@
-import { createDb, IN_MEMORY, runMigrations, schema } from "@bulkhead/db";
+import { createDb, IN_MEMORY, runMigrations, schema } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 import { requirePermission } from "../../lib/rbac.ts";
 import { createHarness, type Harness, PASSWORD, TEST_IP } from "../../test/harness.ts";

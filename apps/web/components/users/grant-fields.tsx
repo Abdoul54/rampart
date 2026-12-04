@@ -1,7 +1,7 @@
 "use client";
 
-import { type GrantInput, ROLE_DEFINITIONS, ROLES, type Role } from "@bulkhead/shared";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
+import { type GrantInput, ROLE_DEFINITIONS, ROLES, type Role } from "@rampart/shared";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { useQuery } from "@tanstack/react-query";
 import { environmentsQuery } from "@/lib/environments";
 import { ROLE_LABEL } from "@/lib/users";

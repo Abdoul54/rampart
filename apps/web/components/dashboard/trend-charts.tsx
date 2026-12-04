@@ -4,13 +4,13 @@ import {
   addDays,
   FINDING_SEVERITIES,
   type PostureSnapshot,
-} from "@bulkhead/shared";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+} from "@rampart/shared";
+import { Spinner } from "@rampart/ui/components/spinner";
 import {
   ToggleGroup,
   ToggleGroupItem,
-} from "@bulkhead/ui/components/toggle-group";
-import { cn } from "@bulkhead/ui/lib/utils";
+} from "@rampart/ui/components/toggle-group";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { formatDay, trendQuery } from "@/lib/dashboard";

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ContainerAction, ContainerSummary } from "@bulkhead/shared";
+import type { ContainerAction, ContainerSummary } from "@rampart/shared";
 import {
   Command,
   CommandDialog,
@@ -10,7 +10,7 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-} from "@bulkhead/ui/components/command";
+} from "@rampart/ui/components/command";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BoxIcon,
@@ -45,20 +45,20 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useContainerActions } from "@/components/containers/actions";
 import { StatusDot } from "@/components/environments/status";
-import { toast } from "@bulkhead/ui/components/toast";
+import { toast } from "@rampart/ui/components/toast";
 import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
 import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
 import { stacksQuery } from "@/lib/stacks";
 import { imagesQuery, networksQuery, volumesQuery } from "@/lib/resources";
-import { imageDisplayName } from "@bulkhead/shared";
-import { RULES } from "@bulkhead/policy";
+import { imageDisplayName } from "@rampart/shared";
+import { RULES } from "@rampart/policy";
 import { ApiRequestError } from "@/lib/api/errors";
 import { findingHref, findingsQuery, postureApi, postureKeys, SEVERITY_LABEL } from "@/lib/posture";
 import { cveHitsQuery, VULN_ID_PATTERN, vulnApi, vulnImageHref, vulnKeys } from "@/lib/vulnerabilities";
 
-export const OPEN_PALETTE_EVENT = "bulkhead:open-palette";
+export const OPEN_PALETTE_EVENT = "rampart:open-palette";
 
 export function openCommandPalette() {
   window.dispatchEvent(new Event(OPEN_PALETTE_EVENT));

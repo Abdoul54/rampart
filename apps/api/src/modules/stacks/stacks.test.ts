@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { appendAuditRow } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { appendAuditRow } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, errno, failingDocker, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -149,7 +149,7 @@ describe("creating and editing stacks", () => {
     engine.add({ name: "legacy-app-1", image: "x", labels: { "com.docker.compose.project": "legacy" } });
     const clash = await req("admin", "", { json: { name: "legacy", composeYaml: YAML } });
     expect(clash.status).toBe(409);
-    expect((await json(clash)).error.message).toContain("outside Bulkhead");
+    expect((await json(clash)).error.message).toContain("outside Rampart");
   });
 
   it("validates without saving, using the stored .env for an existing stack", async () => {
@@ -302,18 +302,18 @@ describe("compose jobs", () => {
     expect(h.auditRows().at(-1)).toMatchObject({ action: "stacks.job_finished", outcome: "error", metadata: { status: "failed" } });
   });
 
-  it("needs force to stop, redeploy or bring down a stack that runs Bulkhead", async () => {
+  it("needs force to stop, redeploy or bring down a stack that runs Rampart", async () => {
     const { engine, req, create, finished } = await setup();
-    const stack = await create("bulkhead");
+    const stack = await create("rampart");
     await req("admin", `/${stack.id}/deploy`, { json: {} });
     await finished(stack.id);
-    engine.add({ name: "bulkhead-app-1", image: "bulkhead", labels: { "com.docker.compose.project": "bulkhead", "bulkhead.self": "true" } });
+    engine.add({ name: "rampart-app-1", image: "rampart", labels: { "com.docker.compose.project": "rampart", "rampart.self": "true" } });
     expect((await json(await req("admin", `/${stack.id}`))).stack.containsSelf).toBe(true);
 
-    for (const [kind, body] of [["stop", {}], ["redeploy", {}], ["down", { confirmName: "bulkhead" }]] as const) {
+    for (const [kind, body] of [["stop", {}], ["redeploy", {}], ["down", { confirmName: "rampart" }]] as const) {
       const res = await req("admin", `/${stack.id}/${kind}`, { json: body });
       expect(res.status, kind).toBe(409);
-      expect((await json(res)).error.message).toContain("runs Bulkhead itself");
+      expect((await json(res)).error.message).toContain("runs Rampart itself");
     }
     expect((await req("admin", `/${stack.id}/start`, { json: {} })).status).toBe(202);
     await finished(stack.id);

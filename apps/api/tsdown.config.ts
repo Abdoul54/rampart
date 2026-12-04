@@ -12,7 +12,7 @@ export default defineConfig({
   sourcemap: true,
   dts: false,
   deps: {
-    alwaysBundle: [/^@bulkhead\//],
+    alwaysBundle: [/^@rampart\//],
   },
   copy: [{ from: "../../packages/db/drizzle", to: "dist" }],
 });

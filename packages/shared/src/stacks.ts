@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { JobInfo, JobMessage, JobStatus } from "./jobs.ts";
 
 /**
- * A stack is a compose project Bulkhead manages: its name is the compose
+ * A stack is a compose project Rampart manages: its name is the compose
  * project name (`-p`), so it follows compose's rules, kept lowercase.
  */
 export const STACK_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -105,12 +105,12 @@ export interface StackSummary {
   updatedAt: string;
   /** The saved file (or .env) differs from what was last deployed. */
   changedSinceDeploy: boolean;
-  /** One of its containers is Bulkhead itself: stop/down/redeploy need force. */
+  /** One of its containers is Rampart itself: stop/down/redeploy need force. */
   containsSelf: boolean;
   lastJob: StackJob | null;
 }
 
-/** A compose project on the host that Bulkhead didn't create. Read-only. */
+/** A compose project on the host that Rampart didn't create. Read-only. */
 export interface UnmanagedStack {
   name: string;
   status: StackStatus;

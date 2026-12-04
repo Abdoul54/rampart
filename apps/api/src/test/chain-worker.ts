@@ -2,7 +2,7 @@
 // to the same database file as the other workers. Run by Node directly (type
 // stripping), so keep it to erasable TypeScript.
 import { parentPort, workerData } from "node:worker_threads";
-import { appendAuditRow, createDb } from "@bulkhead/db";
+import { appendAuditRow, createDb } from "@rampart/db";
 
 const { path, rows, worker, barrier } = workerData as {
   path: string;

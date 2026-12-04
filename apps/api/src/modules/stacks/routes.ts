@@ -10,7 +10,7 @@ import {
   type StackJobKind,
   updateStackSchema,
   validateStackSchema,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";

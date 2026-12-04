@@ -1,10 +1,10 @@
-import { type Db, schema } from "@bulkhead/db";
-import { SETTINGS, type SettingKey, type Settings } from "@bulkhead/shared";
+import { type Db, schema } from "@rampart/db";
+import { SETTINGS, type SettingKey, type Settings } from "@rampart/shared";
 
 /**
  * Instance-wide settings (app_settings). Missing keys take their default from
  * SETTINGS, so a new install and an upgrade both start with the defaults.
- * Read on every request (2FA policy), so cached; Bulkhead is one process.
+ * Read on every request (2FA policy), so cached; Rampart is one process.
  */
 export class SettingsService {
   readonly #db: Db;

@@ -1,7 +1,7 @@
 "use client";
 
-import type { AuditEntryView } from "@bulkhead/shared";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import type { AuditEntryView } from "@rampart/shared";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";

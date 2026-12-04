@@ -1,12 +1,12 @@
 "use client";
 
 import "@xterm/xterm/css/xterm.css";
-import { EXEC_SHELLS, type ExecServerMessage, type ExecShell, execUserSchema } from "@bulkhead/shared";
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Field, FieldError, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
+import { EXEC_SHELLS, type ExecServerMessage, type ExecShell, execUserSchema } from "@rampart/shared";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Field, FieldError, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { TerminalSquareIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccessChangeHandler } from "@/lib/permissions";
@@ -15,15 +15,19 @@ import { CLOSE_REASON, wsUrl } from "@/lib/ws";
 type Ready = Extract<ExecServerMessage, { type: "ready" }>;
 type Phase = { kind: "idle" } | { kind: "connecting" } | { kind: "open"; ready: Ready; startedAt: number } | { kind: "ended"; message: string };
 
-/** Our tokens, for xterm (it can't read CSS variables). */
+/**
+ * Our tokens, for xterm (it can't read CSS variables). brightBlack is the muted
+ * text colour, not "disabled": programs print readable text in it (4.5:1 rule).
+ * The other ANSI colours belong to the program's output, not to our palette.
+ */
 const THEME = {
-  background: "#0f1011",
-  foreground: "#e4e5e8",
-  cursor: "#5e64e6",
-  cursorAccent: "#0f1011",
-  selectionBackground: "#2a2b2f",
-  black: "#08090a",
-  brightBlack: "#62666d",
+  background: "#0b0f15",
+  foreground: "#e6eaf0",
+  cursor: "#7357f6",
+  cursorAccent: "#0b0f15",
+  selectionBackground: "#243041",
+  black: "#06080c",
+  brightBlack: "#8c98aa",
   red: "#f2777a",
   brightRed: "#f2777a",
   green: "#3dcb8c",
@@ -36,7 +40,7 @@ const THEME = {
   brightMagenta: "#a78bfa",
   cyan: "#67c7d9",
   brightCyan: "#67c7d9",
-  white: "#e4e5e8",
+  white: "#e6eaf0",
   brightWhite: "#ffffff",
 };
 
@@ -207,7 +211,7 @@ export function TerminalTab({ envId, containerId, defaultUser }: { envId: string
           {phase.kind === "ended" && <span className="pb-1 text-sm text-muted-foreground">{phase.message}</span>}
         </div>
       ) : (
-        <div className="flex h-9 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground">
+        <div className="flex h-9 items-center gap-3 border-b border-row-divider px-4 text-xs text-muted-foreground">
           {open ? (
             <>
               <span className="font-mono text-foreground">{open.ready.shell}</span>

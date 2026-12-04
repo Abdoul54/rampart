@@ -1,8 +1,8 @@
 "use client";
 
-import type { StackDetail, StackJob } from "@bulkhead/shared";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@bulkhead/ui/components/tabs";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { StackDetail, StackJob } from "@rampart/shared";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components/tabs";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -44,7 +44,7 @@ function ServicesTab({ envId, stack }: { envId: string; stack: StackDetail }) {
         <div role="columnheader">Containers</div>
       </div>
       {stack.serviceList.map((svc) => (
-        <div key={svc.name} role="row" className={cn("grid min-h-10 items-center gap-3 border-b border-border px-4 py-2 text-sm", SERVICE_GRID)}>
+        <div key={svc.name} role="row" className={cn("grid min-h-10 items-center gap-3 border-b border-row-divider px-4 py-2 text-sm", SERVICE_GRID)}>
           <div role="gridcell" className="truncate font-mono text-[13px] text-foreground">
             {svc.name}
           </div>
@@ -143,7 +143,7 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
           </Link>
           <span className="text-muted-foreground">/</span>
           <h1 className="truncate font-mono text-sm text-foreground">{stack.name}</h1>
-          {stack.containsSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+          {stack.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
         </div>
         <div className="flex items-center gap-3">
           <StackStatusLabel status={stack.status} />

@@ -4,7 +4,7 @@ import type { AppEnv } from "./context.ts";
 import { AppError } from "./errors.ts";
 
 /**
- * Fixed-window, in-memory rate limit (Bulkhead runs as one process). Keyed by
+ * Fixed-window, in-memory rate limit (Rampart runs as one process). Keyed by
  * user when signed in, else by client IP. Place after the permission guard so
  * anonymous callers are rejected before they consume anything.
  */

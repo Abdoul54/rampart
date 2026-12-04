@@ -14,7 +14,7 @@
     "components": "@/components",
     "hooks": "@/hooks",
     "lib": "@/lib",
-    "utils": "@bulkhead/ui/lib/utils",
-    "ui": "@bulkhead/ui/components"
+    "utils": "@rampart/ui/lib/utils",
+    "ui": "@rampart/ui/components"
   }
 }

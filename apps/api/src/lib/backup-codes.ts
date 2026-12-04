@@ -14,10 +14,15 @@ import { createHmac } from "node:crypto";
  * A database leak therefore exposes no usable backup code.
  */
 const PREFIX = "hmac1:";
+/**
+ * Frozen: the HMAC key's domain string from before the rename to Rampart.
+ * Changing it would void every backup code already issued.
+ */
+export const BACKUP_CODE_DOMAIN = "bulkhead:2fa-backup-codes";
 
 export function backupCodeHasher(secret: string) {
   // Domain-separated from every other use of the auth secret.
-  const key = createHmac("sha256", secret).update("bulkhead:2fa-backup-codes").digest();
+  const key = createHmac("sha256", secret).update(BACKUP_CODE_DOMAIN).digest();
   const hashBackupCode = (code: string) =>
     `${PREFIX}${createHmac("sha256", key).update(code.trim()).digest("base64url")}`;
 

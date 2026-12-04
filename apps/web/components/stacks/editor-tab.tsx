@@ -1,12 +1,12 @@
 "use client";
 
-import { type ComposeCheckResult, envFileNames, type StackDetail, type StackIssue } from "@bulkhead/shared";
+import { type ComposeCheckResult, envFileNames, type StackDetail, type StackIssue } from "@rampart/shared";
 import { ComposeCheckDialog } from "@/components/posture/compose-findings";
 import { postureApi } from "@/lib/posture";
-import { Button } from "@bulkhead/ui/components/button";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { Textarea } from "@bulkhead/ui/components/textarea";
-import { toast } from "@bulkhead/ui/components/toast";
+import { Button } from "@rampart/ui/components/button";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { Textarea } from "@rampart/ui/components/textarea";
+import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -221,7 +221,7 @@ export function EditorTab({
   return (
     <div className="flex flex-col">
       {canManage ? (
-        <div className="flex h-10 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 items-center gap-2 border-b border-row-divider px-4 text-xs text-muted-foreground">
           {dirty ? <span className="text-severity-medium">Unsaved changes</span> : stack.changedSinceDeploy ? <span>Saved, not deployed yet</span> : <span>Matches what was last deployed</span>}
           {checked === "ok" && <span>· valid</span>}
           <span className="ml-auto flex items-center gap-2">

@@ -1,7 +1,7 @@
 "use client";
 
-import { can, type Me, type Permission } from "@bulkhead/shared";
-import { toast } from "@bulkhead/ui/components/toast";
+import { can, type Me, type Permission } from "@rampart/shared";
+import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext } from "react";

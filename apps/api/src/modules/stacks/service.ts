@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, type Db, eq, schema, type StackRow } from "@bulkhead/db";
+import { and, type Db, eq, schema, type StackRow } from "@rampart/db";
 import {
   type ComposeCheckResult,
   type ComposeAvailability,
@@ -20,7 +20,7 @@ import {
   type StackValidation,
   type UnmanagedStack,
   type UpdateStackInput,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { AppError, errors } from "../../lib/errors.ts";
 import { writeAudit } from "../audit/service.ts";
 import type { ContainerService } from "../containers/service.ts";
@@ -50,7 +50,7 @@ function stepsFor(kind: StackJobKind, opts: { removeVolumes?: boolean | undefine
   }
 }
 
-/** Jobs that stop or replace running containers: need `force` when Bulkhead is one of them. */
+/** Jobs that stop or replace running containers: need `force` when Rampart is one of them. */
 const SELF_GUARDED: ReadonlySet<StackJobKind> = new Set(["deploy", "redeploy", "stop", "down"]);
 
 export function contentHash(row: Pick<StackRow, "composeYaml" | "envFile">): string {
@@ -276,7 +276,7 @@ export class StackService {
     }
     const byProject = await this.#byProject(envId);
     if (byProject?.has(input.name)) {
-      throw errors.conflict(`A compose project named "${input.name}" is already running here, outside Bulkhead`);
+      throw errors.conflict(`A compose project named "${input.name}" is already running here, outside Rampart`);
     }
     await this.#assertValid(envId, { name: input.name, composeYaml: input.composeYaml, env: input.env ?? null });
     const now = this.#now();
@@ -351,7 +351,7 @@ export class StackService {
 
   /**
    * Start a compose job. Permission per kind is checked by the route; here:
-   * compose installed, one job at a time, Bulkhead's own container needs
+   * compose installed, one job at a time, Rampart's own container needs
    * `force`, redeploy only replays what an admin deployed, down needs the name.
    */
   async startJob(
@@ -373,7 +373,7 @@ export class StackService {
     if (this.#jobs.isRunning(id)) throw errors.conflict("Another operation is already running on this stack");
     const compose = await this.composeAvailability();
     if (!compose.available) {
-      throw new AppError(503, "internal", "docker compose isn't installed where Bulkhead runs");
+      throw new AppError(503, "internal", "docker compose isn't installed where Rampart runs");
     }
     const hash = contentHash(row);
     if (kind === "redeploy") {
@@ -385,7 +385,7 @@ export class StackService {
     if (SELF_GUARDED.has(kind) && !opts.force) {
       const byProject = await this.#byProject(envId);
       if ((byProject?.get(row.name) ?? []).some((c) => c.isSelf)) {
-        throw errors.conflict("This stack runs Bulkhead itself: confirm with force to continue");
+        throw errors.conflict("This stack runs Rampart itself: confirm with force to continue");
       }
     }
 
@@ -493,7 +493,7 @@ export function recordInterruptedJobs(db: Db, now: () => Date = () => new Date()
         name: r.name,
         status: "interrupted",
         exitCode: null,
-        error: "Bulkhead restarted while it ran",
+        error: "Rampart restarted while it ran",
         durationMs: now().getTime() - r.created_at,
         outcome: "error",
       },

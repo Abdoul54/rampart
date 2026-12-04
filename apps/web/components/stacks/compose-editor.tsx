@@ -15,7 +15,7 @@ import {
   lineNumbers,
   placeholder as placeholderExt,
 } from "@codemirror/view";
-import type { StackIssue } from "@bulkhead/shared";
+import type { StackIssue } from "@rampart/shared";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
 

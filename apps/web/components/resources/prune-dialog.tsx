@@ -1,12 +1,12 @@
 "use client";
 
-import type { ImagePruneMode } from "@bulkhead/shared";
-import { Checkbox } from "@bulkhead/ui/components/checkbox";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
-import { Field, FieldLabel } from "@bulkhead/ui/components/field";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
-import { ToggleGroup, ToggleGroupItem } from "@bulkhead/ui/components/toggle-group";
+import type { ImagePruneMode } from "@rampart/shared";
+import { Checkbox } from "@rampart/ui/components/checkbox";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
+import { Field, FieldLabel } from "@rampart/ui/components/field";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
+import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -20,7 +20,7 @@ const DESCRIPTION: Record<ResourceKind, string> = {
 
 /**
  * Prune with a preview of exactly what goes, confirmed by typing the
- * environment's name. Bulkhead's own resources are never in the list.
+ * environment's name. Rampart's own resources are never in the list.
  */
 export function PruneDialog({
   envId,

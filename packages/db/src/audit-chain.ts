@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type AuditVerifyResult, auditOutcomeOf } from "@bulkhead/shared";
+import { type AuditVerifyResult, auditOutcomeOf } from "@rampart/shared";
 import { asc, desc, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { type AuditLogRow, auditLog } from "./schema/audit.ts";

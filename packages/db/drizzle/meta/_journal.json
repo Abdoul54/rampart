@@ -78,6 +78,13 @@
       "when": 1796335341959,
       "tag": "0010_users",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796386480089,
+      "tag": "0011_rampart_rule_ids",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { config } from "@bulkhead/eslint-config/react-internal";
+import { config } from "@rampart/eslint-config/react-internal";
 
 /** @type {import("eslint").Linter.Config} */
 export default config;

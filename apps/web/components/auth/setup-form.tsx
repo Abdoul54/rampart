@@ -4,18 +4,18 @@ import {
   PASSWORD_MIN_LENGTH,
   parseApiError,
   setupSchema,
-} from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
+} from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+} from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { api } from "@/lib/api/client";
@@ -71,7 +71,7 @@ export function SetupForm() {
       router.replace(signInError ? "/login" : "/");
       router.refresh();
     } catch {
-      setError("Couldn't reach the Bulkhead API. Check that it's running, then try again.");
+      setError("Couldn't reach the Rampart API. Check that it's running, then try again.");
       setPending(false);
     }
   }

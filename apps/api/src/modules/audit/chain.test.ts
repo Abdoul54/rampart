@@ -11,7 +11,7 @@ import {
   migrationsFolder,
   runMigrations,
   verifyAuditChain,
-} from "@bulkhead/db";
+} from "@rampart/db";
 import { describe, expect, it, vi } from "vitest";
 
 const entry = (action: string, metadata: Record<string, unknown> = { status: 200 }) => ({
@@ -88,7 +88,7 @@ describe("audit chain", () => {
     const rows = seed(db, 4);
     dropTriggers(db);
     // Edit row 2 and recompute its own hash, but not the rest of the chain.
-    const { auditRowHash } = await import("@bulkhead/db");
+    const { auditRowHash } = await import("@rampart/db");
     const row = rows[1];
     if (!row) throw new Error("seed");
     const forged = { ...row, action: "forged" };
@@ -122,7 +122,7 @@ describe("audit chain", () => {
 describe("concurrent writers", () => {
   // Real threads and real lock contention: slower under a busy CI machine.
   it("never fork the chain (separate connections, same file)", { timeout: 30_000 }, async () => {
-    const dir = mkdtempSync(join(tmpdir(), "bulkhead-chain-"));
+    const dir = mkdtempSync(join(tmpdir(), "rampart-chain-"));
     const path = join(dir, "audit.db");
     const setup = createDb(path);
     runMigrations(setup);
@@ -161,7 +161,7 @@ describe("concurrent writers", () => {
 
 /** Migrations folder truncated to the first `count` entries. */
 function migrationsUpTo(count: number): string {
-  const dir = mkdtempSync(join(tmpdir(), "bulkhead-migrations-"));
+  const dir = mkdtempSync(join(tmpdir(), "rampart-migrations-"));
   cpSync(migrationsFolder, dir, { recursive: true });
   const journalPath = join(dir, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: unknown[] };

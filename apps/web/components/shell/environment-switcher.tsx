@@ -1,6 +1,6 @@
 "use client";
 
-import type { EnvironmentView } from "@bulkhead/shared";
+import type { EnvironmentView } from "@rampart/shared";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@bulkhead/ui/components/dropdown-menu";
+} from "@rampart/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronsUpDownIcon, SettingsIcon } from "lucide-react";
 import { useParams, usePathname, useRouter } from "next/navigation";

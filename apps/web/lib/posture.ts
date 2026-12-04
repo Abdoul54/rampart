@@ -5,7 +5,7 @@ import type {
   FindingStatus,
   FindingsResponse,
   PostureSummary,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { ApiRequestError, unwrap } from "./api/errors";

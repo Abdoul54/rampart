@@ -1,4 +1,4 @@
-import type { AuditEntryView } from "@bulkhead/shared";
+import type { AuditEntryView } from "@rampart/shared";
 
 /**
  * Spreadsheet apps execute cells starting with these as formulas (CSV/formula

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { createDb, IN_MEMORY, runMigrations, schema, seedRoles, sql } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { createDb, IN_MEMORY, runMigrations, schema, seedRoles, sql } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { Hono } from "hono";
 import { createApp, mountCore } from "../app.ts";
 import { loadConfig } from "../env.ts";
@@ -146,7 +146,7 @@ export class FakeEngine {
   readonly logCalls: { id: string; opts: Record<string, unknown> }[] = [];
   readonly execs: FakeExecRecord[] = [];
   /** What the fake shell prints on start: the wrapper's PID marker, then a prompt. */
-  shellGreeting = "BULKHEAD_PID=42\r\n/ # ";
+  shellGreeting = "RAMPART_PID=42\r\n/ # ";
   failNextExecStart: Error | null = null;
 
   /** The follow stream of a container's logs (created on first use). */
@@ -342,7 +342,7 @@ export class FakeEngine {
                   // The cleanup kills every shell carrying its marker.
                   const marker = record.opts.Cmd[5];
                   for (const shell of this.shells()) {
-                    if (shell.opts.Env?.includes(`BULKHEAD_EXEC=${marker}`) && shell.running) {
+                    if (shell.opts.Env?.includes(`RAMPART_EXEC=${marker}`) && shell.running) {
                       shell.running = false;
                       shell.exitCode = 137;
                       shell.peer?.end();
@@ -461,7 +461,7 @@ export function createHarness(
   runMigrations(db);
   seedRoles(db);
 
-  const config = loadConfig({ NODE_ENV: "test", BULKHEAD_DATA_DIR: "/nonexistent" });
+  const config = loadConfig({ NODE_ENV: "test", RAMPART_DATA_DIR: "/nonexistent" });
   const auth = createAuth({
     db,
     secret: "test-secret-that-is-long-enough-for-better-auth-0123456789",
@@ -485,7 +485,7 @@ export function createHarness(
     now: () => new Date(clock.now),
   });
   const compose = new FakeComposeRunner();
-  const stacksDir = mkdtempSync(join(tmpdir(), "bh-stacks-"));
+  const stacksDir = mkdtempSync(join(tmpdir(), "rp-stacks-"));
   const stacks = new StackService({
     db,
     environments,
@@ -503,7 +503,7 @@ export function createHarness(
   const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId, now: () => new Date(clock.now), log: () => {} });
   const posture = new PostureService({ db, environments, clients, evaluator, now: () => new Date(clock.now) });
   const trivy = new FakeTrivy();
-  const scanDir = mkdtempSync(join(tmpdir(), "bh-scan-"));
+  const scanDir = mkdtempSync(join(tmpdir(), "rp-scan-"));
   const scanner = new ScannerService({
     db,
     environments,

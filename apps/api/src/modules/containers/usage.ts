@@ -1,4 +1,4 @@
-import type { ResourceUser } from "@bulkhead/shared";
+import type { ResourceUser } from "@rampart/shared";
 import { isSelfContainer } from "./schema.ts";
 
 type Json = Record<string, unknown>;
@@ -8,7 +8,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export type VolumeUser = ResourceUser & { destination: string; readOnly: boolean };
 
-/** Which containers (any state) use which image, volume and network; and which are Bulkhead's own. */
+/** Which containers (any state) use which image, volume and network; and which are Rampart's own. */
 export interface ResourceUsage {
   images: Map<string, ResourceUser[]>;
   volumes: Map<string, VolumeUser[]>;

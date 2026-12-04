@@ -1,11 +1,11 @@
 "use client";
 
-import type { ImageVulnRow } from "@bulkhead/shared";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import type { ImageVulnRow } from "@rampart/shared";
+import { Spinner } from "@rampart/ui/components/spinner";
 import {
   ToggleGroup,
   ToggleGroupItem,
-} from "@bulkhead/ui/components/toggle-group";
+} from "@rampart/ui/components/toggle-group";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";

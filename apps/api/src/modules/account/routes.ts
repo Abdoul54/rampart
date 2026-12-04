@@ -1,5 +1,5 @@
-import { and, type Db, eq, schema } from "@bulkhead/db";
-import { changePasswordSchema } from "@bulkhead/shared";
+import { and, type Db, eq, schema } from "@rampart/db";
+import { changePasswordSchema } from "@rampart/shared";
 import { Hono } from "hono";
 import type { Auth } from "../../lib/auth.ts";
 import type { AppEnv } from "../../lib/context.ts";

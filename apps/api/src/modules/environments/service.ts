@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { type Db, type EnvironmentRow, eq, schema, sql } from "@bulkhead/db";
-import { DEFAULT_DOCKER_SOCKET, normalizeEndpoint } from "@bulkhead/shared";
+import { type Db, type EnvironmentRow, eq, schema, sql } from "@rampart/db";
+import { DEFAULT_DOCKER_SOCKET, normalizeEndpoint } from "@rampart/shared";
 import { errors } from "../../lib/errors.ts";
 import type { DockerClients } from "./docker.ts";
 import { type HealthMonitor, probeDocker } from "./health.ts";
@@ -12,7 +12,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 /**
  * Environment config (CRUD) and first-run detection. Deleting an environment
- * only removes Bulkhead's record and its scoped role grants; nothing on the
+ * only removes Rampart's record and its scoped role grants; nothing on the
  * Docker host is touched.
  */
 export class EnvironmentService {
@@ -128,7 +128,7 @@ export class EnvironmentService {
   }
 
   /**
-   * The endpoint Bulkhead itself would use for local Docker: DOCKER_HOST if it
+   * The endpoint Rampart itself would use for local Docker: DOCKER_HOST if it
    * is a supported value, else the default socket.
    */
   static suggestedEndpoint(dockerHost: string | undefined): string {

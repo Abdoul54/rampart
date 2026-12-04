@@ -1,5 +1,5 @@
 {
-  "name": "@bulkhead/ui",
+  "name": "@rampart/ui",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -16,8 +16,8 @@
     "check-types": "tsc --noEmit"
   },
   "devDependencies": {
-    "@bulkhead/eslint-config": "workspace:*",
-    "@bulkhead/typescript-config": "workspace:*",
+    "@rampart/eslint-config": "workspace:*",
+    "@rampart/typescript-config": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.4.1",
     "@types/react": "19.2.18",

@@ -1,6 +1,6 @@
 "use client";
 
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

@@ -1,12 +1,12 @@
 "use client";
 
-import { type CreatedLink, type GrantInput, inviteUserSchema } from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bulkhead/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { type CreatedLink, type GrantInput, inviteUserSchema } from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";

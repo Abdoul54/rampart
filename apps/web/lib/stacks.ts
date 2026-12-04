@@ -1,4 +1,4 @@
-import type { StackDetail, StackJob, StackJobKind, StackStatus, StackValidation } from "@bulkhead/shared";
+import type { StackDetail, StackJob, StackJobKind, StackStatus, StackValidation } from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { ApiRequestError, unwrap } from "./api/errors";

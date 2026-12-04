@@ -6,7 +6,7 @@ import { CliComposeRunner, composeArgs, composeEnv, OutputLines } from "./compos
 
 /** A stand-in `docker` binary: prints its argv and environment, then exits per the last arg. */
 function fakeDocker(): string {
-  const dir = mkdtempSync(join(tmpdir(), "bh-fake-docker-"));
+  const dir = mkdtempSync(join(tmpdir(), "rp-fake-docker-"));
   const bin = join(dir, "docker");
   writeFileSync(
     bin,
@@ -31,7 +31,7 @@ describe("compose invocation", () => {
       PATH: "/usr/bin",
       HOME: "/data",
       BETTER_AUTH_SECRET: "s3cret",
-      DATABASE_PATH: "/data/bulkhead.db",
+      DATABASE_PATH: "/data/rampart.db",
       NODE_OPTIONS: "--inspect",
     });
     expect(env).toEqual({ DOCKER_HOST: "unix:///var/run/docker.sock", PATH: "/usr/bin", HOME: "/data" });
@@ -60,9 +60,9 @@ describe("compose invocation", () => {
 describe("CliComposeRunner (real spawn, fake docker binary)", () => {
   it("runs without a shell, with the minimal env, and merges stdout/stderr lines", async () => {
     const runner = new CliComposeRunner(fakeDocker());
-    const dir = mkdtempSync(join(tmpdir(), "bh-stack-"));
+    const dir = mkdtempSync(join(tmpdir(), "rp-stack-"));
     const lines: string[] = [];
-    process.env.BULKHEAD_TEST_SECRET = "must-not-leak";
+    process.env.RAMPART_TEST_SECRET = "must-not-leak";
     try {
       const result = await runner.run({
         endpoint: "tcp://proxy:2375",
@@ -73,20 +73,20 @@ describe("CliComposeRunner (real spawn, fake docker binary)", () => {
       });
       expect(result).toEqual({ exitCode: 0 });
     } finally {
-      delete process.env.BULKHEAD_TEST_SECRET;
+      delete process.env.RAMPART_TEST_SECRET;
     }
     // The odd argument arrives verbatim: nothing interpreted it.
     expect(lines).toContain("ARG=$(touch /tmp/pwned)");
     expect(lines).toContain("ARG=shop");
     expect(lines).toContain("ENV DOCKER_HOST=tcp://proxy:2375");
-    expect(lines.filter((l) => l.startsWith("ENV ")).map((l) => l.split("=")[0])).not.toContain("ENV BULKHEAD_TEST_SECRET");
+    expect(lines.filter((l) => l.startsWith("ENV ")).map((l) => l.split("=")[0])).not.toContain("ENV RAMPART_TEST_SECRET");
     expect(lines.join("\n")).not.toContain("must-not-leak");
     expect(lines).toEqual(expect.arrayContaining(["err line", "progress 1", "progress 2"]));
   });
 
   it("reports a failing exit code, a missing binary, and the installed version", async () => {
     const runner = new CliComposeRunner(fakeDocker());
-    const dir = mkdtempSync(join(tmpdir(), "bh-stack-"));
+    const dir = mkdtempSync(join(tmpdir(), "rp-stack-"));
     expect(await runner.run({ endpoint: "", project: "p", dir, args: ["fail"] })).toEqual({ exitCode: 3 });
     expect(await runner.version()).toBe("2.40.0");
 
@@ -98,7 +98,7 @@ describe("CliComposeRunner (real spawn, fake docker binary)", () => {
 
   it("stops the process on abort and on timeout", async () => {
     const runner = new CliComposeRunner(fakeDocker());
-    const dir = mkdtempSync(join(tmpdir(), "bh-stack-"));
+    const dir = mkdtempSync(join(tmpdir(), "rp-stack-"));
     const controller = new AbortController();
     const pending = runner.run({ endpoint: "", project: "p", dir, args: ["hang"], signal: controller.signal });
     setTimeout(() => controller.abort(), 100);

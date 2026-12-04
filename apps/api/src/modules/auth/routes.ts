@@ -1,4 +1,4 @@
-import { globalPermissions } from "@bulkhead/shared";
+import { globalPermissions } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import { errors } from "../../lib/errors.ts";

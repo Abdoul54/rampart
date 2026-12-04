@@ -1,5 +1,5 @@
-import { type Db, sql } from "@bulkhead/db";
-import type { Health } from "@bulkhead/shared";
+import { type Db, sql } from "@rampart/db";
+import type { Health } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import type { ChildSupervisor } from "../../lib/supervisor.ts";

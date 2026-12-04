@@ -4,11 +4,11 @@ import type {
   ScanStatus,
   SeverityCounts5,
   VulnSeverity,
-} from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
-import { cn } from "@bulkhead/ui/lib/utils";
+} from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { ScanSearchIcon } from "lucide-react";
 import { useState } from "react";

@@ -1,4 +1,4 @@
-import { can } from "@bulkhead/shared";
+import { can } from "@rampart/shared";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { NewStackForm } from "@/components/stacks/new-stack";

@@ -1,6 +1,6 @@
 "use client";
 
-import { type Me, ROLE_DEFINITIONS } from "@bulkhead/shared";
+import { type Me, ROLE_DEFINITIONS } from "@rampart/shared";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@bulkhead/ui/components/dropdown-menu";
+} from "@rampart/ui/components/dropdown-menu";
 import { ChevronsUpDownIcon, LogOutIcon, UserCogIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";

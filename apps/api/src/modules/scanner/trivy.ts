@@ -69,7 +69,7 @@ export function defaultTrivyBin(): string {
   return existsSync(dev) ? dev : "trivy";
 }
 
-/** Only what Trivy needs: no DOCKER_HOST (it reads a tar), none of Bulkhead's secrets. */
+/** Only what Trivy needs: no DOCKER_HOST (it reads a tar), none of Rampart's secrets. */
 function trivyEnv(home: string, tmpDir: string): Record<string, string> {
   const env: Record<string, string> = { PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin", HOME: home, TMPDIR: tmpDir, LANG: "C.UTF-8" };
   // Corporate proxies for the DB download.

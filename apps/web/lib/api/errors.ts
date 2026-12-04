@@ -1,4 +1,4 @@
-import { type ApiIssue, parseApiError } from "@bulkhead/shared";
+import { type ApiIssue, parseApiError } from "@rampart/shared";
 
 export class ApiRequestError extends Error {
   readonly status: number;

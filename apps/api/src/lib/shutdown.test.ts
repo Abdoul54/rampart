@@ -1,5 +1,5 @@
-import type { Db } from "@bulkhead/db";
-import { WS_CLOSE } from "@bulkhead/shared";
+import type { Db } from "@rampart/db";
+import { WS_CLOSE } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../test/docker-frames.ts";
 import { createHarness, FakeEngine, onlineDocker } from "../test/harness.ts";

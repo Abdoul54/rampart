@@ -1,4 +1,4 @@
-import type { ContainerAction, ContainerSummary } from "@bulkhead/shared";
+import type { ContainerAction, ContainerSummary } from "@rampart/shared";
 import { callDocker, mapDockerError as mapDockerErrorFor } from "../../lib/docker-call.ts";
 import { type AppError, errors } from "../../lib/errors.ts";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { containerIdentity, envValue, isSelfContainer, toContainerDetail, toContainerSummary } from "./schema.ts";
-import type { LogLine } from "@bulkhead/shared";
+import type { LogLine } from "@rampart/shared";
 import { createLogParser } from "../logs/demux.ts";
 import type { StatsSampler } from "./stats.ts";
 import { toContainerStats } from "./stats.ts";
@@ -39,7 +39,7 @@ export interface PreparedContainer {
 
 /**
  * Containers, live from Docker (CLAUDE.md rule 2: nothing is stored).
- * Lifecycle actions on Bulkhead's own container need `force`.
+ * Lifecycle actions on Rampart's own container need `force`.
  */
 export class ContainerService {
   readonly #environments: EnvironmentService;
@@ -96,7 +96,7 @@ export class ContainerService {
   #guardSelf(prepared: PreparedContainer, force: boolean | undefined) {
     if (prepared.isSelf && !force) {
       throw errors.conflict(
-        "This is Bulkhead's own container. Acting on it would take this dashboard down; pass force to do it anyway.",
+        "This is Rampart's own container. Acting on it would take this dashboard down; pass force to do it anyway.",
       );
     }
   }

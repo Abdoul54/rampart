@@ -1,5 +1,5 @@
 {
-  "name": "@bulkhead/shared",
+  "name": "@rampart/shared",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -12,8 +12,8 @@
     "check-types": "tsc --noEmit"
   },
   "devDependencies": {
-    "@bulkhead/eslint-config": "workspace:*",
-    "@bulkhead/typescript-config": "workspace:*",
+    "@rampart/eslint-config": "workspace:*",
+    "@rampart/typescript-config": "workspace:*",
     "@types/node": "26.4.1",
     "eslint": "10.9.1",
     "typescript": "7.0.2"

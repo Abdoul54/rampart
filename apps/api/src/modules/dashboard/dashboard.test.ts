@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { eq, schema } from "@bulkhead/db";
-import { addDays, type Role, scoreTrend, utcDay } from "@bulkhead/shared";
+import { eq, schema } from "@rampart/db";
+import { addDays, type Role, scoreTrend, utcDay } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, failingDocker, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -243,9 +243,9 @@ describe("what changed in the last 24 hours", () => {
     const changes = (await json(await get("admin", `/environments/${a.id}/dashboard/changes`))).changes;
     expect(changes.until).toBe(now.toISOString());
     const subjects = (list: { subject: string; ruleId: string }[]) => list.map((f) => `${f.ruleId} ${f.subject}`);
-    expect(subjects(changes.findings.opened)).toContain("BH-C001 fresh");
+    expect(subjects(changes.findings.opened)).toContain("RP-C001 fresh");
     expect(subjects(changes.findings.opened).some((s: string) => s.endsWith(" old") || s.endsWith(" gone"))).toBe(false);
-    expect(subjects(changes.findings.fixed)).toContain("BH-C001 old");
+    expect(subjects(changes.findings.fixed)).toContain("RP-C001 old");
     expect(changes.findings.openedCount).toBe(changes.findings.opened.length);
     expect(changes.cves).toEqual({ available: true, items: [{ cveId: "CVE-2026-0001", images: [{ id: fresh, name: "shop/api:2" }], fixable: true }] });
     expect(changes.deploys.map((d: Record<string, unknown>) => [d.action, d.stack, d.outcome, (d.actor as { name?: string } | null)?.name])).toEqual([
@@ -354,7 +354,7 @@ describe("first-run checklist", () => {
     expect(done(await checklist("viewer")).posture).toBe(false);
 
     // A risk accepted: the last step, so the checklist is complete and hides.
-    const finding = (await json(await get("viewer", `/environments/${a.id}/posture/findings`))).findings.find((f: { ruleId: string }) => f.ruleId === "BH-C001");
+    const finding = (await json(await get("viewer", `/environments/${a.id}/posture/findings`))).findings.find((f: { ruleId: string }) => f.ruleId === "RP-C001");
     const accepted = await post("admin", `/environments/${a.id}/posture/findings/${finding.id}/accept`, { reason: "Needs raw devices until the migration", days: 30 });
     expect(accepted.status).toBe(200);
     admin = await checklist("admin");

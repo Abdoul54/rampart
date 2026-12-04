@@ -1,4 +1,4 @@
-import { appendAuditRow } from "@bulkhead/db";
+import { appendAuditRow } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 import { createHarness, errno, FakeEngine, failingDocker, onlineDocker } from "../../test/harness.ts";
 import { reapOrphanedExecSessions } from "./reaper.ts";

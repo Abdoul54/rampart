@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@bulkhead/ui/lib/utils";
+import { cn } from "@rampart/ui/lib/utils";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -29,7 +29,7 @@ export function NavLink({
         "transition-colors hover:bg-group-header hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
         "[&_svg]:size-4 [&_svg]:shrink-0",
         // Accent marks the active state (CLAUDE.md: accent = buttons, active, score bar).
-        active && "bg-group-header text-foreground [&_svg]:text-primary",
+        active && "bg-primary-subtle text-foreground [&_svg]:text-primary",
       )}
     >
       {icon}

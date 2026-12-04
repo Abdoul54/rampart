@@ -1,8 +1,8 @@
 "use client";
 
-import { createEnvironmentSchema, type EnvironmentView, type HealthSnapshot } from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
+import { createEnvironmentSchema, type EnvironmentView, type HealthSnapshot } from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -10,10 +10,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@bulkhead/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+} from "@rampart/ui/components/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useEffect, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { environmentApi, formatBytes } from "@/lib/environments";
@@ -71,7 +71,7 @@ export function EnvironmentFormDialog({
       if (e.status === 409) setFieldErrors({ name: e.message });
       else setError(e.message);
     } else {
-      setError("Couldn't reach the Bulkhead API.");
+      setError("Couldn't reach the Rampart API.");
     }
   }
 
@@ -133,7 +133,7 @@ export function EnvironmentFormDialog({
         <form onSubmit={save} noValidate className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit environment" : "Add environment"}</DialogTitle>
-            <DialogDescription>A Docker Engine Bulkhead connects to.</DialogDescription>
+            <DialogDescription>A Docker Engine Rampart connects to.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
             {error && (

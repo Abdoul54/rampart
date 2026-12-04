@@ -1,5 +1,5 @@
-import { eq, schema } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { eq, schema } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { frame, waitFor } from "../../test/docker-frames.ts";
 import { createHarness, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -20,7 +20,7 @@ async function setup(users: Record<string, Grant[]>, opts: Parameters<typeof cre
   const engine = new FakeEngine();
   const web = engine.add({ name: "web", image: "shop:1" });
   const priv = engine.add({ name: "priv", image: "tool:1", privileged: true, user: "" });
-  const self = engine.add({ name: "bulkhead", image: "bulkhead:dev", labels: { "bulkhead.self": "true" } });
+  const self = engine.add({ name: "rampart", image: "rampart:dev", labels: { "rampart.self": "true" } });
   const stopped = engine.add({ name: "stopped", image: "job:1", state: "exited" });
   h.docker.set(SOCK, onlineDocker({}, engine));
   h.docker.set(OTHER, onlineDocker({}, new FakeEngine()));
@@ -166,14 +166,14 @@ describe("exec socket", () => {
 
     const [shell] = engine.shells();
     if (!shell?.peer) throw new Error("no shell");
-    expect(shell.opts).toMatchObject({ Cmd: ["/bin/sh", "-c", SHELL_WRAPPER, "bash"], Tty: true, Env: expect.arrayContaining([`BULKHEAD_EXEC=${marker(h)}`]) });
+    expect(shell.opts).toMatchObject({ Cmd: ["/bin/sh", "-c", SHELL_WRAPPER, "bash"], Tty: true, Env: expect.arrayContaining([`RAMPART_EXEC=${marker(h)}`]) });
     expect(shell.opts.User).toBeUndefined(); // container default
 
     s.ws.send(Buffer.from("echo secret-typed\n"));
     await waitFor(() => Buffer.concat(shell.input).toString().includes("secret-typed"), 3000, "input");
     shell.peer.write("secret-output\r\n");
     await waitFor(() => Buffer.concat(s.binary).toString().includes("secret-output"), 3000, "output");
-    expect(Buffer.concat(s.binary).toString()).not.toContain("BULKHEAD_PID");
+    expect(Buffer.concat(s.binary).toString()).not.toContain("RAMPART_PID");
     s.ws.send(JSON.stringify({ type: "resize", cols: 120, rows: 40 }));
     await waitFor(() => shell.resizes.some((r) => r.w === 120 && r.h === 40), 3000, "resize");
 
@@ -194,7 +194,7 @@ describe("exec socket", () => {
 
   it("holds typeahead until the shell prints its prompt (shells discard input while starting)", async () => {
     const { h, engine, cookie, url, c } = await setup({ admin: [{ role: "admin" }] }, { execTimeouts: { ...DEFAULT_EXEC_TIMEOUTS, typeaheadHoldMs: 60_000 } });
-    engine.shellGreeting = "BULKHEAD_PID=42\r\n"; // marker only: the shell hasn't started yet
+    engine.shellGreeting = "RAMPART_PID=42\r\n"; // marker only: the shell hasn't started yet
     const s = opened(await h.openSocket(url("exec", c.web), { cookie: cookie.admin }));
     await waitFor(() => s.json.some((m) => m.type === "ready"), 3000, "ready");
     const [shell] = engine.shells();
@@ -217,7 +217,7 @@ describe("exec socket", () => {
       { admin: [{ role: "admin" }] },
       { execTimeouts: { ...DEFAULT_EXEC_TIMEOUTS, cursorReplyWaitMs: 400 } },
     );
-    engine.shellGreeting = "BULKHEAD_PID=42\r\n/ # \x1b"; // query split across chunks
+    engine.shellGreeting = "RAMPART_PID=42\r\n/ # \x1b"; // query split across chunks
     const s = opened(await h.openSocket(url("exec", c.web), { cookie: cookie.admin }));
     await waitFor(() => s.json.some((m) => m.type === "ready"), 3000, "ready");
     const [shell] = engine.shells();
@@ -247,7 +247,7 @@ describe("exec socket", () => {
 
   it("keeps holding when the cursor query follows the prompt as a separate write", async () => {
     const { h, engine, cookie, url, c } = await setup({ admin: [{ role: "admin" }] });
-    engine.shellGreeting = "BULKHEAD_PID=42\r\n";
+    engine.shellGreeting = "RAMPART_PID=42\r\n";
     const s = opened(await h.openSocket(url("exec", c.web), { cookie: cookie.admin }));
     await waitFor(() => s.json.some((m) => m.type === "ready"), 3000, "ready");
     const [shell] = engine.shells();
@@ -316,7 +316,7 @@ describe("exec socket", () => {
     expect(h.auditRows().filter((r) => r.action === "exec.ended").every((r) => r.metadata.cleaned === true)).toBe(true);
   });
 
-  it("never opens a terminal in Bulkhead's own container, even with force", async () => {
+  it("never opens a terminal in Rampart's own container, even with force", async () => {
     const { h, engine, cookie, url, c } = await setup({ admin: [{ role: "admin" }] });
     expect((await h.openSocket(url("exec", c.self), { cookie: cookie.admin })).status).toBe(403);
     expect((await h.openSocket(url("exec", c.self, "force=true"), { cookie: cookie.admin })).status).toBe(403);

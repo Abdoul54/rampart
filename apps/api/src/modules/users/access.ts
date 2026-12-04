@@ -1,5 +1,5 @@
-import { type Db, eq, isNotNull, schema } from "@bulkhead/db";
-import { hasAdminGrant, type RoleAssignment, TWO_FACTOR_GRACE_MS, type TwoFactorState } from "@bulkhead/shared";
+import { type Db, eq, isNotNull, schema } from "@rampart/db";
+import { hasAdminGrant, type RoleAssignment, TWO_FACTOR_GRACE_MS, type TwoFactorState } from "@rampart/shared";
 import { loadRoleAssignments } from "../../lib/session.ts";
 import type { SettingsService } from "../settings/service.ts";
 

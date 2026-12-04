@@ -14,7 +14,7 @@ export default async function SetupPage() {
   return (
     <>
       <AuthHeading
-        title="Set up Bulkhead"
+        title="Set up Rampart"
         description="Create the first admin account. You need the setup token printed in the API logs."
       />
       <SetupForm />

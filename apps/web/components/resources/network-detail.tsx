@@ -1,9 +1,9 @@
 "use client";
 
-import type { NetworkDetail } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
-import { toast } from "@bulkhead/ui/components/toast";
+import type { NetworkDetail } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -26,13 +26,13 @@ export function NetworkDetailView({ envId, initial }: { envId: string; initial: 
   const blocked = network.builtIn
     ? "Docker's built-in networks can't be removed"
     : network.isSelf
-      ? "Bulkhead itself is attached to it"
+      ? "Rampart itself is attached to it"
       : network.containers > 0
         ? "Remove or disconnect the attached containers first"
         : null;
   return (
     <>
-      <DetailHeader back="Networks" backHref={back} title={network.name} marker={network.isSelf ? "this Bulkhead" : network.builtIn ? "built-in" : null}>
+      <DetailHeader back="Networks" backHref={back} title={network.name} marker={network.isSelf ? "this Rampart" : network.builtIn ? "built-in" : null}>
         {canManage && (
           <Button variant="secondary" size="sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => setRemoving(true)}>
             <Trash2Icon data-icon="inline-start" />

@@ -1,4 +1,4 @@
-import { acceptVulnSchema, scanImageIdSchema, vulnIdSchema, vulnQuerySchema } from "@bulkhead/shared";
+import { acceptVulnSchema, scanImageIdSchema, vulnIdSchema, vulnQuerySchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";

@@ -1,12 +1,12 @@
 {
-  "extends": "@bulkhead/typescript-config/react-library.json",
+  "extends": "@rampart/typescript-config/react-library.json",
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "noEmit": true,
     "types": ["node"],
     "paths": {
-      "@bulkhead/ui/*": ["./src/*"]
+      "@rampart/ui/*": ["./src/*"]
     }
   },
   "include": ["src"],

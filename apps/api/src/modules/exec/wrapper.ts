@@ -1,4 +1,4 @@
-import type { ExecShell } from "@bulkhead/shared";
+import type { ExecShell } from "@rampart/shared";
 
 /*
  * Commands run inside containers. Nothing user-provided is ever interpolated
@@ -14,7 +14,7 @@ import type { ExecShell } from "@bulkhead/shared";
 export const SHELL_PATHS: Record<ExecShell, string> = { sh: "/bin/sh", bash: "bash", ash: "ash" };
 
 /** Prints its PID (the session leader, inside the container's PID namespace), then becomes the shell. */
-export const SHELL_WRAPPER = 'printf "BULKHEAD_PID=%s\\n" "$$"; exec "$0"';
+export const SHELL_WRAPPER = 'printf "RAMPART_PID=%s\\n" "$$"; exec "$0"';
 
 export function shellCommand(shell: ExecShell): string[] {
   const path = SHELL_PATHS[shell];
@@ -23,7 +23,7 @@ export function shellCommand(shell: ExecShell): string[] {
 }
 
 /** Env marker on every exec'd shell; children inherit it. */
-export const EXEC_MARKER_VAR = "BULKHEAD_EXEC";
+export const EXEC_MARKER_VAR = "RAMPART_EXEC";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -54,13 +54,13 @@ exit 0`;
 
 export function cleanupCommand(pid: number | null, marker: string): string[] {
   if (!UUID.test(marker)) throw new Error("Invalid exec marker");
-  return ["/bin/sh", "-c", CLEANUP_SCRIPT, "bulkhead-cleanup", pid ? String(pid) : "", marker];
+  return ["/bin/sh", "-c", CLEANUP_SCRIPT, "rampart-cleanup", pid ? String(pid) : "", marker];
 }
 
 /**
  * Strips the wrapper's PID line from the start of the output. Only the first
- * line is considered, and only `BULKHEAD_PID=<digits>`; anything else on that
- * line is passed through untouched, and later BULKHEAD_PID lines (e.g. echoed
+ * line is considered, and only `RAMPART_PID=<digits>`; anything else on that
+ * line is passed through untouched, and later RAMPART_PID lines (e.g. echoed
  * by a user) are just output.
  */
 export class PidMarkerParser {
@@ -78,7 +78,7 @@ export class PidMarkerParser {
       return this.#finish(this.#head); // too long to be the marker
     }
     const first = this.#head.subarray(0, nl).toString("latin1").replace(/\r$/, "");
-    const m = /^BULKHEAD_PID=(\d{1,10})$/.exec(first);
+    const m = /^RAMPART_PID=(\d{1,10})$/.exec(first);
     const pid = m ? Number(m[1]) : Number.NaN;
     if (m && Number.isSafeInteger(pid) && pid > 1) {
       this.pid = pid;

@@ -1,5 +1,5 @@
 /**
- * Bulkhead's security rules engine. Pure: it takes container inspect JSON or
+ * Rampart's security rules engine. Pure: it takes container inspect JSON or
  * a parsed compose file and returns violations. No Docker, no database, no
  * filesystem (CLAUDE.md rule 6).
  */
@@ -13,12 +13,12 @@ export type Category = (typeof CATEGORIES)[number];
 /** One rule failing on one container or service. `detail` never contains env values, only names. */
 export interface Violation {
   detail: string;
-  /** Overrides the rule's severity when a rule has graded outcomes (BH-C014). */
+  /** Overrides the rule's severity when a rule has graded outcomes (RP-C014). */
   severity?: Severity;
 }
 
 export interface Rule {
-  /** Stable id, e.g. BH-C001. Never reused for a different check. */
+  /** Stable id, e.g. RP-C001. Never reused for a different check. */
   id: string;
   title: string;
   /** The highest severity the rule reports. */
@@ -32,10 +32,10 @@ export interface Rule {
   };
   checkContainer?: (inspect: ContainerInspect) => Violation | null;
   checkCompose?: (service: ComposeService, project: ComposeProject, ctx: ComposeContext) => Violation | null;
-  /** Image rules (BH-I…): judged from the latest scan of the container's image. */
+  /** Image rules (RP-I…): judged from the latest scan of the container's image. */
   checkImage?: (facts: ImageScanFacts) => Violation | null;
   /**
-   * Also judge deployed Bulkhead stacks from their stored compose file. Used
+   * Also judge deployed Rampart stacks from their stored compose file. Used
    * when the compose file knows something the container doesn't (whether an
    * env value was written literally or interpolated).
    */

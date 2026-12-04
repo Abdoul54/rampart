@@ -1,4 +1,4 @@
-import type { AuditActor, AuditEntryView, AuditOutcome, AuditVerifyResult } from "@bulkhead/shared";
+import { type AuditActor, type AuditEntryView, type AuditOutcome, type AuditVerifyResult, currentRuleId } from "@rampart/shared";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";
@@ -90,18 +90,25 @@ export const BROKEN_REASON: Record<Extract<AuditVerifyResult, { ok: false }>["br
 export function actorLabel(actor: AuditActor): string {
   if (actor.kind === "user") return actor.name ?? actor.email ?? actor.id.slice(0, 8);
   if (actor.kind === "cli") return actor.osUser ? `cli (${actor.osUser})` : "cli";
-  if (actor.kind === "system") return "Bulkhead";
+  if (actor.kind === "system") return "Rampart";
   return "Anonymous";
 }
 
 /** "container shop-web-1" style target text. */
 export function targetLabel(e: Pick<AuditEntryView, "targetType" | "targetRef" | "metadata">): string | null {
   if (!e.targetType && !e.targetRef) return null;
-  // Findings: "finding BH-C001 shop/web" rather than a uuid.
+  // Findings: "finding RP-C001 shop/web" rather than a uuid. Rows written before
+  // the rename say BH-C001: shown with the current id (the row itself is unchanged).
   if (e.targetType === "finding" && typeof e.metadata.ruleId === "string") {
-    return ["finding", e.metadata.ruleId, typeof e.metadata.subject === "string" ? e.metadata.subject : null].filter(Boolean).join(" ");
+    return ["finding", currentRuleId(e.metadata.ruleId), typeof e.metadata.subject === "string" ? e.metadata.subject : null].filter(Boolean).join(" ");
   }
   const name = typeof e.metadata.name === "string" ? e.metadata.name : null;
   const ref = name ?? (e.targetRef && e.targetRef.length > 24 ? e.targetRef.slice(0, 12) : e.targetRef);
   return [e.targetType, ref].filter(Boolean).join(" ");
+}
+
+/** The rule id an audit row was written with, when it predates the rename (BH-…), else null. */
+export function legacyRuleId(e: Pick<AuditEntryView, "metadata">): string | null {
+  const id = e.metadata.ruleId;
+  return typeof id === "string" && currentRuleId(id) !== id ? id : null;
 }

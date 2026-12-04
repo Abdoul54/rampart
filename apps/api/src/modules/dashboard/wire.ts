@@ -1,4 +1,4 @@
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PostureEvaluator } from "../posture/evaluator.ts";
 import type { PostureService } from "../posture/service.ts";

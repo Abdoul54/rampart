@@ -1,4 +1,4 @@
-import type { RoleAssignment, TwoFactorState } from "@bulkhead/shared";
+import type { RoleAssignment, TwoFactorState } from "@rampart/shared";
 import type { HttpBindings } from "@hono/node-server";
 
 export interface SessionUser {

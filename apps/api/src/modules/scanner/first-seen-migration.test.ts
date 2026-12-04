@@ -1,12 +1,12 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDb, IN_MEMORY, migrationsFolder, runMigrations } from "@bulkhead/db";
+import { createDb, IN_MEMORY, migrationsFolder, runMigrations } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 
 /** A copy of the migrations folder truncated to the first `count` entries. */
 function migrationsUpTo(count: number): string {
-  const dir = mkdtempSync(join(tmpdir(), "bulkhead-migrations-"));
+  const dir = mkdtempSync(join(tmpdir(), "rampart-migrations-"));
   cpSync(migrationsFolder, dir, { recursive: true });
   const journalPath = join(dir, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: unknown[] };

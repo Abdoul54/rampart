@@ -1,4 +1,4 @@
-import type { VulnSeverity } from "@bulkhead/shared";
+import type { VulnSeverity } from "@rampart/shared";
 import { z } from "zod";
 
 /*

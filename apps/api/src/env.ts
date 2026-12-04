@@ -13,7 +13,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   HOST: z.string().min(1).optional(),
-  BULKHEAD_DATA_DIR: z.string().min(1).default("./data"),
+  RAMPART_DATA_DIR: z.string().min(1).default("./data"),
   DATABASE_PATH: z.string().min(1).optional(),
   /** Trust the right-most X-Forwarded-For entry (exactly one reverse proxy in front). */
   TRUST_PROXY: booleanString.default(false),
@@ -23,10 +23,10 @@ const envSchema = z.object({
    * Next.js standalone server.js to run and supervise (set in the image). Unset
    * in development, where `next dev` runs on its own.
    */
-  BULKHEAD_WEB_SERVER: optional(z.string().min(1)),
+  RAMPART_WEB_SERVER: optional(z.string().min(1)),
   /** If unset, a secret is generated once and persisted in the data dir (mode 600). */
   BETTER_AUTH_SECRET: optional(z.string().min(32, "must be at least 32 characters")),
-  /** Public URL users reach Bulkhead on. Defaults to http://localhost:$PORT. */
+  /** Public URL users reach Rampart on. Defaults to http://localhost:$PORT. */
   BETTER_AUTH_URL: optional(z.url()),
   /** Comma-separated extra origins allowed to call the auth API (CSRF/origin check). */
   BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
@@ -102,7 +102,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   }
   const env = parsed.data;
   const isProduction = env.NODE_ENV === "production";
-  const dataDir = resolve(env.BULKHEAD_DATA_DIR);
+  const dataDir = resolve(env.RAMPART_DATA_DIR);
 
   return {
     env: env.NODE_ENV,
@@ -111,10 +111,10 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     // Loopback in dev; the container needs to listen on all interfaces.
     host: env.HOST ?? (isProduction ? "0.0.0.0" : "127.0.0.1"),
     dataDir,
-    databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "bulkhead.db"),
+    databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "rampart.db"),
     trustProxy: env.TRUST_PROXY,
     nextInternalUrl: env.NEXT_INTERNAL_URL,
-    webServer: env.BULKHEAD_WEB_SERVER ? resolve(env.BULKHEAD_WEB_SERVER) : null,
+    webServer: env.RAMPART_WEB_SERVER ? resolve(env.RAMPART_WEB_SERVER) : null,
     dockerHost: env.DOCKER_HOST,
     dockerCli: env.DOCKER_CLI,
     stacksDir: join(dataDir, "stacks"),

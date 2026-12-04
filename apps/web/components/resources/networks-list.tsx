@@ -1,8 +1,8 @@
 "use client";
 
-import type { NetworkSummary } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Input } from "@bulkhead/ui/components/input";
+import type { NetworkSummary } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Input } from "@rampart/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
 import { SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -28,7 +28,7 @@ const columns = col.columns([
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-mono text-xs text-foreground">{n.name}</span>
           {n.internal && <span className="shrink-0 text-xs text-muted-foreground">internal</span>}
-          {n.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Bulkhead</span>}
+          {n.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Rampart</span>}
         </span>
       );
     },
@@ -115,7 +115,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
         )}
       </PageHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground tabular-nums">{networks.length}</span> networks
         </span>

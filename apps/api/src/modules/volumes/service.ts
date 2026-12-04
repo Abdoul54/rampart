@@ -1,4 +1,4 @@
-import type { PrunePreview, PruneResult, VolumeDetail, VolumeSizes, VolumeSummary } from "@bulkhead/shared";
+import type { PrunePreview, PruneResult, VolumeDetail, VolumeSizes, VolumeSummary } from "@rampart/shared";
 import { callDocker, dockerMessage } from "../../lib/docker-call.ts";
 import { errors } from "../../lib/errors.ts";
 import { redactLabel, redactOption } from "../containers/redact.ts";
@@ -45,7 +45,7 @@ export function toVolumeSummary(raw: Json, users: VolumeUser[], isSelf: boolean)
 /**
  * Volumes, live from Docker. Prune removes exactly the unused volumes it
  * previews, one by one (never Docker's prune: on engines before API 1.42 it
- * also deletes named volumes). Bulkhead's own volumes are never removed.
+ * also deletes named volumes). Rampart's own volumes are never removed.
  */
 export class VolumeService {
   readonly #environments: EnvironmentService;
@@ -144,7 +144,7 @@ export class VolumeService {
 
   async remove(envId: string, volume: VolumeSummary, confirmName: string): Promise<void> {
     if (confirmName !== volume.name) throw errors.badRequest("Type the volume name exactly to confirm");
-    if (volume.isSelf) throw errors.conflict("Bulkhead itself uses this volume; it can't be removed from here");
+    if (volume.isSelf) throw errors.conflict("Rampart itself uses this volume; it can't be removed from here");
     if (volume.containers > 0) {
       throw errors.conflict(`In use by ${volume.containers} container${volume.containers === 1 ? "" : "s"}. Remove them first.`);
     }

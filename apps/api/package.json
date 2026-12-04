@@ -1,5 +1,5 @@
 {
-  "name": "@bulkhead/api",
+  "name": "@rampart/api",
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -19,9 +19,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@bulkhead/db": "workspace:*",
-    "@bulkhead/policy": "workspace:*",
-    "@bulkhead/shared": "workspace:*",
+    "@rampart/db": "workspace:*",
+    "@rampart/policy": "workspace:*",
+    "@rampart/shared": "workspace:*",
     "@hono/node-server": "2.1.11",
     "@hono/node-ws": "1.3.2",
     "@hono/zod-validator": "0.9.1",
@@ -34,8 +34,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@bulkhead/eslint-config": "workspace:*",
-    "@bulkhead/typescript-config": "workspace:*",
+    "@rampart/eslint-config": "workspace:*",
+    "@rampart/typescript-config": "workspace:*",
     "@types/dockerode": "4.0.2",
     "@types/node": "26.4.1",
     "@types/ws": "8.18.2",

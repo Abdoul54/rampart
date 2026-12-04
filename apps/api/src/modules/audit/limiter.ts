@@ -27,7 +27,7 @@ export function limiterKey(ip: string | null): string {
 /**
  * Caps audit rows for unauthenticated failures at one per key per window, so
  * anonymous traffic cannot flood audit_log. Dropped events are counted and
- * reported on the next row written for that key. In-memory: Bulkhead runs as
+ * reported on the next row written for that key. In-memory: Rampart runs as
  * a single process.
  */
 export class UnauthenticatedAuditLimiter {

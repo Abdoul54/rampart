@@ -1,4 +1,4 @@
-import { appendAuditRow, appendAuditRowInTransaction, type AuditEntryInput, type Db } from "@bulkhead/db";
+import { appendAuditRow, appendAuditRowInTransaction, type AuditEntryInput, type Db } from "@rampart/db";
 import type { Context } from "hono";
 import { tryGetContext } from "hono/context-storage";
 import type { AppEnv, AuditAnnotation } from "../../lib/context.ts";
@@ -6,7 +6,7 @@ import type { AppEnv, AuditAnnotation } from "../../lib/context.ts";
 export type AuditEntry = AuditEntryInput;
 
 /**
- * Append a row to the hash-chained audit_log (see @bulkhead/db audit-chain).
+ * Append a row to the hash-chained audit_log (see @rampart/db audit-chain).
  * Insert-only by design: there is deliberately no update or delete function,
  * and the DB rejects both via triggers.
  */

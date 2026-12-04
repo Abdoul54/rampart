@@ -1,5 +1,5 @@
-import { appendAuditRow } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { appendAuditRow } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, dockerHttpError, errno, failingDocker, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -40,24 +40,24 @@ async function setup() {
     cookie[name] = (await h.login(`${name}@example.com`)).cookie;
   }
   const res = engine.resources;
-  // Images: one used by a running container, one by a stopped one, one unused, one dangling, Bulkhead's own.
+  // Images: one used by a running container, one by a stopped one, one unused, one dangling, Rampart's own.
   const nginx = res.addImage({ tags: ["nginx:1.27"], digests: ["nginx@sha256:" + "1".repeat(64)], size: 50_000_000, env: ["API_TOKEN=img-s3cret", "PATH=/bin"], history: [{ Created: 1_764_000_000, CreatedBy: "RUN curl -u admin:hunter2 https://x", Size: 10, Comment: "" }] });
   const redis = res.addImage({ tags: ["redis:7", "cache:latest"], size: 30_000_000 });
   const unused = res.addImage({ tags: ["busybox:1"], size: 4_000_000 });
   const dangling = res.addImage({ tags: [], size: 2_000_000 });
-  const self = res.addImage({ tags: ["bulkhead:dev"], size: 90_000_000 });
+  const self = res.addImage({ tags: ["rampart:dev"], size: 90_000_000 });
   res.addVolume({ name: "shop_db", labels: { "com.docker.compose.project": "shop" }, size: 1000 });
   res.addVolume({ name: "a".repeat(64), size: 200 }); // anonymous (old style)
   res.addVolume({ name: "anon2", labels: { "com.docker.volume.anonymous": "" }, size: 300 });
   res.addVolume({ name: "keepme", size: 400 });
-  res.addVolume({ name: "bulkhead_data" });
+  res.addVolume({ name: "rampart_data" });
   res.addVolume({ name: "nfs", driver: "local", options: { type: "cifs", device: "//srv/share", o: "addr=10.0.0.5,username=bob,password=hunter2" } });
   res.addNetwork({ name: "shop_default", labels: { "com.docker.compose.project": "shop" }, subnet: "172.20.0.0/16" });
   res.addNetwork({ name: "orphan_net" });
-  res.addNetwork({ name: "bulkhead_net" });
+  res.addNetwork({ name: "rampart_net" });
   engine.add({ name: "web", imageId: nginx, mounts: ["shop_db"], networks: ["shop_default"] });
   engine.add({ name: "worker", imageId: redis, state: "exited" });
-  engine.add({ name: "bulkhead", imageId: self, mounts: ["bulkhead_data"], networks: ["bulkhead_net"], labels: { "bulkhead.self": "true" } });
+  engine.add({ name: "rampart", imageId: self, mounts: ["rampart_data"], networks: ["rampart_net"], labels: { "rampart.self": "true" } });
   const req = (who: string, path: string, init: { method?: string; json?: unknown } = {}, env = a.id) =>
     h.request(h.app, `/api/environments/${env}${path}`, { ...init, cookie: cookie[who] });
   return { h, engine, res, a, b, cookie, req, ids: { nginx, redis, unused, dangling, self } };
@@ -100,7 +100,7 @@ describe("resource permissions", () => {
 });
 
 describe("images", () => {
-  it("lists tags, digests, usage and Bulkhead's own image", async () => {
+  it("lists tags, digests, usage and Rampart's own image", async () => {
     const { req, ids } = await setup();
     const { images } = await json(await req("viewer", "/images"));
     const by = (id: string) => images.find((i: any) => i.id === id);
@@ -128,9 +128,9 @@ describe("images", () => {
     const { h, req, ids, res } = await setup();
     const del = (id: string, body: unknown) => req("admin", `/images/${id}`, { method: "DELETE", json: body });
     expect((await del(ids.unused, { confirmName: "busybox" })).status).toBe(400);
-    const own = await del(ids.self, { confirmName: "bulkhead:dev", force: true });
+    const own = await del(ids.self, { confirmName: "rampart:dev", force: true });
     expect(own.status).toBe(409);
-    expect((await json(own)).error.message).toMatch(/Bulkhead itself/);
+    expect((await json(own)).error.message).toMatch(/Rampart itself/);
     const stopped = await del(ids.redis, { confirmName: "redis:7" });
     expect(stopped.status).toBe(409);
     expect((await json(stopped)).error.message).toMatch(/must be forced/);
@@ -273,7 +273,7 @@ describe("volumes", () => {
     expect(by("shop_db")).toMatchObject({ project: "shop", containers: 1, anonymous: false });
     expect(by("a".repeat(64)).anonymous).toBe(true);
     expect(by("anon2").anonymous).toBe(true);
-    expect(by("bulkhead_data").isSelf).toBe(true);
+    expect(by("rampart_data").isSelf).toBe(true);
     // Named first, anonymous last.
     expect(volumes.at(-1).anonymous).toBe(true);
 
@@ -294,7 +294,7 @@ describe("volumes", () => {
   it("caches sizes per environment for a minute", async () => {
     const { h, req, res } = await setup();
     const first = (await json(await req("viewer", "/volumes/sizes"))).sizes;
-    expect(first.sizes).toMatchObject({ shop_db: 1000, keepme: 400, bulkhead_data: null });
+    expect(first.sizes).toMatchObject({ shop_db: 1000, keepme: 400, rampart_data: null });
     await req("viewer", "/volumes/sizes");
     expect(res.dfCalls).toBe(1);
     h.clock.now += 61_000;
@@ -309,7 +309,7 @@ describe("volumes", () => {
     const used = await del("shop_db");
     expect(used.status).toBe(409);
     expect((await json(used)).error.message).toMatch(/In use by 1 container/);
-    expect((await del("bulkhead_data")).status).toBe(409);
+    expect((await del("rampart_data")).status).toBe(409);
     expect((await del("keepme")).status).toBe(200);
     expect(res.volumes.has("keepme")).toBe(false);
     expect(h.auditRows().filter((r) => r.action === "volumes.remove").map((r) => r.outcome)).toEqual(["error", "error", "error", "success"]);
@@ -345,15 +345,15 @@ describe("networks", () => {
     expect(shop).toMatchObject({ project: "shop", containers: 1, subnets: ["172.20.0.0/16"], builtIn: false });
     const detail = (await json(await req("viewer", `/networks/${shop.id}`))).network;
     expect(detail.usedBy).toEqual([expect.objectContaining({ name: "web", ipv4: "172.18.0.2/16" })]);
-    expect((await json(await req("viewer", "/networks/bulkhead_net"))).network.isSelf).toBe(true);
+    expect((await json(await req("viewer", "/networks/rampart_net"))).network.isSelf).toBe(true);
   });
 
-  it("refuses built-in, in-use and Bulkhead's networks; removes unused ones", async () => {
+  it("refuses built-in, in-use and Rampart's networks; removes unused ones", async () => {
     const { req, res } = await setup();
     const del = (name: string) => req("admin", `/networks/${name}`, { method: "DELETE", json: { confirmName: name } });
     expect((await del("bridge")).status).toBe(400);
     expect((await del("shop_default")).status).toBe(409);
-    expect((await del("bulkhead_net")).status).toBe(409);
+    expect((await del("rampart_net")).status).toBe(409);
     expect((await del("orphan_net")).status).toBe(200);
     expect([...res.networks.values()].some((n) => n.name === "orphan_net")).toBe(false);
   });
@@ -365,6 +365,6 @@ describe("networks", () => {
     const result = (await json(await req("admin", "/networks/prune", { json: { confirmName: "alpha" } }))).result;
     expect(result).toEqual({ deleted: ["orphan_net"], spaceReclaimed: null, skipped: [] });
     expect(res.calls.some((c) => c.op === "networks.prune")).toBe(false);
-    expect([...res.networks.values()].map((n) => n.name).sort()).toEqual(["bridge", "bulkhead_net", "host", "none", "shop_default"]);
+    expect([...res.networks.values()].map((n) => n.name).sort()).toEqual(["bridge", "host", "none", "rampart_net", "shop_default"]);
   });
 });

@@ -1,4 +1,4 @@
-import type { NetworkDetail, NetworkSummary, PrunePreview, PruneResult, ResourceUser } from "@bulkhead/shared";
+import type { NetworkDetail, NetworkSummary, PrunePreview, PruneResult, ResourceUser } from "@rampart/shared";
 import { callDocker, dockerMessage } from "../../lib/docker-call.ts";
 import { errors } from "../../lib/errors.ts";
 import { redactLabel, redactOption } from "../containers/redact.ts";
@@ -116,7 +116,7 @@ export class NetworkService {
   async remove(envId: string, network: NetworkSummary, confirmName: string): Promise<void> {
     if (confirmName !== network.name) throw errors.badRequest("Type the network name exactly to confirm");
     if (network.builtIn) throw errors.badRequest(`${network.name} is one of Docker's built-in networks and can't be removed`);
-    if (network.isSelf) throw errors.conflict("Bulkhead itself is attached to this network; it can't be removed from here");
+    if (network.isSelf) throw errors.conflict("Rampart itself is attached to this network; it can't be removed from here");
     if (network.containers > 0) {
       throw errors.conflict(`${network.containers} container${network.containers === 1 ? " is" : "s are"} attached. Remove or disconnect them first.`);
     }

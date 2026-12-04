@@ -40,7 +40,7 @@
         "PORT",
         "HOST",
         "DATABASE_PATH",
-        "BULKHEAD_*",
+        "RAMPART_*",
         "BETTER_AUTH_*",
         "TRUST_PROXY",
         "NEXT_INTERNAL_URL",

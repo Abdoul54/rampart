@@ -1,4 +1,4 @@
-import type { ConnectionErrorCode } from "@bulkhead/shared";
+import type { ConnectionErrorCode } from "@rampart/shared";
 import Docker from "dockerode";
 
 /** Bound for reads (ping, info, list, inspect, stats). */
@@ -11,7 +11,7 @@ type Json = Record<string, unknown>;
 /** A started exec's attached stream (hijacked HTTP connection). */
 export type ExecStream = import("node:stream").Duplex;
 
-/** The slice of a dockerode Exec Bulkhead uses. */
+/** The slice of a dockerode Exec Rampart uses. */
 export interface DockerExec {
   start(opts: { hijack: boolean; stdin: boolean; Tty?: boolean }): Promise<ExecStream>;
   inspect(): Promise<Json>;
@@ -38,7 +38,7 @@ export interface LogsOptions {
   timestamps: boolean;
 }
 
-/** The slice of a dockerode Container Bulkhead uses. */
+/** The slice of a dockerode Container Rampart uses. */
 export interface DockerContainer {
   inspect(): Promise<Json>;
   start(): Promise<unknown>;
@@ -73,7 +73,7 @@ export interface DockerNetwork {
   remove(): Promise<unknown>;
 }
 
-/** The slice of dockerode Bulkhead uses; lets tests swap in a fake. */
+/** The slice of dockerode Rampart uses; lets tests swap in a fake. */
 export interface DockerClient {
   ping(): Promise<unknown>;
   version(): Promise<Json>;

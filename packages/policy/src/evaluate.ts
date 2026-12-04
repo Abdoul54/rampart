@@ -30,7 +30,7 @@ export function evaluateContainer(inspect: ContainerInspect, rules: readonly Rul
   return rules.flatMap((rule) => (rule.checkContainer ? [run(rule, () => rule.checkContainer?.(inspect) ?? null)] : [])).filter((r): r is RuleResult => r !== null);
 }
 
-/** Image rules (BH-I…) on the facts from the latest scan of an image. */
+/** Image rules (RP-I…) on the facts from the latest scan of an image. */
 export function evaluateImage(facts: ImageScanFacts, rules: readonly Rule[] = RULES): RuleResult[] {
   return rules.flatMap((rule) => (rule.checkImage ? [run(rule, () => rule.checkImage?.(facts) ?? null)] : [])).filter((r): r is RuleResult => r !== null);
 }

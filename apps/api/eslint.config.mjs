@@ -1,4 +1,4 @@
-import { config } from "@bulkhead/eslint-config/base";
+import { config } from "@rampart/eslint-config/base";
 
 /** @type {import("eslint").Linter.Config[]} */
 export default config;

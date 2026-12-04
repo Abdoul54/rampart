@@ -1,4 +1,4 @@
-import type { RedactableValue } from "@bulkhead/shared";
+import type { RedactableValue } from "@rampart/shared";
 
 /**
  * Secret redaction for container config (CLAUDE.md rule 5). Pure functions.

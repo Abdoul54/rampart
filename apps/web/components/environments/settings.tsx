@@ -1,8 +1,8 @@
 "use client";
 
-import type { EnvironmentView } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
+import type { EnvironmentView } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
 import {
   Empty,
   EmptyContent,
@@ -10,7 +10,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@bulkhead/ui/components/empty";
+} from "@rampart/ui/components/empty";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PencilIcon, PlusIcon, ServerIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
@@ -54,7 +54,7 @@ export function EnvironmentSettings({ initial }: { initial: EnvironmentView[] })
               </EmptyMedia>
               <EmptyTitle>No environments yet</EmptyTitle>
               <EmptyDescription>
-                Add the Docker Engine Bulkhead should manage. &ldquo;Detect local Docker&rdquo; tries
+                Add the Docker Engine Rampart should manage. &ldquo;Detect local Docker&rdquo; tries
                 this server&apos;s own Docker first.
               </EmptyDescription>
             </EmptyHeader>
@@ -113,7 +113,7 @@ export function EnvironmentSettings({ initial }: { initial: EnvironmentView[] })
           open
           onOpenChange={(open) => !open && setDialog(null)}
           title={`Delete ${dialog.env.name}?`}
-          description="Bulkhead forgets this environment and removes any roles scoped to it. Nothing on the Docker host changes: containers, images and volumes stay as they are."
+          description="Rampart forgets this environment and removes any roles scoped to it. Nothing on the Docker host changes: containers, images and volumes stay as they are."
           confirmName={dialog.env.name}
           actionLabel="Delete environment"
           onConfirm={async (typed) => {

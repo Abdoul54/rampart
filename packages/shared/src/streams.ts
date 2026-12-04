@@ -77,7 +77,7 @@ export type ExecEndReason =
   | "session_revoked"
   | "permission_revoked"
   | "start_failed"
-  /** Bulkhead received SIGTERM (stop, upgrade): the shell was killed cleanly. */
+  /** Rampart received SIGTERM (stop, upgrade): the shell was killed cleanly. */
   | "api_shutdown"
   /** Found at startup: the previous process ended without closing the session. */
   | "api_restart";

@@ -23,13 +23,13 @@ secrets:
     expect(r.images).toEqual({ web: "nginx:1.27", db: "postgres:17" });
   });
 
-  it("refuses every file compose would read from Bulkhead's own container", () => {
+  it("refuses every file compose would read from Rampart's own container", () => {
     const yaml = `include:
   - other.yml
 services:
   a:
     image: x
-    env_file: /data/bulkhead.db
+    env_file: /data/rampart.db
   b:
     image: x
     env_file:

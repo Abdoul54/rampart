@@ -1,4 +1,4 @@
-import { parseImageRef } from "@bulkhead/shared";
+import { parseImageRef } from "@rampart/shared";
 import { describe, expect, it } from "vitest";
 import { redactOption } from "../containers/redact.ts";
 import { PullProgress, pullErrorMessage } from "./schema.ts";

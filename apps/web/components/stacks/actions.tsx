@@ -1,9 +1,9 @@
 "use client";
 
-import type { ComposeCheckResult, StackDetail, StackJob, StackJobKind } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Checkbox } from "@bulkhead/ui/components/checkbox";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
+import type { ComposeCheckResult, StackDetail, StackJob, StackJobKind } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Checkbox } from "@rampart/ui/components/checkbox";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,10 +11,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@bulkhead/ui/components/dropdown-menu";
-import { Field, FieldLabel } from "@bulkhead/ui/components/field";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
+} from "@rampart/ui/components/dropdown-menu";
+import { Field, FieldLabel } from "@rampart/ui/components/field";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLineIcon, ChevronDownIcon, PlayIcon, RocketIcon, RotateCwIcon, SquareIcon, Trash2Icon, PowerIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -25,7 +25,7 @@ import { useCan } from "@/lib/permissions";
 import { postureApi } from "@/lib/posture";
 import { JOB_LABEL, stackApi, stackKeys, type StackJobAction } from "@/lib/stacks";
 
-/** Operations that stop or recreate Bulkhead when its own container is in the stack. */
+/** Operations that stop or recreate Rampart when its own container is in the stack. */
 const SELF_GUARDED: ReadonlySet<StackJobKind> = new Set(["deploy", "redeploy", "stop", "down"]);
 
 /** Deploy and redeploy run the compose rules first (warn-only). */
@@ -41,7 +41,7 @@ type Dialog =
 export interface StackActions {
   /**
    * Start a job. Deploy and redeploy show the pre-deploy check first when it
-   * finds anything; a typed confirmation follows when Bulkhead itself would be stopped.
+   * finds anything; a typed confirmation follows when Rampart itself would be stopped.
    */
   start: (action: StackJobAction) => void;
   down: () => void;
@@ -138,7 +138,7 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
         <ConfirmDestructiveDialog
           open
           onOpenChange={(open) => !open && setDialog(null)}
-          title={`${JOB_LABEL[dialog.action]} the stack running Bulkhead?`}
+          title={`${JOB_LABEL[dialog.action]} the stack running Rampart?`}
           description="This stack contains the container running this dashboard. It will be stopped or recreated, and you will lose access until it comes back, or for good if it doesn't."
           confirmName={stack.name}
           actionLabel={`${JOB_LABEL[dialog.action]} anyway`}
@@ -157,9 +157,9 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
           title={`Bring ${stack.name} down?`}
           description={
             <>
-              Its containers and networks are removed. The stack and its compose file stay in Bulkhead, so you can deploy it again.{" "}
+              Its containers and networks are removed. The stack and its compose file stay in Rampart, so you can deploy it again.{" "}
               {removeVolumes ? "Its volumes are deleted too, with their data." : "Its volumes are kept."}
-              {stack.containsSelf && " This stack runs Bulkhead itself: you will lose access to this dashboard."}
+              {stack.containsSelf && " This stack runs Rampart itself: you will lose access to this dashboard."}
             </>
           }
           confirmName={stack.name}
@@ -182,7 +182,7 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
           open
           onOpenChange={(open) => !open && setDialog(null)}
           title={`Delete ${stack.name}?`}
-          description="The stack, its compose file and its .env are deleted from Bulkhead. It has no containers, so nothing on the host changes. Its audit history is kept."
+          description="The stack, its compose file and its .env are deleted from Rampart. It has no containers, so nothing on the host changes. Its audit history is kept."
           confirmName={stack.name}
           actionLabel="Delete stack"
           onConfirm={async (confirmName) => {

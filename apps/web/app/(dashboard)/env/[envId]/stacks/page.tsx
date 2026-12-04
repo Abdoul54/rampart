@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shell/page-header";
 import { StackListView } from "@/components/stacks/list";

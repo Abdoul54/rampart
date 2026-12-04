@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import { PageHeader } from "@/components/shell/page-header";
 
 /** Docker unreachable or no access: shown instead of a resource list. */

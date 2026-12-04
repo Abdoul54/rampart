@@ -1,10 +1,10 @@
 "use client";
 
-import { CRITICAL_GRADE_CAP, GRADE_BANDS, PENALTIES } from "@bulkhead/policy";
-import type { Finding, FindingSeverity, FindingStatus, Grade, PostureSummary, ScoreSummary } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@bulkhead/ui/components/dialog";
-import { cn } from "@bulkhead/ui/lib/utils";
+import { CRITICAL_GRADE_CAP, GRADE_BANDS, PENALTIES } from "@rampart/policy";
+import type { Finding, FindingSeverity, FindingStatus, Grade, PostureSummary, ScoreSummary } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { cn } from "@rampart/ui/lib/utils";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { SEVERITY_BG, SEVERITY_LABEL, SEVERITY_TEXT, STATUS_LABEL } from "@/lib/posture";
@@ -192,7 +192,7 @@ export function FindingRows({
             type="button"
             onClick={() => onOpen(f)}
             className={cn(
-              "grid h-10 w-full items-center gap-3 border-b border-border px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
+              "grid h-10 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
               showSubject ? "grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1fr)_7rem_6rem]" : "grid-cols-[5.5rem_minmax(0,2fr)_7rem_6rem]",
             )}
           >

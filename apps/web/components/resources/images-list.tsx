@@ -1,8 +1,8 @@
 "use client";
 
-import { type ImagePullJob, type ImageSummary, imageDisplayName } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Input } from "@bulkhead/ui/components/input";
+import { type ImagePullJob, type ImageSummary, imageDisplayName } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Input } from "@rampart/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLineIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -32,7 +32,7 @@ const columns = col.columns([
             {i.dangling ? "<none>" : info.getValue()}
           </span>
           {i.tags.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">+{i.tags.length - 1}</span>}
-          {i.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Bulkhead</span>}
+          {i.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Rampart</span>}
         </span>
       );
     },
@@ -156,7 +156,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         )}
       </PageHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground tabular-nums">{images.length}</span> images
         </span>

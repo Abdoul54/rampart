@@ -1,8 +1,8 @@
 "use client";
 
-import type { AuditEntryView, AuditOutcome } from "@bulkhead/shared";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@bulkhead/ui/components/tooltip";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { AuditEntryView, AuditOutcome } from "@rampart/shared";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
+import { cn } from "@rampart/ui/lib/utils";
 import { RelativeTime } from "@/components/relative-time";
 import { actorLabel, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
 
@@ -64,9 +64,9 @@ export function AuditEntryRow({
         if (e.key === "Enter") onOpen(entry);
       }}
       className={cn(
-        "grid h-10 cursor-pointer items-center gap-3 border-b border-border px-4 text-sm outline-none",
+        "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm outline-none",
         compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
-        active ? "bg-group-header" : "hover:bg-group-header/60 focus-visible:bg-group-header",
+        active ? "bg-primary-subtle" : "hover:bg-group-header/60 focus-visible:bg-group-header",
       )}
     >
       <span role="gridcell" className="truncate text-xs text-muted-foreground">

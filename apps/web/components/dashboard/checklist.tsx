@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@bulkhead/ui/components/button";
-import { cn } from "@bulkhead/ui/lib/utils";
+import { Button } from "@rampart/ui/components/button";
+import { cn } from "@rampart/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, XIcon } from "lucide-react";
 import Link from "next/link";

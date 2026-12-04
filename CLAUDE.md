@@ -1,8 +1,8 @@
-# Bulkhead
+# Rampart
 
 Open-source Docker management UI focused on DevSecOps. It's an alternative to Portainer CE (frozen at 2.x), and the angle is that it is secure by default: it shows what is running **and** what is insecure.
 
-Tagline: *Contain the breach.*
+Tagline: *Hold the line.*
 
 ## Stack
 
@@ -24,7 +24,7 @@ apps/
   web/      Next.js UI
   api/      Hono API: Docker, scans, auth, audit
   agent/    (Phase 2) lightweight Hono agent for remote hosts
-  cli/      (Phase 2) CI gate: `bulkhead deploy --policy strict`
+  cli/      (Phase 2) CI gate: `rampart deploy --policy strict`
 packages/
   shared/   Zod schemas + shared types (the API contract)
   policy/   security rules engine (pure functions, no I/O)
@@ -40,7 +40,7 @@ packages/
 4. **Permission check on every route.** Use the RBAC helper, deny by default. Roles: admin / operator / viewer, optionally scoped per environment.
 5. **Never log or return secrets.** Redact env vars that look like secrets in API responses and logs.
 6. **The policy engine is pure.** `packages/policy` takes container inspect JSON and returns findings. No Docker calls and no DB inside it, so it stays easy to unit test.
-7. **Dogfood.** Bulkhead itself must pass its own default policy, apart from the documented socket-access exception.
+7. **Dogfood.** Rampart itself must pass its own default policy, apart from the documented socket-access exception.
 8. **Ships as one image.** Next runs as `output: 'standalone'` on an internal port, and Hono owns the public port (`/api/*`, `/ws/*`, everything else proxied to Next). The API process supervises Next (spawns it, restarts it with backoff, stops it on shutdown, reports it in `/api/health`); tini is PID 1. No s6-overlay: it needs a writable `/run`, and the image runs non-root on a read-only root filesystem.
 
 ## Data model (MVP)
@@ -97,13 +97,17 @@ Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `desc
 Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, status), not decoration.
 
 - **Fonts:** Inter for the UI (13px base, 500 for emphasis). JetBrains Mono for anything technical: container names, images, digests, CVE IDs, ports, env names. Both are self-hosted via Fontsource (`@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`, imported in `packages/ui/src/styles/globals.css`). Never use `next/font/google` or any Google Fonts URL: no third-party requests at build or runtime, and builds must work offline.
-- **Colours:**
-  - background `#08090A`, main panel `#0F1011`, group header `#131416`
-  - borders `#1E1F22` (strong `#2A2B2F`)
-  - text `#E4E5E8`, muted `#8A8F98` (never dimmer for readable text)
-  - accent `#5E64E6`, used for primary buttons, the active state and the score bar only
+- **Colours ("Deep hull"):** tokens live in `packages/ui/src/styles/globals.css`; use the tokens, never raw hex in components (xterm's theme is the one copy, it can't read CSS variables).
+  - Surfaces: background `#06080C`, main panel `#0B0F15`, group header `#10151D`
+  - Borders: `#18202B` (strong `#243041`), row divider `#121821` between 40px list rows
+  - Text: primary `#E6EAF0`, muted `#8C98AA` (never dimmer for readable text), disabled `#5B6573` (disabled controls only: 2.8–3.4:1, which WCAG allows for inactive components; never placeholders or helper text)
+  - Accent: `#7357F6` (white text on it 4.75:1), hover `#6A4DF0`, pressed `#5B3FD9`, subtle `#1B1A37` for selected rows, the active nav item and accent badges. Primary buttons, the active state, focus rings and the score bar.
+- **Colour rules:**
+  - Violet is the only brand colour. It's for fills, borders, focus rings and icons, never text: as text it reaches only 3.5–4.2:1. Links are foreground text with a violet underline.
+  - Severity colours are never decorative: they only ever mean severity, always next to a label.
+  - Any new text colour must pass 4.5:1 on every surface it can sit on (including `#1B1A37`). Check it before adding it.
 - **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
-- **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#62666D`
+- **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
 - **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
 - **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards.
@@ -113,7 +117,7 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
 
 When relevant, load: `turborepo`, `nextjs`, `shadcn`, `create-auth`, `better-auth-best-practices`, `better-auth-security-best-practices`, `docker-compose-patterns`, `docker-build-strategies`, `docker-destructive-guardrails`, `tanstack-query`, `tanstack-table` and `semgrep` (scan our own code before each PR).
 
-Don't use the Vercel deploy/runtime skills or the Expo skills: Bulkhead is self-hosted on Node. For UI work, follow the **UI design** section above rather than generic design-taste skills.
+Don't use the Vercel deploy/runtime skills or the Expo skills: Rampart is self-hosted on Node. For UI work, follow the **UI design** section above rather than generic design-taste skills.
 
 ## Conventions
 
@@ -126,10 +130,10 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Bulkhead is self-
 
 ## Deployment
 
-- One image (`Dockerfile`), `linux/amd64` and `linux/arm64` (buildx builder `bulkhead-builder`). Base `node:<version>-alpine` pinned by digest; Node is pinned to one LTS everywhere (`.nvmrc`, root `engines`, Dockerfile). Runtime has only the files the code loads: the API bundle traced with `@vercel/nft` (`apps/api/scripts/standalone.mjs`; `pnpm deploy` would pull optional peers like next/react) and Next standalone. No npm/corepack/yarn, no sharp (`images.unoptimized`). JS is built once on `$BUILDPLATFORM`; only the runtime stage runs per architecture.
+- One image (`Dockerfile`), `linux/amd64` and `linux/arm64` (buildx builder `rampart-builder`). Base `node:<version>-alpine` pinned by digest; Node is pinned to one LTS everywhere (`.nvmrc`, root `engines`, Dockerfile). Runtime has only the files the code loads: the API bundle traced with `@vercel/nft` (`apps/api/scripts/standalone.mjs`; `pnpm deploy` would pull optional peers like next/react) and Next standalone. No npm/corepack/yarn, no sharp (`images.unoptimized`). JS is built once on `$BUILDPLATFORM`; only the runtime stage runs per architecture.
 - Runs as 1000:1000 on a read-only root filesystem with `/tmp` as tmpfs: anything that writes (HOME, DOCKER_CONFIG, Next's cache) points at `/tmp`; persistent and large files (DB, auth secret, stacks, Trivy DB and scan exports) live in the `/data` volume.
-- Exposes one port (3000). tini is the entrypoint (reaps Trivy and compose children). `HEALTHCHECK` hits `/api/health`. `LABEL bulkhead.self=true` plus OCI labels.
+- Exposes one port (3000). tini is the entrypoint (reaps Trivy and compose children). `HEALTHCHECK` hits `/api/health`. `LABEL rampart.self=true` plus OCI labels.
 - Ships the docker CLI and compose plugin (copied from a digest-pinned `docker:<v>-cli`): stacks run `docker compose` (spawned without a shell, minimal env). Trivy is installed from `scripts/trivy.lock` with `--require-signature` (cosign only in the build stage).
 - SIGTERM: stop accepting, close sockets (`server_shutdown`), end exec sessions (`exec.ended` reason `api_shutdown`), abort scans back to queued, stop Next, checkpoint and close the DB, all within Docker's 10 s stop timeout.
-- The recommended `compose.yml` runs the socket proxy and points Bulkhead at it via `DOCKER_HOST`, instead of mounting the raw socket. The proxy is our own image (`docker/socket-proxy`: `tecnativa/docker-socket-proxy` pinned by digest + `apk upgrade`, same config), rebuilt every release. `scripts/dogfood.sh` builds both images, runs that compose file on a throwaway dind and fails on fixable critical/high CVEs, secrets, or any finding but BH-C002 on socket-proxy. CVEs with no upstream fix go in `scripts/dogfood-allow.json` (exact package + file, reason, expiry), applied through Bulkhead's own risk acceptance; never loosen the gate itself.
+- The recommended `compose.yml` runs the socket proxy and points Rampart at it via `DOCKER_HOST`, instead of mounting the raw socket. The proxy is our own image (`docker/socket-proxy`: `tecnativa/docker-socket-proxy` pinned by digest + `apk upgrade`, same config), rebuilt every release. `scripts/dogfood.sh` builds both images, runs that compose file on a throwaway dind and fails on fixable critical/high CVEs, secrets, or any finding but RP-C002 on socket-proxy. CVEs with no upstream fix go in `scripts/dogfood-allow.json` (exact package + file, reason, expiry), applied through Rampart's own risk acceptance; never loosen the gate itself.
 - License: AGPL-3.0-only (`LICENSE`, `"license"` in every package.json).

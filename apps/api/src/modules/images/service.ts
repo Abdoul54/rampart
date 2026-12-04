@@ -1,4 +1,4 @@
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import {
   type ImageDetail,
   type JobInfo,
@@ -9,7 +9,7 @@ import {
   parseImageRef,
   type PrunePreview,
   type PruneResult,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { callDocker, dockerMessage } from "../../lib/docker-call.ts";
 import { errors } from "../../lib/errors.ts";
 import type { JobOutcome, JobRunner } from "../../lib/jobs.ts";
@@ -37,7 +37,7 @@ export type PullJobs = JobRunner<"pull">;
 
 /**
  * Images, live from Docker. Pulls run as background jobs (one per env and
- * reference); remove and prune are refused for Bulkhead's own image.
+ * reference); remove and prune are refused for Rampart's own image.
  */
 export class ImageService {
   readonly #db: Db;
@@ -95,7 +95,7 @@ export class ImageService {
 
   async remove(envId: string, image: ImageSummary, opts: { confirmName: string; force?: boolean | undefined }) {
     if (opts.confirmName !== imageDisplayName(image)) throw errors.badRequest("Type the image name exactly to confirm");
-    if (image.isSelf) throw errors.conflict("This image runs Bulkhead itself and can't be removed from here");
+    if (image.isSelf) throw errors.conflict("This image runs Rampart itself and can't be removed from here");
     const client = this.#client(envId);
     const result = await callDocker(() => client.getImage(image.id).remove({ force: opts.force === true, noprune: false }), {
       ms: DOCKER_ACTION_TIMEOUT_MS,
@@ -203,7 +203,7 @@ export class ImageService {
           );
         });
         stream.on("error", (error: Error) =>
-          finish({ status: "failed", exitCode: null, error: signal.aborted ? "Stopped: Bulkhead is shutting down" : error.message.slice(0, 300) }),
+          finish({ status: "failed", exitCode: null, error: signal.aborted ? "Stopped: Rampart is shutting down" : error.message.slice(0, 300) }),
         );
       });
       if (outcome.status === "succeeded") {
@@ -288,7 +288,7 @@ export function recordInterruptedPulls(db: Db, now: () => Date = () => new Date(
         jobId: r.job_id,
         ref: r.ref,
         status: "interrupted",
-        error: "Bulkhead restarted while it ran",
+        error: "Rampart restarted while it ran",
         digest: null,
         imageId: null,
         durationMs: now().getTime() - r.created_at,

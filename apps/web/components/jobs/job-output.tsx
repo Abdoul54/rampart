@@ -1,8 +1,8 @@
 "use client";
 
-import type { JobInfo, JobMessage } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { JobInfo, JobMessage } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { cn } from "@rampart/ui/lib/utils";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -92,7 +92,7 @@ export function JobOutput({
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-row-divider px-4 text-xs text-muted-foreground">
         {job ? (
           <>
             {status(job)}
@@ -122,7 +122,7 @@ export function JobOutput({
         </span>
       </div>
       {conn === "closed" && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground">
+        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-row-divider px-4 text-xs text-muted-foreground">
           <span>{closeMessage}</span>
           <Button variant="ghost" size="xs" onClick={() => setAttempt((a) => a + 1)}>
             <RotateCwIcon data-icon="inline-start" />

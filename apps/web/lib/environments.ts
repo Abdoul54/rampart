@@ -1,10 +1,10 @@
-import type { ConnectionErrorCode, EnvironmentStatus, EnvironmentView, HealthSnapshot } from "@bulkhead/shared";
+import type { ConnectionErrorCode, EnvironmentStatus, EnvironmentView, HealthSnapshot } from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";
 
 /** Remembers the last environment a user opened; validated against access on use. */
-export const ENV_COOKIE = "bulkhead_env";
+export const ENV_COOKIE = "rampart_env";
 
 export const environmentKeys = {
   all: ["environments"] as const,

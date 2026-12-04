@@ -1,11 +1,11 @@
-import type { ContainerAction } from "@bulkhead/shared";
+import type { ContainerAction } from "@rampart/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";
 import { rateLimit } from "../../lib/rate-limit.ts";
 import { requirePermission } from "../../lib/rbac.ts";
 import { validate } from "../../lib/validate.ts";
-import { logDownloadQuerySchema } from "@bulkhead/shared";
+import { logDownloadQuerySchema } from "@rampart/shared";
 import { auditAction, auditRead } from "../audit/middleware.ts";
 import { annotateAudit } from "../audit/service.ts";
 import {
@@ -91,7 +91,7 @@ export function containerRoutes(deps: ContainerRouteDeps) {
         c.header("Content-Type", "text/plain; charset=utf-8");
         c.header("Content-Disposition", `attachment; filename="${prepared.name}-${stamp}.log"`);
         c.header("Cache-Control", "no-store");
-        c.header("X-Bulkhead-Log-Truncated", String(truncated));
+        c.header("X-Rampart-Log-Truncated", String(truncated));
         return c.body(text);
       },
     )

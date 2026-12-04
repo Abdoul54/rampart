@@ -1,10 +1,10 @@
 "use client";
 
-import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@bulkhead/shared";
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@bulkhead/ui/components/empty";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@rampart/shared";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
@@ -61,7 +61,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         )}
       </PageHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground tabular-nums">{stacks.length}</span> managed
         </span>
@@ -74,7 +74,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
           </span>
         )}
         <span>
-          <span className="font-medium text-foreground tabular-nums">{unmanaged.length}</span> not managed by Bulkhead
+          <span className="font-medium text-foreground tabular-nums">{unmanaged.length}</span> not managed by Rampart
         </span>
         <span className="ml-auto">
           {compose.available ? (
@@ -97,7 +97,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
           )}
           {!compose.available && (
             <Alert>
-              <AlertTitle>docker compose isn&apos;t installed where Bulkhead runs</AlertTitle>
+              <AlertTitle>docker compose isn&apos;t installed where Rampart runs</AlertTitle>
               <AlertDescription>
                 Stacks can be created and edited, but not deployed. Install the docker CLI with the compose plugin, or
                 set <span className="font-mono">DOCKER_CLI</span>.
@@ -134,11 +134,11 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               key={s.id}
               href={`/env/${envId}/stacks/${s.id}`}
               role="row"
-              className={cn("grid h-10 items-center gap-3 border-b border-border px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none", GRID)}
+              className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none", GRID)}
             >
               <div role="gridcell" className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
-                {s.containsSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+                {s.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
                 {s.changedSinceDeploy && <span className="shrink-0 text-xs text-severity-medium">changed</span>}
               </div>
               <div role="gridcell">
@@ -163,14 +163,14 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         {unmanaged.length > 0 && (
           <div role="rowgroup">
             <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
-              Not managed by Bulkhead
+              Not managed by Rampart
               <span className="font-normal">· compose projects started elsewhere, read-only</span>
             </div>
             {unmanaged.map((u) => (
-              <div key={u.name} role="row" className={cn("grid h-10 items-center gap-3 border-b border-border px-4 text-sm", GRID)}>
+              <div key={u.name} role="row" className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
                 <div role="gridcell" className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-[13px] text-foreground">{u.name}</span>
-                  {u.containsSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+                  {u.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
                 </div>
                 <div role="gridcell">
                   <StackStatusLabel status={u.status} />

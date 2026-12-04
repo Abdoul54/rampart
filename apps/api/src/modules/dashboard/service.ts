@@ -1,5 +1,5 @@
-import { and, type Db, desc, eq, gte, inArray, isNull, ne, schema } from "@bulkhead/db";
-import { RULES_BY_ID } from "@bulkhead/policy";
+import { and, type Db, desc, eq, gte, inArray, isNull, ne, schema } from "@rampart/db";
+import { RULES_BY_ID } from "@rampart/policy";
 import {
   type Actor,
   addDays,
@@ -17,7 +17,7 @@ import {
   scoreTrend,
   TREND_COMPARE_DAYS,
   utcDay,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { mapLimit } from "../containers/stats.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PostureEvaluator } from "../posture/evaluator.ts";

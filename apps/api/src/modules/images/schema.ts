@@ -1,4 +1,4 @@
-import type { ImageDetail, ImageSummary, ResourceUser } from "@bulkhead/shared";
+import type { ImageDetail, ImageSummary, ResourceUser } from "@rampart/shared";
 import { redactArgs, redactEnvEntry, redactInline, redactLabel } from "../containers/redact.ts";
 
 export {
@@ -7,7 +7,7 @@ export {
   pruneImagesSchema,
   pullImageSchema,
   removeImageSchema,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
@@ -148,6 +148,6 @@ export class PullProgress {
 export function pullErrorMessage(message: string): string {
   const m = message.slice(0, 400);
   return /denied|unauthorized|authentication required|docker login|no basic auth/i.test(m)
-    ? `${m}. Private registries need credentials, which Bulkhead doesn't store yet.`
+    ? `${m}. Private registries need credentials, which Rampart doesn't store yet.`
     : m;
 }

@@ -1,20 +1,20 @@
 "use client";
 
-import type { AuditEntryView, AuditOutcome, AuditVerifyResult, EnvironmentView } from "@bulkhead/shared";
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
+import type { AuditEntryView, AuditOutcome, AuditVerifyResult, EnvironmentView } from "@rampart/shared";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@bulkhead/ui/components/dropdown-menu";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@bulkhead/ui/components/empty";
-import { Input } from "@bulkhead/ui/components/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { ToggleGroup, ToggleGroupItem } from "@bulkhead/ui/components/toggle-group";
+} from "@rampart/ui/components/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
+import { Input } from "@rampart/ui/components/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, ShieldCheckIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -48,7 +48,7 @@ export function VerifyBanner({ result, onDismiss }: { result: AuditVerifyResult;
             {result.head && (
               <>
                 Chain head: entry #{result.head.seq}, <span className="font-mono">{result.head.hash.slice(0, 16)}…</span>. Note it
-                somewhere outside Bulkhead to detect deleted recent entries later.
+                somewhere outside Rampart to detect deleted recent entries later.
               </>
             )}
           </>

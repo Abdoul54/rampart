@@ -30,7 +30,7 @@ export interface SupervisorOptions {
 
 /**
  * Keeps one child process running: the Next.js standalone server, next to
- * the API in the Bulkhead image (instead of s6-overlay, which needs a writable
+ * the API in the Rampart image (instead of s6-overlay, which needs a writable
  * /run; the image runs non-root on a read-only root filesystem).
  *
  * - spawned without a shell, with an explicit environment;

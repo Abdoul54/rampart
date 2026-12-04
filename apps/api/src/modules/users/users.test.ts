@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { eq, schema } from "@bulkhead/db";
-import { type Role, USER_LINK_TTL_MS, WS_CLOSE } from "@bulkhead/shared";
+import { eq, schema } from "@rampart/db";
+import { type Role, USER_LINK_TTL_MS, WS_CLOSE } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, FakeEngine, onlineDocker, PASSWORD } from "../../test/harness.ts";
 

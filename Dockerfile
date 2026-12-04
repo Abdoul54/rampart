@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 #
-# Bulkhead: one image, linux/amd64 and linux/arm64.
+# Rampart: one image, linux/amd64 and linux/arm64.
 #
-#   docker buildx build --builder bulkhead-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) -t ghcr.io/OWNER/bulkhead:0.1.0 .
+#   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
+#     --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) -t ghcr.io/OWNER/rampart:0.1.0 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
@@ -39,12 +39,12 @@ RUN set -eu; cd /tmp; \
 WORKDIR /src
 # Dependencies first (cached until the lockfile changes).
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=bulkhead-pnpm,target=/pnpm/store \
+RUN --mount=type=cache,id=rampart-pnpm,target=/pnpm/store \
     pnpm fetch --store-dir /pnpm/store --fetch-retries 5 --fetch-timeout 300000
 COPY . .
-RUN --mount=type=cache,id=bulkhead-pnpm,target=/pnpm/store \
+RUN --mount=type=cache,id=rampart-pnpm,target=/pnpm/store \
     pnpm install --offline --frozen-lockfile --store-dir /pnpm/store
-RUN pnpm exec turbo run build --filter=@bulkhead/api --filter=@bulkhead/web --concurrency=2 --ui=stream
+RUN pnpm exec turbo run build --filter=@rampart/api --filter=@rampart/web --concurrency=2 --ui=stream
 # API: the bundle + exactly what it loads, keeping only the musl prebuilds of better-sqlite3.
 RUN node apps/api/scripts/standalone.mjs /out/api \
  && find /out/api -path '*/better-sqlite3/prebuilds/*.node' ! -name 'linuxmusl-*' -delete \
@@ -72,7 +72,7 @@ RUN sh scripts/install-trivy.sh --require-signature \
 FROM ${NODE_IMAGE} AS runtime
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
-ARG SOURCE=https://github.com/OWNER/bulkhead
+ARG SOURCE=https://github.com/OWNER/rampart
 ARG CREATED
 
 # Security fixes released after the base image was built (busybox, openssl…):
@@ -101,15 +101,15 @@ ENV NODE_ENV=production \
     HOME=/tmp \
     DOCKER_CONFIG=/tmp/.docker \
     NEXT_TELEMETRY_DISABLED=1 \
-    BULKHEAD_DATA_DIR=/data \
-    BULKHEAD_WEB_SERVER=/app/web/apps/web/server.js \
+    RAMPART_DATA_DIR=/data \
+    RAMPART_WEB_SERVER=/app/web/apps/web/server.js \
     NEXT_INTERNAL_URL=http://127.0.0.1:3001 \
     DOCKER_CLI=/usr/local/bin/docker \
     TRIVY_BIN=/usr/local/bin/trivy
 
-LABEL bulkhead.self="true" \
-      org.opencontainers.image.title="Bulkhead" \
-      org.opencontainers.image.description="Docker management UI, secure by default. Contain the breach." \
+LABEL rampart.self="true" \
+      org.opencontainers.image.title="Rampart" \
+      org.opencontainers.image.description="Docker management UI, secure by default. Hold the line." \
       org.opencontainers.image.source="${SOURCE}" \
       org.opencontainers.image.url="${SOURCE}" \
       org.opencontainers.image.version="${VERSION}" \

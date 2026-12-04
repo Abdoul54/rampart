@@ -1,4 +1,4 @@
-import type { EnvironmentView, Me } from "@bulkhead/shared";
+import type { EnvironmentView, Me } from "@rampart/shared";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { ENV_COOKIE } from "@/lib/environments";

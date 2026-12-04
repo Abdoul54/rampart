@@ -1,4 +1,4 @@
-import { ROLE_DEFINITIONS, ROLES } from "@bulkhead/shared";
+import { ROLE_DEFINITIONS, ROLES } from "@rampart/shared";
 import type { Db } from "./client.ts";
 import { roles } from "./schema/rbac.ts";
 

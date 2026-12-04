@@ -1,5 +1,5 @@
-import type { EnvironmentStatus } from "@bulkhead/shared";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { EnvironmentStatus } from "@rampart/shared";
+import { cn } from "@rampart/ui/lib/utils";
 import { STATUS_LABEL } from "@/lib/environments";
 
 const DOT: Record<EnvironmentStatus, string> = {

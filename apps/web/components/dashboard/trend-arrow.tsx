@@ -1,5 +1,5 @@
-import type { ScoreTrend } from "@bulkhead/shared";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { ScoreTrend } from "@rampart/shared";
+import { cn } from "@rampart/ui/lib/utils";
 import {
   ArrowDownRightIcon,
   ArrowRightIcon,

@@ -37,7 +37,7 @@ const make = (o: Partial<ConstructorParameters<typeof Trivy>[0]> = {}) =>
 const scanArgs = (tarPath: string) => ({ tarPath, tmpDir: dir, signal: new AbortController().signal });
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "bh-trivy-"));
+  dir = mkdtempSync(join(tmpdir(), "rp-trivy-"));
   cache = join(dir, "cache");
   writeFileSync(join(dir, "trivy"), SCRIPT);
   chmodSync(join(dir, "trivy"), 0o755);

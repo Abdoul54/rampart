@@ -1,19 +1,19 @@
-import type { StackIssue } from "@bulkhead/shared";
+import type { StackIssue } from "@rampart/shared";
 import { isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, type YAMLMap } from "yaml";
 
 /**
  * Static checks on a compose file, before `docker compose config` sees it.
  *
- * `docker compose` runs inside Bulkhead's own container, and compose reads
+ * `docker compose` runs inside Rampart's own container, and compose reads
  * some files itself (client side): env_file, secret/config `file:`,
  * `include`, `extends.file`, build contexts, label files. A compose file
- * could otherwise make it read Bulkhead's database or auth secret and hand
+ * could otherwise make it read Rampart's database or auth secret and hand
  * them to a container. So every client-side file reference is refused,
  * except the stack's own `.env`. Bind mounts are fine: the daemon resolves
  * those on the host.
  */
 
-/** The only env_file a stack may use: its own .env (written by Bulkhead). */
+/** The only env_file a stack may use: its own .env (written by Rampart). */
 const ALLOWED_ENV_FILES = new Set([".env", "./.env"]);
 
 /** Alias expansion cap: stops "billion laughs" documents. */
@@ -66,7 +66,7 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
     issue(`Remove the top-level \`name:\`: the stack's name (${stackName}) is the project name`, name);
   }
   if (get(root, "include")) {
-    issue("`include` isn't supported: it would read files from Bulkhead's own container", keyNode(root, "include"));
+    issue("`include` isn't supported: it would read files from Rampart's own container", keyNode(root, "include"));
   }
 
   for (const section of ["secrets", "configs"] as const) {
@@ -75,7 +75,7 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
     for (const pair of entries.items) {
       if (isMap(pair.value) && get(pair.value, "file")) {
         issue(
-          `${section}.${String((pair.key as { value?: unknown })?.value)}: \`file:\` isn't supported (it would be read from Bulkhead's own container); use \`environment:\` or \`content:\``,
+          `${section}.${String((pair.key as { value?: unknown })?.value)}: \`file:\` isn't supported (it would be read from Rampart's own container); use \`environment:\` or \`content:\``,
           get(pair.value, "file"),
         );
       }
@@ -106,10 +106,10 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
     } else if (!image) {
       issue(`services.${serviceName} needs an \`image:\``, pair.key as Node);
     }
-    if (get(svc, "label_file")) issue(`${at("label_file")} isn't supported (read from Bulkhead's own container)`, keyNode(svc, "label_file"));
-    if (get(svc, "provider")) issue(`${at("provider")} isn't supported: it runs a plugin inside Bulkhead`, keyNode(svc, "provider"));
+    if (get(svc, "label_file")) issue(`${at("label_file")} isn't supported (read from Rampart's own container)`, keyNode(svc, "label_file"));
+    if (get(svc, "provider")) issue(`${at("provider")} isn't supported: it runs a plugin inside Rampart`, keyNode(svc, "provider"));
     if (get(svc, "use_api_socket")) {
-      issue(`${at("use_api_socket")} isn't supported: it would hand Bulkhead's Docker credentials to the container`, keyNode(svc, "use_api_socket"));
+      issue(`${at("use_api_socket")} isn't supported: it would hand Rampart's Docker credentials to the container`, keyNode(svc, "use_api_socket"));
     }
 
     const ext = get(svc, "extends");

@@ -1,5 +1,5 @@
 import "server-only";
-import type { AppType } from "@bulkhead/api/types";
+import type { AppType } from "@rampart/api/types";
 import { hc } from "hono/client";
 import { cookies } from "next/headers";
 

@@ -1,7 +1,7 @@
 "use client";
 
-import type { FleetRow } from "@bulkhead/shared";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import type { FleetRow } from "@rampart/shared";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";

@@ -1,4 +1,4 @@
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import type { Auth } from "../../lib/auth.ts";
 import type { SocketRegistry } from "../../lib/ws/registry.ts";
 import { SettingsService } from "../settings/service.ts";

@@ -1,8 +1,8 @@
 "use client";
 
-import type { Me } from "@bulkhead/shared";
-import { Toaster } from "@bulkhead/ui/components/toast";
-import { TooltipProvider } from "@bulkhead/ui/components/tooltip";
+import type { Me } from "@rampart/shared";
+import { Toaster } from "@rampart/ui/components/toast";
+import { TooltipProvider } from "@rampart/ui/components/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { CommandPalette } from "@/components/command-palette";

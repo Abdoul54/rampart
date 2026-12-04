@@ -1,4 +1,4 @@
-import type { LogLine } from "@bulkhead/shared";
+import type { LogLine } from "@rampart/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { frame } from "../../test/docker-frames.ts";
 import { createLogParser, MAX_LINE_BYTES } from "./demux.ts";

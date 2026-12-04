@@ -1,1 +1,1 @@
-export { default } from "@bulkhead/ui/postcss.config";
+export { default } from "@rampart/ui/postcss.config";

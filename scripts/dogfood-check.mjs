@@ -1,16 +1,16 @@
 // Dogfood gate, API half (scripts/dogfood.sh runs the Docker half).
 //
-// Talks to a running Bulkhead (the recommended compose.yml, on a throwaway
+// Talks to a running Rampart (the recommended compose.yml, on a throwaway
 // daemon) through its own public API, as an admin created with the setup token:
 //   1. health: the API and the supervised UI are up;
-//   2. scans the two images Bulkhead ships (the app, flagged isSelf, and its
+//   2. scans the two images Rampart ships (the app, flagged isSelf, and its
 //      socket proxy) and waits for the scans;
 //   3. evaluates posture.
 // Fails (exit 1) on: a fixable critical or high CVE in either image, any secret
-// found in them, or any open posture finding other than BH-C002 on socket-proxy
+// found in them, or any open posture finding other than RP-C002 on socket-proxy
 // (CLAUDE.md rule 7). A CVE with no fixed upstream release yet can be accepted,
 // with a reason and an expiry, in scripts/dogfood-allow.json: the gate records it
-// through Bulkhead's own risk acceptance, exactly as an admin would.
+// through Rampart's own risk acceptance, exactly as an admin would.
 //
 //   DOGFOOD_SETUP_TOKEN=… node scripts/dogfood-check.mjs http://localhost:3102
 const base = process.argv[2];
@@ -23,7 +23,7 @@ import { readFileSync } from "node:fs";
 
 const ALLOWLIST = JSON.parse(readFileSync(new URL("./dogfood-allow.json", import.meta.url), "utf8")).accept;
 const SCAN_TIMEOUT_MS = Number(process.env.DOGFOOD_SCAN_TIMEOUT_MS ?? 20 * 60_000);
-const ALLOWED = [{ ruleId: "BH-C002", service: "socket-proxy" }];
+const ALLOWED = [{ ruleId: "RP-C002", service: "socket-proxy" }];
 const admin = { name: "Dogfood Admin", email: "dogfood@example.com", password: `dogfood-${crypto.randomUUID()}` };
 
 let cookie = "";
@@ -80,14 +80,14 @@ loginStatus === 200 ? pass("after setup, GET /login renders (200)") : fail(`afte
 
 const { environments } = await api("/api/environments");
 const env = environments.find((e) => e.name === "local") ?? environments[0];
-if (!env) throw new Error("no environment: Bulkhead didn't create 'local' from DOCKER_HOST");
+if (!env) throw new Error("no environment: Rampart didn't create 'local' from DOCKER_HOST");
 pass(`environment "${env.name}" (${env.endpoint ?? "endpoint hidden"})`);
 const E = `/api/environments/${env.id}`;
 
 const { containers } = await api(`${E}/containers`);
 const self = containers.find((c) => c.isSelf);
 const proxy = containers.find((c) => c.service === "socket-proxy");
-if (!self) throw new Error(`Bulkhead didn't recognise its own container among: ${containers.map((c) => c.name).join(", ")}`);
+if (!self) throw new Error(`Rampart didn't recognise its own container among: ${containers.map((c) => c.name).join(", ")}`);
 if (!proxy) throw new Error("no socket-proxy container: is compose.yml the recommended one?");
 pass(`own container detected: ${self.name} (${self.image})`);
 
@@ -170,7 +170,7 @@ for (const f of findings) {
   else if (allowed) fail(`${text}: allowed rule, but not shown as a documented exception`);
   else fail(text);
 }
-if (!findings.some((f) => f.ruleId === "BH-C002")) fail("BH-C002 on socket-proxy not reported: is posture evaluating the stack at all?");
+if (!findings.some((f) => f.ruleId === "RP-C002")) fail("RP-C002 on socket-proxy not reported: is posture evaluating the stack at all?");
 
 console.log(failures.length ? `[dogfood] FAILED: ${failures.length} problem(s)` : "[dogfood] passed");
 process.exit(failures.length ? 1 : 0);

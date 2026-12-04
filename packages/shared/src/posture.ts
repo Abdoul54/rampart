@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Mirrors @bulkhead/policy (the engine) for the API contract. */
+/** Mirrors @rampart/policy (the engine) for the API contract. */
 export const FINDING_SEVERITIES = ["critical", "high", "medium", "low"] as const;
 export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 
@@ -35,10 +35,23 @@ export const csvOf = <T extends string>(values: readonly [T, ...T[]]) =>
       return parts as T[];
     });
 
+/** Rule ids before the rename to Rampart (BH-C001…), as old audit rows and links still carry them. */
+export const LEGACY_RULE_PREFIX = "BH-";
+
+/**
+ * The current id of a posture rule: RP-C001 for a pre-rename BH-C001, anything
+ * else unchanged. Findings were migrated (0011); audit rows are hash-chained and
+ * keep the id they were written with, so the UI maps them through this.
+ */
+export function currentRuleId(id: string): string {
+  return /^BH-[A-Z]\d{3}$/.test(id) ? `RP-${id.slice(LEGACY_RULE_PREFIX.length)}` : id;
+}
+
 export const findingsQuerySchema = z.object({
   severity: csvOf(FINDING_SEVERITIES),
   status: csvOf(FINDING_STATUSES),
-  rule: z.string().regex(/^BH-[A-Z]\d{3}$/).optional(),
+  // Old links may still say BH-…: accepted and mapped to the current id.
+  rule: z.string().regex(/^(RP|BH)-[A-Z]\d{3}$/).transform(currentRuleId).optional(),
   /** Compose project name. */
   stack: z.string().max(255).optional(),
   /** Container id (or name): its subject's findings. */
@@ -76,10 +89,10 @@ export interface Finding {
   acceptedUntil: string | null;
   /** Containers violating the rule at the last evaluation. */
   containers: AffectedContainer[];
-  /** Set when this is a documented exception on Bulkhead's own containers. */
+  /** Set when this is a documented exception on Rampart's own containers. */
   exception: string | null;
   /**
-   * An image rule (BH-I…) whose subject now runs an image that isn't scanned
+   * An image rule (RP-I…) whose subject now runs an image that isn't scanned
    * yet: the status is held until the scan finishes, then re-evaluated.
    */
   awaitingScan: boolean;
@@ -89,7 +102,7 @@ export interface FindingEvent {
   at: string;
   from: FindingStatus | null;
   to: FindingStatus;
-  /** null: Bulkhead's evaluator. */
+  /** null: Rampart's evaluator. */
   actor: Actor | null;
   reason: string | null;
   acceptedUntil: string | null;

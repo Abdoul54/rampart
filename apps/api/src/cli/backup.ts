@@ -1,11 +1,11 @@
 /**
- * Consistent backup of the database and auth secret, safe while Bulkhead runs.
+ * Consistent backup of the database and auth secret, safe while Rampart runs.
  *
  *   pnpm --filter api backup                                   (dev)
- *   docker compose exec bulkhead node /app/api/dist/backup.mjs (image)
+ *   docker compose exec rampart node /app/api/dist/backup.mjs (image)
  *
  * Writes <data>/backups/<timestamp>/ and prints its path. Copy it off the
- * volume (`docker compose cp bulkhead:/data/backups/<timestamp> .`).
+ * volume (`docker compose cp rampart:/data/backups/<timestamp> .`).
  */
 import { existsSync } from "node:fs";
 import { loadConfig } from "../env.ts";

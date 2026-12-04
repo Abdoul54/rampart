@@ -97,7 +97,7 @@ const scanner = new ScannerService({
     timeoutMs: config.scanner.timeoutMs,
   }),
 });
-// Scan results feed the image rules (BH-I…); a finished scan or an acceptance re-evaluates.
+// Scan results feed the image rules (RP-I…); a finished scan or an acceptance re-evaluates.
 evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
 scanner.onFindingsChanged = (envIds) => {
   for (const id of envIds) evaluator.schedule(id);
@@ -144,7 +144,7 @@ evaluator.start();
 void scanner.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  console.log(`[api] Bulkhead ${pkg.version} listening on http://${info.address}:${info.port}`);
+  console.log(`[api] Rampart ${pkg.version} listening on http://${info.address}:${info.port}`);
   ui?.start();
 });
 app.injectWebSocket(server);

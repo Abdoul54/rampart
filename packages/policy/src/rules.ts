@@ -132,7 +132,7 @@ const hit = (detail: string, severity?: Severity): Violation => (severity ? { de
 
 export const RULES: readonly Rule[] = [
   {
-    id: "BH-C001",
+    id: "RP-C001",
     title: "Privileged container",
     severity: "critical",
     category: "privileges",
@@ -146,7 +146,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.privileged ? hit("privileged: true") : null),
   },
   {
-    id: "BH-C002",
+    id: "RP-C002",
     title: "Docker socket mounted",
     severity: "critical",
     category: "isolation",
@@ -167,7 +167,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C003",
+    id: "RP-C003",
     title: "Host network",
     severity: "high",
     category: "isolation",
@@ -181,7 +181,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.networkMode === "host" ? hit("network_mode: host") : null),
   },
   {
-    id: "BH-C004",
+    id: "RP-C004",
     title: "Host PID namespace",
     severity: "high",
     category: "isolation",
@@ -194,7 +194,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.pid === "host" ? hit("pid: host") : null),
   },
   {
-    id: "BH-C005",
+    id: "RP-C005",
     title: "Host IPC namespace",
     severity: "medium",
     category: "isolation",
@@ -207,7 +207,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.ipc === "host" ? hit("ipc: host") : null),
   },
   {
-    id: "BH-C006",
+    id: "RP-C006",
     title: "Dangerous capability added",
     severity: "high",
     category: "privileges",
@@ -226,7 +226,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C007",
+    id: "RP-C007",
     title: "Extra capability added",
     severity: "low",
     category: "privileges",
@@ -246,7 +246,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C008",
+    id: "RP-C008",
     title: "Runs as root",
     severity: "medium",
     category: "privileges",
@@ -268,7 +268,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C009",
+    id: "RP-C009",
     title: "No memory limit",
     severity: "medium",
     category: "resources",
@@ -281,7 +281,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.memoryLimit ? null : hit("No memory limit")),
   },
   {
-    id: "BH-C010",
+    id: "RP-C010",
     title: "No CPU limit",
     severity: "low",
     category: "resources",
@@ -295,7 +295,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.cpuLimit ? null : hit("No CPU limit")),
   },
   {
-    id: "BH-C011",
+    id: "RP-C011",
     title: "No healthcheck",
     severity: "low",
     category: "reliability",
@@ -319,7 +319,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C012",
+    id: "RP-C012",
     title: "Writable root filesystem",
     severity: "low",
     category: "filesystem",
@@ -332,7 +332,7 @@ export const RULES: readonly Rule[] = [
     checkCompose: (s) => (s.readOnly ? null : hit("Root filesystem is writable")),
   },
   {
-    id: "BH-C013",
+    id: "RP-C013",
     title: "Unpinned image tag",
     severity: "medium",
     category: "supply-chain",
@@ -354,7 +354,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C014",
+    id: "RP-C014",
     title: "Secret in an environment variable",
     severity: "high",
     category: "secrets",
@@ -387,11 +387,11 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C015",
+    id: "RP-C015",
     title: "Sensitive host path mounted",
     severity: "high",
     category: "isolation",
-    description: `Mounting ${SENSITIVE_HOST_PATHS.join(", ")} (or anything under them) exposes the host's configuration, credentials, kernel interfaces or devices. Read-only mounts of /etc/localtime and /etc/timezone are allowed; the Docker socket is BH-C002.`,
+    description: `Mounting ${SENSITIVE_HOST_PATHS.join(", ")} (or anything under them) exposes the host's configuration, credentials, kernel interfaces or devices. Read-only mounts of /etc/localtime and /etc/timezone are allowed; the Docker socket is RP-C002.`,
     remediation: {
       text: "Mount only the specific files the container needs, read-only, or use a named volume.",
       compose: "services:\n  app:\n    volumes:\n      # - /etc:/host-etc\n      - /etc/localtime:/etc/localtime:ro\n      - app-config:/etc/app",
@@ -406,7 +406,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C016",
+    id: "RP-C016",
     title: "Seccomp or AppArmor disabled",
     severity: "high",
     category: "isolation",
@@ -426,7 +426,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C017",
+    id: "RP-C017",
     title: "Database port on all interfaces",
     severity: "medium",
     category: "network",
@@ -462,7 +462,7 @@ export const RULES: readonly Rule[] = [
     },
   },
   {
-    id: "BH-C018",
+    id: "RP-C018",
     title: "no-new-privileges not set",
     severity: "low",
     category: "privileges",
@@ -477,7 +477,7 @@ export const RULES: readonly Rule[] = [
   },
   // ---- Image rules, fed by scan results (the scanner computes the facts).
   {
-    id: "BH-I001",
+    id: "RP-I001",
     title: "Critical vulnerabilities with a fix",
     severity: "high",
     category: "supply-chain",
@@ -490,7 +490,7 @@ export const RULES: readonly Rule[] = [
     checkImage: (f) => (f.criticalFixable.length ? hit(`${f.criticalFixable.length} critical: ${sample(f.criticalFixable)}`) : null),
   },
   {
-    id: "BH-I002",
+    id: "RP-I002",
     title: "Critical vulnerabilities without a fix",
     severity: "medium",
     category: "supply-chain",
@@ -503,7 +503,7 @@ export const RULES: readonly Rule[] = [
     checkImage: (f) => (f.criticalUnfixed.length ? hit(`${f.criticalUnfixed.length} critical without a fix: ${sample(f.criticalUnfixed)}`) : null),
   },
   {
-    id: "BH-I003",
+    id: "RP-I003",
     title: "High vulnerabilities with a fix",
     severity: "medium",
     category: "supply-chain",
@@ -515,7 +515,7 @@ export const RULES: readonly Rule[] = [
     checkImage: (f) => (f.highFixable.length ? hit(`${f.highFixable.length} high: ${sample(f.highFixable)}`) : null),
   },
   {
-    id: "BH-I004",
+    id: "RP-I004",
     title: "Secret found in the image",
     severity: "critical",
     category: "secrets",

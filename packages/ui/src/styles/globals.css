@@ -10,7 +10,7 @@
 @source "../../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
-/* Bulkhead is dark-only: `dark:` variants always apply (html has class="dark"). */
+/* Rampart is dark-only: `dark:` variants always apply (html has class="dark"). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
@@ -20,22 +20,34 @@
 :root {
   color-scheme: dark;
 
-  /* Surfaces */
-  --background: #08090a;
-  --panel: #0f1011;
-  --group-header: #131416;
+  /* Surfaces ("Deep hull") */
+  --background: #06080c;
+  --panel: #0b0f15;
+  --group-header: #10151d;
 
   /* Borders */
-  --border: #1e1f22;
-  --border-strong: #2a2b2f;
+  --border: #18202b;
+  --border-strong: #243041;
+  /* Between the 40px rows of a list */
+  --row-divider: #121821;
 
-  /* Text: muted is the dimmest colour allowed for readable text */
-  --foreground: #e4e5e8;
-  --muted-foreground: #8a8f98;
+  /* Text: muted is the dimmest colour allowed for readable text (5.7:1 or more on every surface) */
+  --foreground: #e6eaf0;
+  --muted-foreground: #8c98aa;
+  /* Disabled controls only (WCAG exempts them; 2.8 to 3.4:1). Never placeholders or helper text. */
+  --disabled-foreground: #5b6573;
 
-  /* Accent: primary buttons, the active state and the score bar only */
-  --primary: #5e64e6;
+  /*
+   * Accent: violet is the only brand colour. Fills, borders, focus rings and
+   * icons only: as text it doesn't reach 4.5:1 (links use foreground + a violet
+   * underline). White on it is 4.75:1 (hover 5.3, pressed 6.7).
+   */
+  --primary: #7357f6;
+  --primary-hover: #6a4df0;
+  --primary-active: #5b3fd9;
   --primary-foreground: #ffffff;
+  /* Selected rows, the active nav item, accent badges */
+  --primary-subtle: #1b1a37;
 
   /* Severity: always shown with a label, never colour alone */
   --severity-critical: #f2777a;
@@ -46,7 +58,7 @@
   /* Container status dots */
   --status-running: #3dcb8c;
   --status-restarting: #f0a35e;
-  --status-exited: #62666d;
+  --status-exited: #5b6573;
 
   /* shadcn semantic names, mapped onto the tokens above */
   --card: var(--panel);
@@ -74,12 +86,17 @@
   --color-group-header: var(--group-header);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-row-divider: var(--row-divider);
+  --color-disabled-foreground: var(--disabled-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-subtle: var(--primary-subtle);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

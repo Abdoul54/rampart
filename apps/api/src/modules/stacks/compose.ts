@@ -130,7 +130,7 @@ export class CliComposeRunner implements ComposeRunner {
         killTimer.unref();
       };
       const timer = setTimeout(() => stop("Timed out"), opts.timeoutMs ?? COMPOSE_TIMEOUT_MS);
-      const onAbort = () => stop("Stopped: Bulkhead is shutting down");
+      const onAbort = () => stop("Stopped: Rampart is shutting down");
       opts.signal?.addEventListener("abort", onAbort, { once: true });
 
       let spawnError: string | undefined;

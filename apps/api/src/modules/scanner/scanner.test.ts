@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq, schema } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { eq, schema } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -96,7 +96,7 @@ describe("scanning", () => {
       repositories: ["docker.io/library/alpine"],
       stale: false,
     });
-    // Trivy read Bulkhead's export of exactly this image, from a scan-* dir that's gone now.
+    // Trivy read Rampart's export of exactly this image, from a scan-* dir that's gone now.
     const call = h.trivy.calls[0];
     expect(call?.tar).toBe(`fake-tar:${ids.old}`);
     expect(call?.tarPath).toMatch(/\/tmp\/scan-[A-Za-z0-9]+\/image\.tar$/);
@@ -245,7 +245,7 @@ describe("scanning", () => {
     expect(status.javaDb).toMatchObject({ needed: true, state: "ok" });
   });
 
-  it("a pull through Bulkhead queues a scan of the pulled image first", async () => {
+  it("a pull through Rampart queues a scan of the pulled image first", async () => {
     const { h, a, req, idle, res } = await setup();
     const pull = await req("op", "/images/pull", { method: "POST", json: { ref: "nginx:1.28" } });
     expect(pull.status).toBe(202);
@@ -471,51 +471,51 @@ describe("accepting a CVE", () => {
   });
 });
 
-describe("posture: image rules (BH-I…)", () => {
+describe("posture: image rules (RP-I…)", () => {
   it("scan results become findings on the containers using the image, and count toward the score", async () => {
     const { h, a, ids, req, scanNow } = await setup();
     const findings = async () => (await json(await req("viewer", "/posture/findings"))).findings as Record<string, any>[];
     const score = async () => (await json(await req("viewer", "/posture"))).posture.score as number;
     await h.evaluator.evaluate(a.id);
     // Not scanned: no image findings.
-    expect((await findings()).filter((f) => f.ruleId.startsWith("BH-I"))).toEqual([]);
+    expect((await findings()).filter((f) => f.ruleId.startsWith("RP-I"))).toEqual([]);
     const before = await score();
 
     await scanNow(ids.old);
     await scanNow(ids.leaky);
     await h.evaluator.evaluate(a.id);
-    const image = (await findings()).filter((f) => f.ruleId.startsWith("BH-I") && f.status === "open");
+    const image = (await findings()).filter((f) => f.ruleId.startsWith("RP-I") && f.status === "open");
     const by = (rule: string) => image.filter((f) => f.ruleId === rule).map((f) => f.subject as string);
-    expect(by("BH-I001")).toEqual([expect.stringContaining("web")]);
-    expect(by("BH-I003")).toEqual(expect.arrayContaining([expect.stringContaining("web")]));
-    expect(by("BH-I004")).toEqual([expect.stringContaining("leaky")]);
-    const i001 = image.find((f) => f.ruleId === "BH-I001");
+    expect(by("RP-I001")).toEqual([expect.stringContaining("web")]);
+    expect(by("RP-I003")).toEqual(expect.arrayContaining([expect.stringContaining("web")]));
+    expect(by("RP-I004")).toEqual([expect.stringContaining("leaky")]);
+    const i001 = image.find((f) => f.ruleId === "RP-I001");
     expect(i001).toMatchObject({ severity: "high" });
-    const i004 = image.find((f) => f.ruleId === "BH-I004");
+    const i004 = image.find((f) => f.ruleId === "RP-I004");
     expect(i004).toMatchObject({ severity: "critical" });
     expect(await score()).toBeLessThan(before);
 
-    // Accepting both critical CVEs closes BH-I001.
+    // Accepting both critical CVEs closes RP-I001.
     for (const cveId of ["CVE-2021-36159", "CVE-2019-14697"]) {
       expect((await req("admin", "/vulnerabilities/acceptances", { method: "POST", json: { repository: "docker.io/library/alpine", cveId, reason: "Mitigated: no shell access, image is replaced next sprint", days: 14 } })).status).toBe(201);
     }
     await h.evaluator.evaluate(a.id);
-    expect((await findings()).filter((f) => f.ruleId === "BH-I001" && f.status === "open")).toEqual([]);
+    expect((await findings()).filter((f) => f.ruleId === "RP-I001" && f.status === "open")).toEqual([]);
   });
 
   it("a container moved to an unscanned image keeps its image findings, flagged, until the scan finishes", async () => {
     const { h, a, engine, ids, req, scanNow } = await setup();
     const findings = async () => (await json(await req("viewer", "/posture/findings"))).findings as Record<string, any>[];
     const score = async () => (await json(await req("viewer", "/posture"))).posture.score as number;
-    const webImage = async () => (await findings()).filter((f) => f.ruleId.startsWith("BH-I") && String(f.subject).includes("web"));
+    const webImage = async () => (await findings()).filter((f) => f.ruleId.startsWith("RP-I") && String(f.subject).includes("web"));
     const events = (findingId: string) => h.db.select().from(schema.findingEvents).where(eq(schema.findingEvents.findingId, findingId)).all();
 
     await scanNow(ids.old);
     await h.evaluator.evaluate(a.id);
     const before = await webImage();
     expect(before.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
-      ["BH-I001", "open", false],
-      ["BH-I003", "open", false],
+      ["RP-I001", "open", false],
+      ["RP-I003", "open", false],
     ]);
     const scoreBefore = await score();
 
@@ -526,8 +526,8 @@ describe("posture: image rules (BH-I…)", () => {
     await h.evaluator.evaluate(a.id);
     const held = await webImage();
     expect(held.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
-      ["BH-I001", "open", true],
-      ["BH-I003", "open", true],
+      ["RP-I001", "open", true],
+      ["RP-I003", "open", true],
     ]);
     expect(await score()).toBe(scoreBefore);
     for (const f of held) expect(events(f.id).map((e) => e.toStatus)).toEqual(["open"]);
@@ -537,8 +537,8 @@ describe("posture: image rules (BH-I…)", () => {
     await h.evaluator.evaluate(a.id);
     const after = await webImage();
     expect(after.map((f) => [f.ruleId, f.status, f.awaitingScan]).sort()).toEqual([
-      ["BH-I001", "fixed", false],
-      ["BH-I003", "fixed", false],
+      ["RP-I001", "fixed", false],
+      ["RP-I003", "fixed", false],
     ]);
     // One clean open → fixed, no fixed → reopened churn.
     for (const f of after) expect(events(f.id).map((e) => e.toStatus)).toEqual(["open", "fixed"]);

@@ -1,11 +1,11 @@
 "use client";
 
-import type { LogLine, LogServerMessage } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Input } from "@bulkhead/ui/components/input";
-import { Toggle } from "@bulkhead/ui/components/toggle";
-import { ToggleGroup, ToggleGroupItem } from "@bulkhead/ui/components/toggle-group";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { LogLine, LogServerMessage } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Input } from "@rampart/ui/components/input";
+import { Toggle } from "@rampart/ui/components/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
+import { cn } from "@rampart/ui/lib/utils";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLineIcon, DownloadIcon, PauseIcon, PlayIcon, RotateCwIcon, SearchIcon, WrapTextIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";

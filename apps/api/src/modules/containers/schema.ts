@@ -5,7 +5,7 @@ import {
   type ContainerSummary,
   type PortMapping,
   SELF_LABEL,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { redactArgs, redactEnvEntry, redactInspect, redactLabel } from "./redact.ts";
 
 export {
@@ -13,7 +13,7 @@ export {
   containerRefSchema,
   removeContainerSchema,
   revealEnvSchema,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});

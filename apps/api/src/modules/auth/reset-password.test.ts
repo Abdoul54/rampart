@@ -1,4 +1,4 @@
-import { eq, schema } from "@bulkhead/db";
+import { eq, schema } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 import { createHarness, PASSWORD } from "../../test/harness.ts";
 import { mergeCookies, totp } from "../../test/totp.ts";

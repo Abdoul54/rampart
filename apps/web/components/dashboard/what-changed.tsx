@@ -1,8 +1,8 @@
 "use client";
 
-import type { ChangedFinding, EnvironmentChanges } from "@bulkhead/shared";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { ChangedFinding, EnvironmentChanges } from "@rampart/shared";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -14,7 +14,7 @@ import { vulnImageHref } from "@/lib/vulnerabilities";
 /** Findings listed per group (worst first); the rest is a link to Posture. */
 const SHOWN = 5;
 const ROW =
-  "flex h-10 items-center gap-3 border-b border-border px-4 text-sm last:border-b-0";
+  "flex h-10 items-center gap-3 border-b border-row-divider px-4 text-sm last:border-b-0";
 const LINK_ROW = `${ROW} hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none`;
 
 function Group({

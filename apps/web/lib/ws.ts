@@ -1,5 +1,5 @@
 /**
- * URL for a Bulkhead WebSocket path. Same-origin in production; in dev, the
+ * URL for a Rampart WebSocket path. Same-origin in production; in dev, the
  * API's port on the same hostname (so the session cookie is sent).
  */
 export function wsUrl(path: string, query: Record<string, string | number | boolean | undefined> = {}): string {
@@ -22,8 +22,8 @@ export const CLOSE_REASON: Record<string, string> = {
   idle_timeout: "Closed after 15 minutes without input.",
   max_duration: "Closed after the 1 hour limit.",
   start_failed: "The shell couldn't start.",
-  server_shutdown: "Bulkhead is restarting. Reconnect in a moment.",
-  api_shutdown: "Bulkhead is restarting. Reconnect in a moment.",
+  server_shutdown: "Rampart is restarting. Reconnect in a moment.",
+  api_shutdown: "Rampart is restarting. Reconnect in a moment.",
   process_exited: "The shell exited.",
   client_closed: "Disconnected.",
 };

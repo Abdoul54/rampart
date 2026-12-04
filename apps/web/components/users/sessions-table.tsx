@@ -1,7 +1,7 @@
 "use client";
 
-import type { SessionView } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
+import type { SessionView } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
 import { RelativeTime } from "@/components/relative-time";
 import { userAgentLabel } from "@/lib/users";
 
@@ -31,7 +31,7 @@ export function SessionsTable({
       </thead>
       <tbody>
         {sessions.map((s) => (
-          <tr key={s.id} className="h-10 border-b border-border">
+          <tr key={s.id} className="h-10 border-b border-row-divider">
             <td className="px-4" title={s.userAgent ?? undefined}>
               {userAgentLabel(s.userAgent)}
               {s.current && <span className="ml-2 text-xs text-muted-foreground">This device</span>}

@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <AuthHeading title="Log in to Bulkhead" />
+      <AuthHeading title="Log in to Rampart" />
       <LoginForm notice={notice} />
     </>
   );

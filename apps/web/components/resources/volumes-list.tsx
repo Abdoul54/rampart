@@ -1,9 +1,9 @@
 "use client";
 
-import type { VolumeSummary } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import type { VolumeSummary } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { HardDriveIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +34,7 @@ const columns = col.columns([
       return (
         <span className="flex min-w-0 items-center gap-2" title={v.name}>
           <span className={v.anonymous ? "truncate font-mono text-xs text-muted-foreground" : "truncate font-mono text-xs text-foreground"}>{shortName(v)}</span>
-          {v.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Bulkhead</span>}
+          {v.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Rampart</span>}
         </span>
       );
     },
@@ -127,7 +127,7 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
         )}
       </PageHeader>
 
-      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-border px-4 text-xs text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
           <span className="font-medium text-foreground tabular-nums">{volumes.length}</span> volumes
         </span>

@@ -1,4 +1,4 @@
-import { acceptLinkSchema, confirmUserSchema, grantInputSchema, inviteUserSchema, linkTokenSchema, updateGrantSchema } from "@bulkhead/shared";
+import { acceptLinkSchema, confirmUserSchema, grantInputSchema, inviteUserSchema, linkTokenSchema, updateGrantSchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";

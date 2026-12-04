@@ -1,4 +1,4 @@
-import type { StackJob, StackJobKind } from "@bulkhead/shared";
+import type { StackJob, StackJobKind } from "@rampart/shared";
 import { type JobContext, type JobEvent as GenericJobEvent, type JobOutcome, JobRunner } from "../../lib/jobs.ts";
 
 export { JOB_OUTPUT_LINES, type JobContext, type JobOutcome } from "../../lib/jobs.ts";

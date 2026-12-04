@@ -1,7 +1,7 @@
 "use client";
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@bulkhead/ui/components/empty";
-import { cn } from "@bulkhead/ui/lib/utils";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
+import { cn } from "@rampart/ui/lib/utils";
 import {
   type ColumnDef,
   type RowData,
@@ -154,9 +154,9 @@ export function ResourceTable<T extends RowData>({
                 onClick={() => onOpen(row.original)}
                 onMouseMove={() => i !== active && setCursor(i)}
                 className={cn(
-                  "grid h-10 cursor-pointer items-center gap-3 border-b border-border px-4 text-sm",
+                  "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                   grid,
-                  i === active ? "bg-group-header" : "hover:bg-group-header/60",
+                  i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
                 )}
               >
                 {row.getAllCells().map((cell) => (

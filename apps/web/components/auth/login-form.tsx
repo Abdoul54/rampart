@@ -1,11 +1,11 @@
 "use client";
 
-import { loginSchema } from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { loginSchema } from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -21,7 +21,7 @@ function messageFor(status: number): string {
     case 403:
       return "This sign-in request was blocked. Reload the page and try again.";
     default:
-      return "Couldn't sign in. Check that the Bulkhead API is running, then try again.";
+      return "Couldn't sign in. Check that the Rampart API is running, then try again.";
   }
 }
 

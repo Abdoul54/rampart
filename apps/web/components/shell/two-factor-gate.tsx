@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@bulkhead/ui/components/button";
+import { Button } from "@rampart/ui/components/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TwoFactorSetup } from "@/components/account/two-factor-setup";
@@ -14,7 +14,7 @@ export function TwoFactorBanner() {
   if (twoFactor.enabled || !twoFactor.enrolBy || twoFactor.blocked) return null;
   const by = new Date(twoFactor.enrolBy).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <div role="status" className="flex h-9 shrink-0 items-center justify-between gap-4 border-b border-border px-4 text-xs text-muted-foreground">
+    <div role="status" className="flex h-9 shrink-0 items-center justify-between gap-4 border-b border-row-divider px-4 text-xs text-muted-foreground">
       <span>
         Two-factor authentication is required for admins. Set it up by <span className="text-foreground">{by}</span>, or you&apos;ll only be able to set it up.
       </span>
@@ -40,7 +40,7 @@ export function TwoFactorRequired() {
         <div className="flex flex-col gap-1">
           <h1 className="text-lg font-medium text-foreground">Set up two-factor authentication</h1>
           <p className="text-sm text-muted-foreground">
-            Admins must use an authenticator app on this Bulkhead, and the grace period is over. Set it up to continue.
+            Admins must use an authenticator app on this Rampart, and the grace period is over. Set it up to continue.
           </p>
         </div>
         <TwoFactorSetup onDone={() => router.refresh()} />

@@ -11,10 +11,10 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@bulkhead/ui/components",
-    "utils": "@bulkhead/ui/lib/utils",
-    "hooks": "@bulkhead/ui/hooks",
-    "lib": "@bulkhead/ui/lib",
-    "ui": "@bulkhead/ui/components"
+    "components": "@rampart/ui/components",
+    "utils": "@rampart/ui/lib/utils",
+    "hooks": "@rampart/ui/hooks",
+    "lib": "@rampart/ui/lib",
+    "ui": "@rampart/ui/components"
   }
 }

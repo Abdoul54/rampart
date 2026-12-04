@@ -1,4 +1,4 @@
-import type { ApiError, ApiIssue, ErrorCode } from "@bulkhead/shared";
+import type { ApiError, ApiIssue, ErrorCode } from "@rampart/shared";
 import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";

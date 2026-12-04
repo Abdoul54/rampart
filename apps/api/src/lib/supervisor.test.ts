@@ -31,7 +31,7 @@ afterEach(async () => {
 
 /** A child script in a temp dir; returns its path and the dir (for marker files). */
 function script(body: string) {
-  const dir = mkdtempSync(join(tmpdir(), "bh-sup-"));
+  const dir = mkdtempSync(join(tmpdir(), "rp-sup-"));
   dirs.push(dir);
   const file = join(dir, "child.mjs");
   writeFileSync(file, body);
@@ -140,14 +140,14 @@ describe("ChildSupervisor", () => {
 
   it("the child gets only the environment it's given", async () => {
     const { file, dir } = script(`import { writeFileSync } from "node:fs"; writeFileSync(process.env.DIR + "/env", JSON.stringify(Object.keys(process.env).sort())); setInterval(() => {}, 1000);`);
-    process.env.BULKHEAD_SUPERVISOR_LEAK = "nope";
+    process.env.RAMPART_SUPERVISOR_LEAK = "nope";
     try {
       const { sup } = supervise(file, { env: { PATH: process.env.PATH ?? "", DIR: dir } });
       sup.start();
       expect(await until(() => { try { readFileSync(join(dir, "env")); return true; } catch { return false; } })).toBe(true);
       expect(JSON.parse(readFileSync(join(dir, "env"), "utf8"))).toEqual(["DIR", "PATH"]);
     } finally {
-      delete process.env.BULKHEAD_SUPERVISOR_LEAK;
+      delete process.env.RAMPART_SUPERVISOR_LEAK;
     }
   });
 

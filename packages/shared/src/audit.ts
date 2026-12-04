@@ -23,7 +23,7 @@ const isoDate = z.iso.datetime({ offset: true });
 
 /** Filters shared by the list and the export. */
 export const auditFiltersSchema = z.object({
-  /** A user id, "cli", "system" (Bulkhead itself) or "anonymous". */
+  /** A user id, "cli", "system" (Rampart itself) or "anonymous". */
   actor: z.string().max(128).optional(),
   /** Prefix match, e.g. "containers." */
   action: z.string().max(128).optional(),
@@ -52,7 +52,7 @@ export const auditExportQuerySchema = auditFiltersSchema.extend({
 export type AuditActor =
   | { kind: "user"; id: string; name: string | null; email: string | null }
   | { kind: "cli"; osUser: string | null }
-  /** Bulkhead itself (posture evaluation). */
+  /** Rampart itself (posture evaluation). */
   | { kind: "system" }
   | { kind: "anonymous" };
 

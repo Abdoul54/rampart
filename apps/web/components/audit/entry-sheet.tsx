@@ -1,13 +1,13 @@
 "use client";
 
-import type { AuditEntryView } from "@bulkhead/shared";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@bulkhead/ui/components/sheet";
-import { actorLabel, targetLabel } from "@/lib/audit";
+import type { AuditEntryView } from "@rampart/shared";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@rampart/ui/components/sheet";
+import { actorLabel, legacyRuleId, targetLabel } from "@/lib/audit";
 import { DroppedNote, OutcomeLabel } from "./entry-row";
 
 function Field({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex min-h-9 items-start gap-4 border-b border-border px-4 py-2 text-sm">
+    <div className="flex min-h-9 items-start gap-4 border-b border-row-divider px-4 py-2 text-sm">
       <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
       <dd className={mono ? "min-w-0 font-mono text-xs break-all text-foreground" : "min-w-0 text-foreground"}>{children}</dd>
     </div>
@@ -44,6 +44,9 @@ export function AuditEntrySheet({ entry, onClose }: { entry: AuditEntryView | nu
               <Field label="Target" mono>
                 {targetLabel(entry) ?? "—"}
                 {entry.targetRef && <div className="text-muted-foreground">{entry.targetRef}</div>}
+                {legacyRuleId(entry) && (
+                  <div className="font-sans text-muted-foreground">Recorded as {legacyRuleId(entry)}, the rule&apos;s id before the rename to Rampart.</div>
+                )}
               </Field>
               <Field label="Environment">{entry.envName ?? entry.envId ?? "—"}</Field>
               <Field label="IP" mono>
@@ -56,7 +59,7 @@ export function AuditEntrySheet({ entry, onClose }: { entry: AuditEntryView | nu
                 {entry.prevHash}
               </Field>
             </dl>
-            <div className="px-4 pt-3 pb-1 text-xs text-muted-foreground">Metadata</div>
+            <div className="px-4 pt-3 pb-1 text-xs text-muted-foreground">Metadata (as recorded)</div>
             <pre className="mx-4 mb-4 overflow-x-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-5 text-foreground">
               {JSON.stringify(entry.metadata, null, 2)}
             </pre>

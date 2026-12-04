@@ -1,4 +1,4 @@
-import { appendAuditRow, type Db } from "@bulkhead/db";
+import { appendAuditRow, type Db } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "../../test/harness.ts";
 
@@ -149,7 +149,7 @@ describe("GET /api/audit/export", () => {
     const { h, cookie } = await setup();
     const res = await h.request(h.app, "/api/audit/export?format=csv&action=containers.", { cookie: cookie.admin });
     expect(res.headers.get("content-type")).toContain("text/csv");
-    expect(res.headers.get("content-disposition")).toMatch(/attachment; filename="bulkhead-audit-.*\.csv"/);
+    expect(res.headers.get("content-disposition")).toMatch(/attachment; filename="rampart-audit-.*\.csv"/);
     const lines = (await res.text()).trim().split("\n");
     expect(lines[0]).toContain('"seq","created_at","actor"');
     expect(lines).toHaveLength(4); // header + 3 container rows
@@ -166,7 +166,7 @@ describe("GET /api/audit/export", () => {
   it("streams valid JSON and stops at the cap", async () => {
     const { h, cookie } = await setup({ auditExportCap: 4 });
     const res = await h.request(h.app, "/api/audit/export?format=json", { cookie: cookie.admin });
-    expect(res.headers.get("x-bulkhead-export-capped")).toBe("true");
+    expect(res.headers.get("x-rampart-export-capped")).toBe("true");
     const rows = JSON.parse(await res.text());
     expect(rows).toHaveLength(4);
     expect(rows[0]).toMatchObject({ action: expect.any(String), hash: expect.any(String) });

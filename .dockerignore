@@ -37,3 +37,6 @@ Dockerfile
 .dockerignore
 compose.yml
 **/*.log
+
+# README-only brand images (the app serves the SVGs, the favicon and the touch icon)
+apps/web/public/brand/rampart-logo-*.png

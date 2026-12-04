@@ -110,13 +110,13 @@ export interface DeployChange {
 }
 
 export interface ContainerChanges {
-  /** Removed through Bulkhead (audit log). */
+  /** Removed through Rampart (audit log). */
   removed: { at: string; name: string; actor: Actor | null }[];
   /** Subjects (service or container name) seen for the first time in the window. */
   appeared: string[];
   /** Subjects whose last container went away in the window. */
   disappeared: string[];
-  /** Yesterday's snapshot vs now: also catches changes made outside Bulkhead. */
+  /** Yesterday's snapshot vs now: also catches changes made outside Rampart. */
   counts: { before: ContainerCounts | null; beforeDay: string | null; now: ContainerCounts | null };
 }
 

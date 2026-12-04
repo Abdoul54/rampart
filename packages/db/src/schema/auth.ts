@@ -16,7 +16,7 @@ export const users = sqliteTable("users", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   /** Better Auth two-factor plugin: set once a TOTP code has been verified. */
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(false),
-  // Bulkhead's own fields (Better Auth ignores them).
+  // Rampart's own fields (Better Auth ignores them).
   /** Disabled users can't sign in; set together with revoking their sessions. */
   disabledAt: integer("disabled_at", { mode: "timestamp_ms" }),
   disabledBy: text("disabled_by"),

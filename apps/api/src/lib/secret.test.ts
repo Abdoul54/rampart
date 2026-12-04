@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AUTH_SECRET_FILE, resolveAuthSecret } from "./secret.ts";
 
-const tempDir = () => mkdtempSync(join(tmpdir(), "bulkhead-secret-"));
+const tempDir = () => mkdtempSync(join(tmpdir(), "rampart-secret-"));
 const mode = (path: string) => statSync(path).mode & 0o777;
 
 describe("resolveAuthSecret()", () => {

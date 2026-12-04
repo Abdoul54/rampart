@@ -4,7 +4,7 @@ import type {
   Onboarding,
   OnboardingStepId,
   PostureTrend,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";
@@ -75,7 +75,7 @@ export const ONBOARDING_LABEL: Record<
 > = {
   environment: {
     title: "Connect an environment",
-    hint: "Bulkhead has reached a Docker host.",
+    hint: "Rampart has reached a Docker host.",
   },
   scan: {
     title: "Finish a first image scan",

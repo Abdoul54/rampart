@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Button } from "@bulkhead/ui/components/button"
+import { Button } from "@rampart/ui/components/button"
 import {
   Dialog,
   DialogContent,
@@ -9,10 +9,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@bulkhead/ui/components/dialog"
-import { Field, FieldError, FieldLabel } from "@bulkhead/ui/components/field"
-import { Input } from "@bulkhead/ui/components/input"
-import { Spinner } from "@bulkhead/ui/components/spinner"
+} from "@rampart/ui/components/dialog"
+import { Field, FieldError, FieldLabel } from "@rampart/ui/components/field"
+import { Input } from "@rampart/ui/components/input"
+import { Spinner } from "@rampart/ui/components/spinner"
 
 /**
  * Required before any destructive action (CLAUDE.md, UI design): the user must

@@ -2,7 +2,7 @@ import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core
 import { environments } from "./environments.ts";
 
 /**
- * Compose stacks Bulkhead manages: only what Docker doesn't know (the file,
+ * Compose stacks Rampart manages: only what Docker doesn't know (the file,
  * its .env, when it was deployed). Container state is always read live from
  * Docker by the compose project label (CLAUDE.md rule 2).
  */

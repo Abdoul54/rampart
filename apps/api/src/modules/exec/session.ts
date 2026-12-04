@@ -1,5 +1,5 @@
-import type { ExecEndReason, ExecServerMessage, ExecShell } from "@bulkhead/shared";
-import { WS_CLOSE } from "@bulkhead/shared";
+import type { ExecEndReason, ExecServerMessage, ExecShell } from "@rampart/shared";
+import { WS_CLOSE } from "@rampart/shared";
 import {
   DOCKER_ACTION_TIMEOUT_MS,
   DOCKER_TIMEOUT_MS,

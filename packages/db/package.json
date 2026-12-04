@@ -1,5 +1,5 @@
 {
-  "name": "@bulkhead/db",
+  "name": "@rampart/db",
   "version": "0.0.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -15,8 +15,8 @@
     "check-types": "tsc --noEmit"
   },
   "devDependencies": {
-    "@bulkhead/eslint-config": "workspace:*",
-    "@bulkhead/typescript-config": "workspace:*",
+    "@rampart/eslint-config": "workspace:*",
+    "@rampart/typescript-config": "workspace:*",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.4.1",
     "drizzle-kit": "0.31.11",
@@ -24,7 +24,7 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@bulkhead/shared": "workspace:*",
+    "@rampart/shared": "workspace:*",
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4"
   }

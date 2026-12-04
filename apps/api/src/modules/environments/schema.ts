@@ -1,12 +1,12 @@
-import type { EnvironmentRow } from "@bulkhead/db";
-import { endpointKind, type EnvironmentView, type HealthSnapshot } from "@bulkhead/shared";
+import type { EnvironmentRow } from "@rampart/db";
+import { endpointKind, type EnvironmentView, type HealthSnapshot } from "@rampart/shared";
 
 export {
   createEnvironmentSchema,
   deleteEnvironmentSchema,
   testConnectionSchema,
   updateEnvironmentSchema,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 
 /** Hide what only admins may see: the raw endpoint and raw connection errors. */
 export function redactHealth(snapshot: HealthSnapshot | null, canManage: boolean): HealthSnapshot | null {

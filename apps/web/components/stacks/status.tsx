@@ -1,5 +1,5 @@
-import type { StackIssue, StackJob, StackStatus } from "@bulkhead/shared";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { StackIssue, StackJob, StackStatus } from "@rampart/shared";
+import { cn } from "@rampart/ui/lib/utils";
 import { JOB_LABEL, STATUS_LABEL } from "@/lib/stacks";
 
 const DOT: Record<StackStatus, string> = {

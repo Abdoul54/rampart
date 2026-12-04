@@ -1,11 +1,11 @@
 "use client";
 
-import { type ImagePullJob, parseImageRef } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bulkhead/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { type ImagePullJob, parseImageRef } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { JobOutput } from "@/components/jobs/job-output";
@@ -82,7 +82,7 @@ export function PullDialog({
           <DialogDescription>
             {job
               ? "Pulling continues in the background if you close this."
-              : "From Docker Hub or any registry that allows anonymous pulls. Private registries need credentials, which Bulkhead doesn't store yet."}
+              : "From Docker Hub or any registry that allows anonymous pulls. Private registries need credentials, which Rampart doesn't store yet."}
           </DialogDescription>
         </DialogHeader>
         {job ? (

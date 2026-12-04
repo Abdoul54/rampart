@@ -1,4 +1,4 @@
-import type { AuditOutcome } from "@bulkhead/shared";
+import type { AuditOutcome } from "@rampart/shared";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**

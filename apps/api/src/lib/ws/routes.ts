@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import {
   type ExecQuery,
   execClientMessageSchema,
@@ -10,7 +10,7 @@ import {
   type JobMessage,
   type Permission,
   WS_CLOSE,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import type { createNodeWebSocket } from "@hono/node-ws";
 import type { Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -72,7 +72,7 @@ function preflight(containers: ContainerService, opts: { refuseSelf?: boolean } 
     });
     if (opts.refuseSelf && prepared.isSelf) {
       // It holds the Docker socket: a shell there is root on the host. No override.
-      throw errors.forbidden("Opening a terminal in Bulkhead's own container is not allowed");
+      throw errors.forbidden("Opening a terminal in Rampart's own container is not allowed");
     }
     preparedByRequest.set(c.req.raw, prepared);
     await next();

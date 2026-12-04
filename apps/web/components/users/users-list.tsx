@@ -1,9 +1,9 @@
 "use client";
 
-import { grantsSummary, type Settings, type UserStatus, type UserSummary } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Checkbox } from "@bulkhead/ui/components/checkbox";
-import { toast } from "@bulkhead/ui/components/toast";
+import { grantsSummary, type Settings, type UserStatus, type UserSummary } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Checkbox } from "@rampart/ui/components/checkbox";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
 import Link from "next/link";

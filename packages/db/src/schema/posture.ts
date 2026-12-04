@@ -23,7 +23,7 @@ export const findings = sqliteTable(
     /** The subject: `project/service` or the container name. */
     targetRef: text("target_ref").notNull(),
     project: text("project"),
-    /** Severity of the latest violation (BH-C014 is graded). */
+    /** Severity of the latest violation (RP-C014 is graded). */
     severity: text("severity", { enum: ["critical", "high", "medium", "low"] }).notNull(),
     /** open | accepted | fixed (no longer violated) | removed (subject gone). */
     status: text("status", { enum: FINDING_STATUSES }).notNull(),
@@ -55,7 +55,7 @@ export const findingEvents = sqliteTable(
     /** null when the finding is first opened. */
     fromStatus: text("from_status", { enum: FINDING_STATUSES }),
     toStatus: text("to_status", { enum: FINDING_STATUSES }).notNull(),
-    /** null: Bulkhead's evaluator. */
+    /** null: Rampart's evaluator. */
     actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
     reason: text("reason"),
     acceptedUntil: integer("accepted_until", { mode: "timestamp_ms" }),

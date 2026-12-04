@@ -1,4 +1,4 @@
-import type { Role } from "@bulkhead/shared";
+import type { Role } from "@rampart/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, failingDocker, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -63,9 +63,9 @@ describe("evaluation", () => {
     await evaluate();
     const list = await findings();
     expect(list.map((f) => [f.ruleId, f.subject, f.severity, f.status])).toEqual([
-      ["BH-C001", "risky", "critical", "open"],
-      ["BH-C002", "risky", "critical", "open"],
-      ["BH-C014", "risky", "medium", "open"],
+      ["RP-C001", "risky", "critical", "open"],
+      ["RP-C002", "risky", "critical", "open"],
+      ["RP-C014", "risky", "medium", "open"],
     ]);
     expect(list[0]?.containers).toEqual([{ id: expect.any(String), name: "risky", state: "running" }]);
     expect(list[0]?.exception).toBeNull();
@@ -75,7 +75,7 @@ describe("evaluation", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.userId).toBeNull();
     expect(rows[0]?.metadata).toMatchObject({ count: 3, truncated: false });
-    expect((rows[0]?.metadata.transitions as unknown[])[0]).toEqual({ ruleId: "BH-C001", subject: "risky", from: null, to: "open" });
+    expect((rows[0]?.metadata.transitions as unknown[])[0]).toEqual({ ruleId: "RP-C001", subject: "risky", from: null, to: "open" });
 
     // Nothing changed: no new rows, no new audit.
     await evaluate();
@@ -87,8 +87,8 @@ describe("evaluation", () => {
     const first = engine.add({ id: "a".repeat(64), name: "shop-web-1", ...HARDENED, privileged: true, labels: compose("shop", "web") });
     const solo = engine.add({ id: "c".repeat(64), name: "solo", ...HARDENED, privileged: true });
     await evaluate();
-    const before = await find("BH-C001", "shop/web");
-    const soloBefore = await find("BH-C001", "solo");
+    const before = await find("RP-C001", "shop/web");
+    const soloBefore = await find("RP-C001", "solo");
     expect(before?.targetType).toBe("service");
     expect((await req("admin", `/findings/${before?.id}/accept`, { method: "POST", json: { reason: "Needs device access for the GPU" } })).status).toBe(200);
 
@@ -98,24 +98,24 @@ describe("evaluation", () => {
     engine.add({ id: "b".repeat(64), name: "shop-web-1", ...HARDENED, privileged: true, labels: compose("shop", "web") });
     engine.add({ id: "d".repeat(64), name: "solo", ...HARDENED, privileged: true });
     await evaluate();
-    const after = await find("BH-C001", "shop/web");
+    const after = await find("RP-C001", "shop/web");
     expect(after?.id).toBe(before?.id);
     expect(after?.status).toBe("accepted");
     expect(after?.containers.map((c: { id: string }) => c.id)).toEqual(["b".repeat(64)]);
-    expect((await find("BH-C001", "solo"))?.id).toBe(soloBefore?.id);
+    expect((await find("RP-C001", "solo"))?.id).toBe(soloBefore?.id);
   });
 
   it("fixes findings automatically, keeps the history, and reopens on regression", async () => {
     const { h, engine, evaluate, find, req } = await setup();
     const id = engine.add({ name: "web", ...HARDENED, privileged: true });
     await evaluate();
-    const opened = await find("BH-C001", "web");
+    const opened = await find("RP-C001", "web");
 
     const spec = engine.containers.get(id)?.spec;
     if (spec) spec.privileged = false;
     h.clock.now += 60_000;
     await evaluate();
-    expect((await find("BH-C001", "web"))?.status).toBe("fixed");
+    expect((await find("RP-C001", "web"))?.status).toBe("fixed");
 
     if (spec) spec.privileged = true;
     h.clock.now += 60_000;
@@ -135,7 +135,7 @@ describe("evaluation", () => {
     const kept = engine.add({ name: "kept", ...HARDENED, privileged: true });
     const flaky = engine.add({ name: "flaky", ...HARDENED, privileged: true });
     await evaluate();
-    const keptFinding = await find("BH-C001", "kept");
+    const keptFinding = await find("RP-C001", "kept");
     await req("admin", `/findings/${keptFinding?.id}/accept`, { method: "POST", json: { reason: "Reviewed: legacy appliance" } });
 
     engine.containers.delete(gone);
@@ -148,38 +148,38 @@ describe("evaluation", () => {
       return ref === flaky ? { ...c, inspect: async () => Promise.reject(Object.assign(new Error("boom"), { statusCode: 500 })) } : c;
     };
     await evaluate();
-    expect((await find("BH-C001", "gone"))?.status).toBe("removed");
-    expect((await find("BH-C001", "kept"))?.status).toBe("accepted");
-    expect((await find("BH-C001", "flaky"))?.status).toBe("open");
+    expect((await find("RP-C001", "gone"))?.status).toBe("removed");
+    expect((await find("RP-C001", "kept"))?.status).toBe("accepted");
+    expect((await find("RP-C001", "flaky"))?.status).toBe("open");
 
     const summary = (await json(await req("viewer", ""))).posture;
     expect(summary.statusCounts).toEqual({ open: 1, accepted: 1, fixed: 0, removed: 1 });
   });
 
-  it("judges deployed Bulkhead stacks' env secrets from the stored compose file", async () => {
+  it("judges deployed Rampart stacks' env secrets from the stored compose file", async () => {
     const { h, engine, a, evaluate, find } = await setup();
     const yaml = "services:\n  web:\n    image: nginx:1.27\n    environment:\n      APP_SECRET: literal-value\n      API_TOKEN: ${API_TOKEN}\n";
     await h.stacks.create(a.id, { name: "shop", composeYaml: yaml, env: "API_TOKEN=from-env-file\n" }, { id: "u", name: null });
     engine.add({ name: "shop-web-1", ...HARDENED, env: ["APP_SECRET=literal-value", "API_TOKEN=from-env-file"], labels: compose("shop", "web") });
-    // A compose project Bulkhead doesn't manage: no file to judge, and the container check skips compose containers.
+    // A compose project Rampart doesn't manage: no file to judge, and the container check skips compose containers.
     engine.add({ name: "other-web-1", ...HARDENED, env: ["APP_SECRET=x"], labels: compose("other", "web") });
     await evaluate();
-    const f = await find("BH-C014", "shop/web");
+    const f = await find("RP-C014", "shop/web");
     expect(f).toMatchObject({ severity: "high", detail: "written in the compose file: APP_SECRET; from .env or interpolation: API_TOKEN" });
     expect(JSON.stringify(f)).not.toMatch(/literal-value|from-env-file/);
-    expect(await find("BH-C014", "other/web")).toBeUndefined();
+    expect(await find("RP-C014", "other/web")).toBeUndefined();
   });
 
-  it("flags Bulkhead's own socket mount as a documented exception", async () => {
+  it("flags Rampart's own socket mount as a documented exception", async () => {
     const { engine, evaluate, find } = await setup();
     engine.add({
-      name: "bulkhead-socket-proxy-1",
+      name: "rampart-socket-proxy-1",
       ...HARDENED,
-      labels: { ...compose("bulkhead", "socket-proxy"), "bulkhead.self": "true" },
+      labels: { ...compose("rampart", "socket-proxy"), "rampart.self": "true" },
       inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: false }],
     });
     await evaluate();
-    const f = await find("BH-C002", "bulkhead/socket-proxy");
+    const f = await find("RP-C002", "rampart/socket-proxy");
     expect(f?.status).toBe("open");
     expect(f?.exception).toMatch(/socket proxy/);
   });
@@ -204,7 +204,7 @@ describe("acceptance", () => {
     const { h, engine, evaluate, find, req, b, cookie } = await setup();
     engine.add({ name: "web", ...HARDENED, privileged: true });
     await evaluate();
-    const f = await find("BH-C001", "web");
+    const f = await find("RP-C001", "web");
     const accept = (who: string, body: unknown) => req(who, `/findings/${f?.id}/accept`, { method: "POST", json: body });
 
     expect((await accept("op", { reason: "Operators can't accept risk" })).status).toBe(403);
@@ -238,7 +238,7 @@ describe("acceptance", () => {
       "posture.revoke:success",
       "posture.revoke:error",
     ]);
-    expect(audit[5]?.metadata).toMatchObject({ ruleId: "BH-C001", subject: "web", days: 90, reason: "GPU passthrough, reviewed", from: "open" });
+    expect(audit[5]?.metadata).toMatchObject({ ruleId: "RP-C001", subject: "web", days: 90, reason: "GPU passthrough, reviewed", from: "open" });
     expect(audit[5]?.targetType).toBe("finding");
 
     // Findings of another environment are not reachable through this one.
@@ -250,7 +250,7 @@ describe("acceptance", () => {
     const { engine, evaluate, find, req } = await setup();
     const id = engine.add({ name: "web", ...HARDENED, privileged: true });
     await evaluate();
-    const f = await find("BH-C001", "web");
+    const f = await find("RP-C001", "web");
     engine.containers.delete(id);
     await evaluate();
     const res = await req("admin", `/findings/${f?.id}/accept`, { method: "POST", json: { reason: "Too late, it's gone" } });
@@ -261,14 +261,14 @@ describe("acceptance", () => {
     const { h, engine, evaluate, find, req } = await setup();
     engine.add({ name: "web", ...HARDENED, privileged: true, user: "" });
     await evaluate();
-    const priv = await find("BH-C001", "web");
-    const root = await find("BH-C008", "web");
+    const priv = await find("RP-C001", "web");
+    const root = await find("RP-C008", "web");
     await req("admin", `/findings/${priv?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 1 } });
     await req("admin", `/findings/${root?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 2 } });
 
     h.clock.now += DAY + 1;
-    expect(h.evaluator.sweepExpired().map((t) => [t.ruleId, t.from, t.to])).toEqual([["BH-C001", "accepted", "open"]]);
-    expect((await find("BH-C001", "web"))?.status).toBe("open");
+    expect(h.evaluator.sweepExpired().map((t) => [t.ruleId, t.from, t.to])).toEqual([["RP-C001", "accepted", "open"]]);
+    expect((await find("RP-C001", "web"))?.status).toBe("open");
 
     h.clock.now += DAY;
     await evaluate();
@@ -276,7 +276,7 @@ describe("acceptance", () => {
     expect(detail.status).toBe("open");
     expect(detail.history[0]).toMatchObject({ from: "accepted", to: "open", reason: "Acceptance expired", actor: null });
     expect(h.auditRows().filter((r) => r.action === "posture.transitions").at(-1)?.metadata.transitions).toEqual([
-      { ruleId: "BH-C008", subject: "web", from: "accepted", to: "open" },
+      { ruleId: "RP-C008", subject: "web", from: "accepted", to: "open" },
     ]);
   });
 
@@ -284,14 +284,14 @@ describe("acceptance", () => {
     const { h, engine, evaluate, find, req } = await setup();
     const id = engine.add({ name: "web", ...HARDENED, privileged: true });
     await evaluate();
-    const f = await find("BH-C001", "web");
+    const f = await find("RP-C001", "web");
     await req("admin", `/findings/${f?.id}/accept`, { method: "POST", json: { reason: "Short exception", days: 1 } });
     engine.containers.delete(id);
     await evaluate();
-    expect((await find("BH-C001", "web"))?.status).toBe("accepted");
+    expect((await find("RP-C001", "web"))?.status).toBe("accepted");
     h.clock.now += 2 * DAY;
     h.evaluator.sweepExpired();
-    expect((await find("BH-C001", "web"))?.status).toBe("removed");
+    expect((await find("RP-C001", "web"))?.status).toBe("removed");
   });
 });
 
@@ -307,7 +307,7 @@ describe("scores", () => {
     // Subjects: 100, 100, 100, 75 (critical), 96 (medium) -> mean 94, capped to D by the open critical.
     expect(summary).toMatchObject({ score: 94, uncappedGrade: "A", grade: "D", cappedByCritical: true, counts: { critical: 1, high: 0, medium: 1, low: 0 } });
     expect(summary.subjects[0]).toMatchObject({ subject: "shop/web", score: 75, grade: "C" });
-    expect(summary.top.map((f: { ruleId: string }) => f.ruleId)).toEqual(["BH-C001", "BH-C009"]);
+    expect(summary.top.map((f: { ruleId: string }) => f.ruleId)).toEqual(["RP-C001", "RP-C009"]);
 
     const stack = await json(await req("viewer", "/findings?stack=shop"));
     expect(stack.score).toEqual({ score: 71, grade: "C", penalty: 29, counts: { critical: 1, high: 0, medium: 1, low: 0 } });
@@ -317,7 +317,7 @@ describe("scores", () => {
     expect((await req("viewer", "/findings?container=nope")).status).toBe(404);
 
     // Accepted findings don't count.
-    await req("admin", `/findings/${(await find("BH-C001", "shop/web"))?.id}/accept`, { method: "POST", json: { reason: "Reviewed and accepted" } });
+    await req("admin", `/findings/${(await find("RP-C001", "shop/web"))?.id}/accept`, { method: "POST", json: { reason: "Reviewed and accepted" } });
     summary = (await json(await req("viewer", ""))).posture;
     expect(summary).toMatchObject({ score: 99, grade: "A", cappedByCritical: false });
   });
@@ -327,9 +327,9 @@ describe("scores", () => {
     engine.add({ name: "web", ...HARDENED, privileged: true, user: "" });
     await evaluate();
     const ids = async (q: string) => (await json(await req("viewer", `/findings${q}`))).findings.map((f: { ruleId: string }) => f.ruleId);
-    expect(await ids("?severity=critical")).toEqual(["BH-C001"]);
-    expect(await ids("?severity=medium,critical&status=open")).toEqual(["BH-C001", "BH-C008"]);
-    expect(await ids("?rule=BH-C008")).toEqual(["BH-C008"]);
+    expect(await ids("?severity=critical")).toEqual(["RP-C001"]);
+    expect(await ids("?severity=medium,critical&status=open")).toEqual(["RP-C001", "RP-C008"]);
+    expect(await ids("?rule=RP-C008")).toEqual(["RP-C008"]);
     expect(await ids("?status=fixed")).toEqual([]);
     expect((await req("viewer", "/findings?severity=urgent")).status).toBe(400);
     expect((await req("viewer", "/findings?rule=DROP")).status).toBe(400);
@@ -463,12 +463,12 @@ describe("pre-deploy check", () => {
     const { engine, sreq, stack } = await stackSetup();
     const check = (await json(await sreq("op", `/${stack.id}/check`, { method: "POST" }))).result;
     expect(check.findings.map((f: { ruleId: string; severity: string }) => `${f.ruleId}:${f.severity}`)).toEqual([
-      "BH-C001:critical",
-      "BH-C014:high",
-      "BH-C009:medium",
-      "BH-C010:low",
-      "BH-C012:low",
-      "BH-C018:low",
+      "RP-C001:critical",
+      "RP-C014:high",
+      "RP-C009:medium",
+      "RP-C010:low",
+      "RP-C012:low",
+      "RP-C018:low",
     ]);
     expect(check.imagesUnknown).toEqual(["web"]);
     expect(JSON.stringify(check)).not.toContain("literal\"");
@@ -476,8 +476,8 @@ describe("pre-deploy check", () => {
     // The image is on the host: its user and healthcheck are known.
     engine.resources.addImage({ tags: ["nginx:1.27"], user: "", healthcheck: ["CMD", "true"] });
     const draft = (await json(await sreq("admin", "/check", { method: "POST", json: { stackId: stack.id, composeYaml: RISKY } }))).result;
-    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).toContain("BH-C008");
-    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).not.toContain("BH-C011");
+    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).toContain("RP-C008");
+    expect(draft.findings.map((f: { ruleId: string }) => f.ruleId)).not.toContain("RP-C011");
     expect(draft.imagesUnknown).toEqual([]);
 
     expect((await sreq("op", "/check", { method: "POST", json: { name: "x", composeYaml: RISKY } })).status).toBe(403);

@@ -1,9 +1,9 @@
 "use client";
 
-import type { ContainerAction, ContainerSummary, Permission } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Checkbox } from "@bulkhead/ui/components/checkbox";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
+import type { ContainerAction, ContainerSummary, Permission } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Checkbox } from "@rampart/ui/components/checkbox";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,10 +11,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@bulkhead/ui/components/dropdown-menu";
-import { Field, FieldLabel } from "@bulkhead/ui/components/field";
-import { toast } from "@bulkhead/ui/components/toast";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@bulkhead/ui/components/tooltip";
+} from "@rampart/ui/components/dropdown-menu";
+import { Field, FieldLabel } from "@rampart/ui/components/field";
+import { toast } from "@rampart/ui/components/toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ExternalLinkIcon,
@@ -116,7 +116,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
         <ConfirmDestructiveDialog
           open
           onOpenChange={(open) => !open && setDialog(null)}
-          title={`${ACTION_LABEL[dialog.action]} Bulkhead itself?`}
+          title={`${ACTION_LABEL[dialog.action]} Rampart itself?`}
           description="This is the container running this dashboard. You will lose access until it comes back, or for good if it doesn't."
           confirmName={dialog.container.name}
           actionLabel={`${ACTION_LABEL[dialog.action]} anyway`}

@@ -1,4 +1,4 @@
-import type { Role } from "@bulkhead/shared";
+import type { Role } from "@rampart/shared";
 import { describe, expect, it } from "vitest";
 import { createHarness, dockerHttpError, errno, failingDocker, FakeEngine, onlineDocker } from "../../test/harness.ts";
 
@@ -28,7 +28,7 @@ async function setup(users: Record<string, Grant[]>, opts: { selfContainerId?: s
     ],
   });
   const db = engine.add({ name: "shop-db-1", image: "postgres:17", state: "exited", labels: { "com.docker.compose.project": "shop" }, status: "Exited (0) 2 days ago" });
-  const self = engine.add({ name: "bulkhead", image: "bulkhead:dev", labels: { "bulkhead.self": "true" } });
+  const self = engine.add({ name: "rampart", image: "rampart:dev", labels: { "rampart.self": "true" } });
   const lone = engine.add({ name: "lone", image: "redis:7", status: "Up 2 minutes (unhealthy)" });
 
   h.docker.set(SOCK_A, onlineDocker({}, engine));
@@ -56,7 +56,7 @@ describe("container list", () => {
       expect((await h.request(h.app, base, { cookie: cookies[who] })).status).toBe(200);
     }
     const { containers } = await json(await h.request(h.app, base, { cookie: cookies.viewer }));
-    expect(containers.map((x: { name: string }) => x.name)).toEqual(["bulkhead", "lone", "shop-db-1", "shop-web-1"]);
+    expect(containers.map((x: { name: string }) => x.name)).toEqual(["lone", "rampart", "shop-db-1", "shop-web-1"]);
     const web = containers.find((x: { id: string }) => x.id === c.web);
     expect(web).toMatchObject({
       name: "shop-web-1",
@@ -224,15 +224,15 @@ describe("remove", () => {
   });
 });
 
-describe("Bulkhead's own container", () => {
+describe("Rampart's own container", () => {
   it("refuses stop/restart/kill/remove without force (label), allows start", async () => {
     const { h, engine, base, cookies, c } = await setup({ admin: [{ role: "admin" }] });
     for (const action of ["stop", "restart", "kill"]) {
       const res = await h.request(h.app, `${base}/${c.self}/${action}`, { json: {}, cookie: cookies.admin });
       expect(res.status, action).toBe(409);
-      expect((await json(res)).error.message).toContain("Bulkhead's own container");
+      expect((await json(res)).error.message).toContain("Rampart's own container");
     }
-    const remove = await h.request(h.app, `${base}/${c.self}`, { method: "DELETE", json: { confirmName: "bulkhead" }, cookie: cookies.admin });
+    const remove = await h.request(h.app, `${base}/${c.self}`, { method: "DELETE", json: { confirmName: "rampart" }, cookie: cookies.admin });
     expect(remove.status).toBe(409);
     expect(engine.calls.filter((x) => x.id === c.self)).toEqual([]);
 
@@ -247,7 +247,7 @@ describe("Bulkhead's own container", () => {
     const { h, base, cookies } = await setup({ op: [{ role: "operator" }] }, { selfContainerId: engineId });
     const env = h.environments.list().find((e) => e.name === "alpha");
     const engine = new FakeEngine();
-    engine.add({ id: engineId, name: "renamed-bulkhead" });
+    engine.add({ id: engineId, name: "renamed-rampart" });
     h.docker.set(SOCK_A, onlineDocker({}, engine));
     h.clients.forget(env?.id ?? "");
     const res = await h.request(h.app, `${base}/${engineId}/stop`, { json: {}, cookie: cookies.op });

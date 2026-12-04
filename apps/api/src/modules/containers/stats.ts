@@ -1,4 +1,4 @@
-import type { ContainerStats, ContainerStatsLite } from "@bulkhead/shared";
+import type { ContainerStats, ContainerStatsLite } from "@rampart/shared";
 import { type DockerClient, withTimeout } from "../environments/docker.ts";
 
 type Json = Record<string, unknown>;

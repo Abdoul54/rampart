@@ -1,4 +1,4 @@
-import type { LogLine, LogServerMessage } from "@bulkhead/shared";
+import type { LogLine, LogServerMessage } from "@rampart/shared";
 
 export interface BackpressureSocket {
   send(data: string): void;

@@ -1,4 +1,4 @@
-import type { Settings, UserSummary } from "@bulkhead/shared";
+import type { Settings, UserSummary } from "@rampart/shared";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { UsersList } from "@/components/users/users-list";

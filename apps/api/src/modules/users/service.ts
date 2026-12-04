@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, type Db, desc, eq, gt, inArray, isNull, lte, schema, sql } from "@bulkhead/db";
-import type { UserLinkKind, UserLinkRow } from "@bulkhead/db";
+import { and, type Db, desc, eq, gt, inArray, isNull, lte, schema, sql } from "@rampart/db";
+import type { UserLinkKind, UserLinkRow } from "@rampart/db";
 import {
   type CreatedLink,
   effectivePermissions,
@@ -18,7 +18,7 @@ import {
   USER_LINK_TTL_MS,
   type UserStatus,
   type UserSummary,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import type { Auth } from "../../lib/auth.ts";
 import { AppError, errors } from "../../lib/errors.ts";
 import type { SocketRegistry } from "../../lib/ws/registry.ts";

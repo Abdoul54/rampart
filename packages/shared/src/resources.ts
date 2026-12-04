@@ -81,7 +81,7 @@ export interface ImageSummary {
   containers: number;
   runningContainers: number;
   dangling: boolean;
-  /** Bulkhead's own container uses it: it can't be removed from here. */
+  /** Rampart's own container uses it: it can't be removed from here. */
   isSelf: boolean;
 }
 

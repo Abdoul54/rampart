@@ -31,7 +31,7 @@ export interface ContainerSummary {
   /** Compose service (com.docker.compose.service), if any. */
   service: string | null;
   health: ContainerHealth;
-  /** Bulkhead's own container: lifecycle actions need `force`. */
+  /** Rampart's own container: lifecycle actions need `force`. */
   isSelf: boolean;
 }
 
@@ -92,7 +92,7 @@ export interface ContainerStats extends ContainerStatsLite {
 }
 
 export const containerActionSchema = z.object({
-  /** Required to act on Bulkhead's own container. */
+  /** Required to act on Rampart's own container. */
   force: z.boolean().optional(),
 });
 
@@ -111,5 +111,5 @@ export const revealEnvSchema = z.object({
 export const CONTAINER_ACTIONS = ["start", "stop", "restart", "kill"] as const;
 export type ContainerAction = (typeof CONTAINER_ACTIONS)[number];
 
-/** Label Bulkhead sets on its own container. */
-export const SELF_LABEL = "bulkhead.self";
+/** Label Rampart sets on its own container. */
+export const SELF_LABEL = "rampart.self";

@@ -1,5 +1,5 @@
 {
-  "name": "bulkhead",
+  "name": "rampart",
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
@@ -8,7 +8,7 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "check-types": "turbo run check-types",
-    "db:generate": "turbo run db:generate --filter=@bulkhead/db",
+    "db:generate": "turbo run db:generate --filter=@rampart/db",
     "format": "prettier --write \"**/*.{ts,tsx,md}\""
   },
   "devDependencies": {

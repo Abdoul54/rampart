@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { count, type Db, schema } from "@bulkhead/db";
-import type { PublicUser, SetupInput } from "@bulkhead/shared";
+import { count, type Db, schema } from "@rampart/db";
+import type { PublicUser, SetupInput } from "@rampart/shared";
 import type { Auth } from "../../lib/auth.ts";
 import { errors } from "../../lib/errors.ts";
 

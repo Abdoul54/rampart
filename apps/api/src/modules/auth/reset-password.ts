@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, type Db, eq, schema } from "@bulkhead/db";
-import { emailSchema, passwordSchema } from "@bulkhead/shared";
+import { and, type Db, eq, schema } from "@rampart/db";
+import { emailSchema, passwordSchema } from "@rampart/shared";
 import type { Auth } from "../../lib/auth.ts";
 import { writeAudit, writeAuditInTransaction } from "../audit/service.ts";
 import { resetTwoFactorTx } from "../users/service.ts";

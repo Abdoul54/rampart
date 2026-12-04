@@ -1,5 +1,5 @@
-import { and, type Db, eq, gt, schema } from "@bulkhead/db";
-import { can, type Permission, WS_CLOSE } from "@bulkhead/shared";
+import { and, type Db, eq, gt, schema } from "@rampart/db";
+import { can, type Permission, WS_CLOSE } from "@rampart/shared";
 import { loadRoleAssignments } from "../session.ts";
 
 export type SocketKind = "logs" | "exec" | "jobs";

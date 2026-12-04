@@ -1,9 +1,9 @@
-import "@bulkhead/ui/globals.css";
+import "@rampart/ui/globals.css";
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
   title: { default: "Rampart", template: "%s · Rampart" },
-  description: "Contain the breach.",
+  description: "Hold the line.",
   icons: {
     icon: { url: "/brand/favicon.svg", type: "image/svg+xml" },
     apple: { url: "/brand/apple-touch-icon.png", sizes: "180x180" },
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "dark",
-  themeColor: "#08090a",
+  themeColor: "#06080c",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

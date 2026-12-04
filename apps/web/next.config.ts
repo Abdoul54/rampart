@@ -5,9 +5,9 @@ const apiInternalUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3000";
 
 export default function nextConfig(phase: string): NextConfig {
   return {
-    // Ships inside the single Bulkhead image; Hono proxies to it (CLAUDE.md rule 8).
+    // Ships inside the single Rampart image; Hono proxies to it (CLAUDE.md rule 8).
     output: "standalone",
-    transpilePackages: ["@bulkhead/ui", "@bulkhead/shared", "@bulkhead/policy"],
+    transpilePackages: ["@rampart/ui", "@rampart/shared", "@rampart/policy"],
     poweredByHeader: false,
     // No next/image in the UI: the optimizer is off, so sharp is never loaded.
     // The Dockerfile drops it (and libvips, ~18 MB of native code with its own

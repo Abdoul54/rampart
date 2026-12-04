@@ -1,5 +1,5 @@
-import type { HealthSnapshot } from "@bulkhead/shared";
-import { Alert, AlertDescription, AlertTitle } from "@bulkhead/ui/components/alert";
+import type { HealthSnapshot } from "@rampart/shared";
+import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import { CONNECTION_ERROR_LABEL } from "@/lib/environments";
 
 /**
@@ -14,8 +14,8 @@ export function ConnectionError({ error, showHint }: { error: NonNullable<Health
         {error.message && <span className="font-mono text-xs break-all">{error.message}</span>}
         {showHint && error.code === "permission_denied" && (
           <span className="text-muted-foreground">
-            Bulkhead isn&apos;t allowed to talk to this Docker endpoint. Either add the user running
-            Bulkhead to the <span className="font-mono">docker</span> group; for rootless Docker,
+            Rampart isn&apos;t allowed to talk to this Docker endpoint. Either add the user running
+            Rampart to the <span className="font-mono">docker</span> group; for rootless Docker,
             point it at <span className="font-mono">unix:///run/user/&lt;uid&gt;/docker.sock</span>;
             or (recommended) connect through a socket proxy such as{" "}
             <span className="font-mono">tecnativa/docker-socket-proxy</span> at{" "}

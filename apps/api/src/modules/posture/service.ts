@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, type Db, eq, type FindingRow, inArray, schema } from "@bulkhead/db";
-import { type ContainerInspect, documentedException, environmentScore, RULES_BY_ID, SELF_LABEL, SEVERITIES, scoreFindings, subjectOf } from "@bulkhead/policy";
+import { and, type Db, eq, type FindingRow, inArray, schema } from "@rampart/db";
+import { type ContainerInspect, documentedException, environmentScore, RULES_BY_ID, SELF_LABEL, SEVERITIES, scoreFindings, subjectOf } from "@rampart/policy";
 import type {
   AcceptFindingInput,
   Actor,
@@ -12,7 +12,7 @@ import type {
   PostureSummary,
   ScoreSummary,
   SubjectScore,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import { z } from "zod";
 import { mapDockerError } from "../../lib/docker-call.ts";
 import { errors } from "../../lib/errors.ts";

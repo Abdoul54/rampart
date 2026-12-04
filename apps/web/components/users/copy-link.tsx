@@ -1,8 +1,8 @@
 "use client";
 
-import type { CreatedLink } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Input } from "@bulkhead/ui/components/input";
+import type { CreatedLink } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Input } from "@rampart/ui/components/input";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { linkUrl } from "@/lib/users";
@@ -29,7 +29,7 @@ export function CopyLink({ link }: { link: CreatedLink }) {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Shown once: Bulkhead only keeps a hash of it. It works once and expires{" "}
+        Shown once: Rampart only keeps a hash of it. It works once and expires{" "}
         <time dateTime={link.expiresAt} suppressHydrationWarning>
           {new Date(link.expiresAt).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}
         </time>{" "}

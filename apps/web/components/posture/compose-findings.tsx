@@ -1,10 +1,10 @@
 "use client";
 
-import { RULES_BY_ID } from "@bulkhead/policy";
-import { type ComposeCheckResult, FINDING_SEVERITIES } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bulkhead/ui/components/dialog";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { RULES_BY_ID } from "@rampart/policy";
+import { type ComposeCheckResult, FINDING_SEVERITIES } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useState } from "react";
 import { CountsText, SeverityLabel } from "./parts";
 

@@ -1,4 +1,4 @@
-import type { UserDetail } from "@bulkhead/shared";
+import type { UserDetail } from "@rampart/shared";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { UserDetailView } from "@/components/users/user-detail";

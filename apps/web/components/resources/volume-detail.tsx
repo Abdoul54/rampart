@@ -1,9 +1,9 @@
 "use client";
 
-import type { VolumeDetail } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
-import { toast } from "@bulkhead/ui/components/toast";
+import type { VolumeDetail } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
 import Link from "next/link";
@@ -24,10 +24,10 @@ export function VolumeDetailView({ envId, initial }: { envId: string; initial: V
 
   if (isGone(error)) return <GoneNotice what="volume" name={volume.name} backHref={back} back="volumes" />;
 
-  const blocked = volume.isSelf ? "Bulkhead itself uses this volume" : volume.containers > 0 ? "Remove the containers using it first" : null;
+  const blocked = volume.isSelf ? "Rampart itself uses this volume" : volume.containers > 0 ? "Remove the containers using it first" : null;
   return (
     <>
-      <DetailHeader back="Volumes" backHref={back} title={volume.name} marker={volume.isSelf ? "this Bulkhead" : volume.anonymous ? "anonymous" : null}>
+      <DetailHeader back="Volumes" backHref={back} title={volume.name} marker={volume.isSelf ? "this Rampart" : volume.anonymous ? "anonymous" : null}>
         {canManage && (
           <Button variant="secondary" size="sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => setRemoving(true)}>
             <Trash2Icon data-icon="inline-start" />

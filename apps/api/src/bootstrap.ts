@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createDb, migrationsFolder, runMigrations, schemaVersion, seedRoles } from "@bulkhead/db";
+import { createDb, migrationsFolder, runMigrations, schemaVersion, seedRoles } from "@rampart/db";
 import { loadConfig } from "./env.ts";
 import { createAuth } from "./lib/auth.ts";
+import { adoptLegacyDatabase } from "./lib/legacy-db.ts";
 import { resolveAuthSecret } from "./lib/secret.ts";
 
 /**
@@ -16,6 +18,10 @@ export function bootstrap() {
 
   // The production bundle ships migrations next to it (tsdown copies them).
   const bundledMigrations = fileURLToPath(new URL("./drizzle", import.meta.url));
+  if (config.databasePath === join(config.dataDir, "rampart.db")) {
+    const adopted = adoptLegacyDatabase(config.dataDir, config.databasePath);
+    if (adopted) console.log(`[db] Renamed ${adopted} to ${config.databasePath} (the project is now Rampart).`);
+  }
   const db = createDb(config.databasePath);
   const folder = existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder;
   const before = schemaVersion(db, folder).applied;

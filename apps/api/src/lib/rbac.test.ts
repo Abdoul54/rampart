@@ -1,4 +1,4 @@
-import { can, type Permission, type RoleAssignment } from "@bulkhead/shared";
+import { can, type Permission, type RoleAssignment } from "@rampart/shared";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { createHarness } from "../test/harness.ts";

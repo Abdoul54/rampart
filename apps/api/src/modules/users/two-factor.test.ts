@@ -1,5 +1,5 @@
-import { eq, schema } from "@bulkhead/db";
-import { TWO_FACTOR_GRACE_MS, WS_CLOSE } from "@bulkhead/shared";
+import { eq, schema } from "@rampart/db";
+import { TWO_FACTOR_GRACE_MS, WS_CLOSE } from "@rampart/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHarness, FakeEngine, onlineDocker, PASSWORD } from "../../test/harness.ts";
 import { mergeCookies, totp, totpSecret } from "../../test/totp.ts";
@@ -49,8 +49,8 @@ describe("enrolment", () => {
     const { h, admin, auth, api } = await setup();
     const { cookie } = await h.login("admin@example.com");
     const started = await json(await auth(cookie, "/two-factor/enable", { password: PASSWORD }));
-    expect(started.totpURI).toMatch(/^otpauth:\/\/totp\/Bulkhead:admin%40example\.com\?/);
-    expect(new URL(started.totpURI).searchParams.get("issuer")).toBe("Bulkhead");
+    expect(started.totpURI).toMatch(/^otpauth:\/\/totp\/Rampart:admin%40example\.com\?/);
+    expect(new URL(started.totpURI).searchParams.get("issuer")).toBe("Rampart");
     expect(totpSecret(started.totpURI)).toMatch(/^[A-Z2-7]{32,}$/);
     expect(started.backupCodes).toHaveLength(10);
 

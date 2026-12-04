@@ -1,4 +1,4 @@
-import { can, type Permission } from "@bulkhead/shared";
+import { can, type Permission } from "@rampart/shared";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { annotateAudit } from "../modules/audit/service.ts";
@@ -9,7 +9,7 @@ import { AppError, errors } from "./errors.ts";
  * Marks guard middleware so a test can verify every route is guarded
  * (deny by default; see rbac.test.ts "every route is guarded").
  */
-export const GUARD = Symbol.for("bulkhead.guard");
+export const GUARD = Symbol.for("rampart.guard");
 
 export type GuardInfo = { kind: "auth" } | { kind: "permission"; permission: Permission };
 
@@ -51,7 +51,7 @@ export interface RequirePermissionOptions {
 
 /**
  * Deny by default: 401 without a session, 403 unless one of the user's role
- * grants includes `permission` (see PERMISSIONS in @bulkhead/shared).
+ * grants includes `permission` (see PERMISSIONS in @rampart/shared).
  */
 export function requirePermission(permission: Permission, options: RequirePermissionOptions = {}) {
   return markGuard(

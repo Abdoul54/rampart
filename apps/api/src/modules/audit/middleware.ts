@@ -1,4 +1,4 @@
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
 import type { AppEnv } from "../../lib/context.ts";

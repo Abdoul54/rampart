@@ -1,4 +1,4 @@
-import { auditExportQuerySchema, auditListQuerySchema } from "@bulkhead/shared";
+import { auditExportQuerySchema, auditListQuerySchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { stream } from "hono/streaming";
 import type { AppEnv } from "../../lib/context.ts";
@@ -39,10 +39,10 @@ export function auditRoutes(deps: { audit: AuditService }) {
 
       const stamp = new Date().toISOString().replaceAll(":", "-").slice(0, 19);
       c.header("Content-Type", format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8");
-      c.header("Content-Disposition", `attachment; filename="bulkhead-audit-${stamp}.${format}"`);
+      c.header("Content-Disposition", `attachment; filename="rampart-audit-${stamp}.${format}"`);
       c.header("Cache-Control", "no-store");
-      c.header("X-Bulkhead-Export-Rows", String(rows));
-      c.header("X-Bulkhead-Export-Capped", String(total > audit.exportCap));
+      c.header("X-Rampart-Export-Rows", String(rows));
+      c.header("X-Rampart-Export-Capped", String(total > audit.exportCap));
 
       return stream(c, async (out) => {
         let first = true;

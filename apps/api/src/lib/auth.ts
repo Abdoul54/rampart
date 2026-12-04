@@ -1,5 +1,5 @@
-import { type Db, eq, schema } from "@bulkhead/db";
-import { BACKUP_CODE_COUNT, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@bulkhead/shared";
+import { type Db, eq, schema } from "@rampart/db";
+import { BACKUP_CODE_COUNT, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@rampart/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
@@ -31,7 +31,7 @@ export interface AuthOptions {
 export function createAuth(opts: AuthOptions) {
   const { hashBackupCode, backupCodeStore } = backupCodeHasher(opts.secret);
   return betterAuth({
-    appName: "Bulkhead",
+    appName: "Rampart",
     baseURL: opts.baseUrl,
     basePath: "/api/auth",
     secret: opts.secret,
@@ -69,7 +69,7 @@ export function createAuth(opts: AuthOptions) {
       "/verify-email",
       "/change-email",
       "/delete-user",
-      // Profile and session management go through Bulkhead's audited routes
+      // Profile and session management go through Rampart's audited routes
       // (/api/me/*, /api/users/*), which also close the affected sockets.
       "/update-user",
       "/change-password",
@@ -88,7 +88,7 @@ export function createAuth(opts: AuthOptions) {
 
     plugins: [
       twoFactor({
-        issuer: "Bulkhead",
+        issuer: "Rampart",
         totpOptions: { digits: 6, period: 30 },
         backupCodeOptions: { amount: BACKUP_CODE_COUNT, length: 10, storeBackupCodes: backupCodeStore },
         // Consecutive failed codes at sign-in lock 2FA for the account.
@@ -145,7 +145,7 @@ export function createAuth(opts: AuthOptions) {
     },
 
     advanced: {
-      cookiePrefix: "bulkhead",
+      cookiePrefix: "rampart",
       database: { generateId: "uuid" },
       ipAddress: {
         // Set by the API from the socket (or the single trusted proxy); any
@@ -158,7 +158,7 @@ export function createAuth(opts: AuthOptions) {
       before: createAuthMiddleware(async (ctx) => {
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         if (ctx.path === "/two-factor/enable") {
-          // TOTP only, under Bulkhead's issuer name.
+          // TOTP only, under Rampart's issuer name.
           if (body.method === "otp" || body.issuer !== undefined) throw new APIError("BAD_REQUEST", { message: "Only authenticator apps are supported" });
         }
         if (ctx.path === "/two-factor/disable") {

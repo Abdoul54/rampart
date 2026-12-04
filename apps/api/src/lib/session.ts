@@ -1,5 +1,5 @@
-import { type Db, eq, schema } from "@bulkhead/db";
-import type { RoleAssignment } from "@bulkhead/shared";
+import { type Db, eq, schema } from "@rampart/db";
+import type { RoleAssignment } from "@rampart/shared";
 import { createMiddleware } from "hono/factory";
 import type { UserAccess } from "../modules/users/access.ts";
 import type { Auth } from "./auth.ts";

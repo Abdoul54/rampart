@@ -1,9 +1,9 @@
-import type { EnvironmentStatus, EnvironmentType } from "@bulkhead/shared";
+import type { EnvironmentStatus, EnvironmentType } from "@rampart/shared";
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
- * Docker hosts Bulkhead connects to. Only connection config and liveness live
+ * Docker hosts Rampart connects to. Only connection config and liveness live
  * here; host details are queried live from Docker (CLAUDE.md rule 2).
  */
 export const environments = sqliteTable(

@@ -1,8 +1,8 @@
 "use client";
 
-import type { EnvironmentView, HostInfo } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import type { EnvironmentView, HostInfo } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
@@ -114,7 +114,7 @@ function DetailRows({ rows }: { rows: { label: string; value: React.ReactNode; m
       </h2>
       <dl>
         {rows.map((row) => (
-          <div key={row.label} className="flex h-10 items-center gap-4 border-b border-border px-4 text-sm">
+          <div key={row.label} className="flex h-10 items-center gap-4 border-b border-row-divider px-4 text-sm">
             <dt className="w-40 shrink-0 text-muted-foreground">{row.label}</dt>
             <dd className={row.mono ? "truncate font-mono text-xs text-foreground" : "truncate text-foreground"}>
               {row.value}

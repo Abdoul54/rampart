@@ -1,10 +1,10 @@
 "use client";
 
-import type { ContainerDetail, ContainerStats } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@bulkhead/ui/components/tabs";
-import { toast } from "@bulkhead/ui/components/toast";
+import type { ContainerDetail, ContainerStats } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components/tabs";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import Link from "next/link";
@@ -34,7 +34,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Row({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex min-h-10 items-center gap-4 border-b border-border px-4 py-2 text-sm">
+    <div className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm">
       <div className="w-44 shrink-0 text-muted-foreground">{label}</div>
       <div className={mono ? "min-w-0 font-mono text-xs break-all text-foreground" : "min-w-0 text-foreground"}>{children}</div>
     </div>
@@ -146,7 +146,7 @@ function EnvTab({ envId, c }: { envId: string; c: ContainerDetail }) {
       {c.env.map((e) => {
         const shown = revealed[e.name];
         return (
-          <div key={e.name} className="flex min-h-10 items-center gap-4 border-b border-border px-4 py-2">
+          <div key={e.name} className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2">
             <div className="w-64 shrink-0 truncate font-mono text-xs text-foreground">{e.name}</div>
             <div className="min-w-0 flex-1 font-mono text-xs break-all text-muted-foreground">
               {shown ?? e.value}
@@ -264,7 +264,7 @@ export function ContainerDetailView({
           </Link>
           <span className="text-muted-foreground">/</span>
           <h1 className="truncate font-mono text-sm text-foreground">{c.name}</h1>
-          {c.isSelf && <span className="text-xs text-muted-foreground">· this Bulkhead</span>}
+          {c.isSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
         </div>
         <div className="flex items-center gap-3">
           <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} />
@@ -329,7 +329,7 @@ export function ContainerDetailView({
             <TabsContent value="terminal" keepMounted>
               {c.isSelf ? (
                 <p className="px-4 py-6 text-sm text-muted-foreground">
-                  Terminals into Bulkhead's own container are disabled: it holds the Docker socket, which is root on the host.
+                  Terminals into Rampart's own container are disabled: it holds the Docker socket, which is root on the host.
                 </p>
               ) : running ? (
                 <TerminalTab envId={envId} containerId={c.id} defaultUser={c.user} />

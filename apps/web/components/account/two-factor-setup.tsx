@@ -1,10 +1,10 @@
 "use client";
 
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 import { QrCode } from "@/components/users/qr-code";

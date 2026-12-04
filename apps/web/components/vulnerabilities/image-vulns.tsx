@@ -5,33 +5,33 @@ import {
   VULN_SEVERITIES,
   type VulnerabilityView,
   type VulnSeverity,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-} from "@bulkhead/ui/components/empty";
-import { Input } from "@bulkhead/ui/components/input";
+} from "@rampart/ui/components/empty";
+import { Input } from "@rampart/ui/components/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@bulkhead/ui/components/select";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+} from "@rampart/ui/components/select";
+import { Spinner } from "@rampart/ui/components/spinner";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@bulkhead/ui/components/tabs";
+} from "@rampart/ui/components/tabs";
 import {
   ToggleGroup,
   ToggleGroupItem,
-} from "@bulkhead/ui/components/toggle-group";
-import { cn } from "@bulkhead/ui/lib/utils";
+} from "@rampart/ui/components/toggle-group";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useTable, type SortingState } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -248,10 +248,10 @@ function CveTable({
               onClick={() => onOpen(row.original)}
               onMouseMove={() => item.index !== active && setCursor(item.index)}
               className={cn(
-                "absolute inset-x-0 grid h-10 cursor-pointer items-center gap-3 border-b border-border px-4 text-sm",
+                "absolute inset-x-0 grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                 GRID,
                 item.index === active
-                  ? "bg-group-header"
+                  ? "bg-primary-subtle"
                   : "hover:bg-group-header/60",
               )}
               style={{ transform: `translateY(${item.start}px)` }}
@@ -421,7 +421,7 @@ function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
   return (
     <div className="flex-1 overflow-y-auto">
       <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
-        Where a secret was found and which rule matched. Bulkhead never stores
+        Where a secret was found and which rule matched. Rampart never stores
         or shows the matched text: open the file in the image to see it, then
         rotate the secret and rebuild without it.
       </p>
@@ -444,7 +444,7 @@ function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
           {data.map((s) => (
             <li
               key={s.id}
-              className="grid h-10 grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_7rem] items-center gap-3 border-b border-border px-4 text-sm"
+              className="grid h-10 grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_7rem] items-center gap-3 border-b border-row-divider px-4 text-sm"
             >
               <VulnSeverityLabel severity={s.severity} />
               <span
@@ -487,7 +487,7 @@ function HistoryTab({ history }: { history: ScanView[] }) {
           return (
             <li
               key={s.id}
-              className="grid min-h-10 grid-cols-[7rem_6.5rem_minmax(0,1fr)_minmax(0,2fr)_7rem] items-center gap-3 border-b border-border px-4 py-1.5 text-sm"
+              className="grid min-h-10 grid-cols-[7rem_6.5rem_minmax(0,1fr)_minmax(0,2fr)_7rem] items-center gap-3 border-b border-row-divider px-4 py-1.5 text-sm"
             >
               <span className="text-xs text-muted-foreground">
                 <RelativeTime iso={s.finishedAt ?? s.startedAt ?? s.queuedAt} />
@@ -694,7 +694,7 @@ export function ImageVulnsView({
       >
         <TabsList
           variant="line"
-          className="h-10 w-full shrink-0 justify-start gap-2 rounded-none border-b border-border px-4"
+          className="h-10 w-full shrink-0 justify-start gap-2 rounded-none border-b border-row-divider px-4"
         >
           <TabsTrigger value="cves" className="flex-none">
             Vulnerabilities

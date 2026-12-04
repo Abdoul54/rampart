@@ -1,5 +1,5 @@
-import { and, type Db, eq, schema } from "@bulkhead/db";
-import type { HealthSnapshot, HostInfo } from "@bulkhead/shared";
+import { and, type Db, eq, schema } from "@rampart/db";
+import type { HealthSnapshot, HostInfo } from "@rampart/shared";
 import {
   classifyDockerError,
   type DockerClient,

@@ -6,7 +6,7 @@ import type { Context } from "hono";
  * Header the API sets itself (after stripping any client-sent copy) so Better
  * Auth's rate limiter keys on the same trusted IP that the audit log records.
  */
-export const CLIENT_IP_HEADER = "x-bulkhead-client-ip";
+export const CLIENT_IP_HEADER = "x-rampart-client-ip";
 
 export type ClientIpResolver = (c: Context) => string | null;
 

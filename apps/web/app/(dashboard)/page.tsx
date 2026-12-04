@@ -1,4 +1,4 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@bulkhead/ui/components/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@rampart/ui/components/empty";
 import { ServerIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";

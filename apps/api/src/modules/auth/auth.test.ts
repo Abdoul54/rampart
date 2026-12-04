@@ -1,4 +1,4 @@
-import { schema } from "@bulkhead/db";
+import { schema } from "@rampart/db";
 import { describe, expect, it } from "vitest";
 import { createHarness, PASSWORD } from "../../test/harness.ts";
 
@@ -94,7 +94,7 @@ describe("Better Auth hardening", () => {
       h.request(h.app, "/api/auth/sign-in/email", {
         json: { email: "ada@example.com", password: "wrong-password-xyz" },
         ip,
-        ...(spoof ? { headers: { "x-bulkhead-client-ip": spoof } } : {}),
+        ...(spoof ? { headers: { "x-rampart-client-ip": spoof } } : {}),
       });
 
     for (let i = 0; i < 5; i++) {

@@ -3,9 +3,9 @@ import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { and, desc, eq, gte, inArray, isNull, type Db, schema, sql } from "@bulkhead/db";
-import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@bulkhead/db";
-import type { ImageScanFacts } from "@bulkhead/policy";
+import { and, desc, eq, gte, inArray, isNull, type Db, schema, sql } from "@rampart/db";
+import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@rampart/db";
+import type { ImageScanFacts } from "@rampart/policy";
 import {
   type AcceptVulnInput,
   advisoryUrl,
@@ -30,7 +30,7 @@ import {
   type VulnQuery,
   type VulnSeverity,
   VULN_SEVERITIES,
-} from "@bulkhead/shared";
+} from "@rampart/shared";
 import type { ScannerConfig } from "../../env.ts";
 import { dockerMessage } from "../../lib/docker-call.ts";
 import { AppError, errors } from "../../lib/errors.ts";
@@ -164,7 +164,7 @@ export class ScannerService {
     const now = this.#now();
     this.#db
       .update(schema.scans)
-      .set({ status: "failed", finishedAt: now, error: "Interrupted: Bulkhead restarted during the scan" })
+      .set({ status: "failed", finishedAt: now, error: "Interrupted: Rampart restarted during the scan" })
       .where(eq(schema.scans.status, "scanning"))
       .run();
     const queued = this.#db.select().from(schema.scans).where(eq(schema.scans.status, "queued")).orderBy(schema.scans.queuedAt).all();
@@ -369,7 +369,7 @@ export class ScannerService {
     return { scan: row, outcome: "queued" };
   }
 
-  /** After a pull through Bulkhead: scan the pulled image first. */
+  /** After a pull through Rampart: scan the pulled image first. */
   onPulled(envId: string, imageId: string, ref: string, actor: ScanActor | null): void {
     try {
       this.request(envId, imageId, "pull", { actor, ref });
@@ -1141,7 +1141,7 @@ export class ScannerService {
   // ---------------------------------------------------------------- posture
 
   /**
-   * Facts for the image rules (BH-I…), per image id, from each image's latest
+   * Facts for the image rules (RP-I…), per image id, from each image's latest
    * finished scan with accepted CVEs left out. Unscanned images get no facts.
    */
   imageFacts(envId: string, images: { imageId: string; repositories: string[] }[]): Map<string, ImageScanFacts> {

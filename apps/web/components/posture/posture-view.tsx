@@ -1,12 +1,12 @@
 "use client";
 
-import { RULES } from "@bulkhead/policy";
-import { FINDING_SEVERITIES, FINDING_STATUSES, type Finding, type FindingSeverity, type FindingStatus } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
-import { ToggleGroup, ToggleGroupItem } from "@bulkhead/ui/components/toggle-group";
+import { RULES } from "@rampart/policy";
+import { FINDING_SEVERITIES, FINDING_STATUSES, type Finding, type FindingSeverity, type FindingStatus } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
+import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";

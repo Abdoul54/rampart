@@ -1,15 +1,15 @@
 "use client";
 
-import { RULES_BY_ID } from "@bulkhead/policy";
-import { ACCEPT_DEFAULT_DAYS, type FindingDetail } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@bulkhead/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@bulkhead/ui/components/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@bulkhead/ui/components/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@bulkhead/ui/components/sheet";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { Textarea } from "@bulkhead/ui/components/textarea";
-import { toast } from "@bulkhead/ui/components/toast";
+import { RULES_BY_ID } from "@rampart/policy";
+import { ACCEPT_DEFAULT_DAYS, type FindingDetail } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/components/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@rampart/ui/components/sheet";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { Textarea } from "@rampart/ui/components/textarea";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import Link from "next/link";
@@ -268,7 +268,7 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
                 <span className="text-foreground">
                   {e.from ? `${STATUS_LABEL[e.from]} → ${STATUS_LABEL[e.to]}` : STATUS_LABEL[e.to]}
                 </span>
-                <span className="text-muted-foreground">{e.actor ? e.actor.name : "Bulkhead"}</span>
+                <span className="text-muted-foreground">{e.actor ? e.actor.name : "Rampart"}</span>
                 <span className="ml-auto text-muted-foreground" title={new Date(e.at).toLocaleString()}>
                   {new Date(e.at).toLocaleDateString()}
                 </span>

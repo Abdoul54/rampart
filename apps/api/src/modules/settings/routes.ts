@@ -1,4 +1,4 @@
-import { updateSettingsSchema } from "@bulkhead/shared";
+import { updateSettingsSchema } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import { requirePermission } from "../../lib/rbac.ts";

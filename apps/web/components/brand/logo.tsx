@@ -1,4 +1,4 @@
-import { cn } from "@bulkhead/ui/lib/utils";
+import { cn } from "@rampart/ui/lib/utils";
 
 /** Rampart mark (public/brand/rampart-mark.svg). Decorative: the wordmark or a label names it. */
 export function LogoMark({ className }: { className?: string }) {

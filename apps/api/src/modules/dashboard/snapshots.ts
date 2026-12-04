@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, type Db, eq, gte, lt, lte, type PostureSnapshotRow, schema } from "@bulkhead/db";
-import { addDays, type Grade, type PostureSnapshot, type PostureTrend, SNAPSHOT_RETENTION_DAYS, utcDay } from "@bulkhead/shared";
+import { and, asc, desc, type Db, eq, gte, lt, lte, type PostureSnapshotRow, schema } from "@rampart/db";
+import { addDays, type Grade, type PostureSnapshot, type PostureTrend, SNAPSHOT_RETENTION_DAYS, utcDay } from "@rampart/shared";
 import type { PostureEvaluator } from "../posture/evaluator.ts";
 import type { PostureService } from "../posture/service.ts";
 

@@ -1,9 +1,9 @@
 "use client";
 
-import type { TrivyDbStatus } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
+import type { TrivyDbStatus } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import { useState } from "react";
@@ -152,7 +152,7 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
                   data.trivy.version !== data.trivy.expectedVersion && (
                     <span className="font-sans text-severity-medium">
                       {" "}
-                      · Bulkhead pins {data.trivy.expectedVersion}
+                      · Rampart pins {data.trivy.expectedVersion}
                     </span>
                   )}
               </Row>

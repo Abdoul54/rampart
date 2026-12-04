@@ -1,5 +1,5 @@
-import { schema } from "@bulkhead/db";
-import type { Role } from "@bulkhead/shared";
+import { schema } from "@rampart/db";
+import type { Role } from "@rampart/shared";
 import { describe, expect, it } from "vitest";
 import { createHarness, errno, failingDocker, type Harness, onlineDocker } from "../../test/harness.ts";
 

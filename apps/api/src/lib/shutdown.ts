@@ -1,5 +1,5 @@
 import type { Server } from "node:http";
-import type { Db } from "@bulkhead/db";
+import type { Db } from "@rampart/db";
 import type { SocketRegistry } from "./ws/registry.ts";
 import type { ChildSupervisor } from "./supervisor.ts";
 

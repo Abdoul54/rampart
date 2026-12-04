@@ -17,7 +17,7 @@ export default function ResetPasswordHelpPage() {
     <>
       <AuthHeading
         title="Reset a password"
-        description="Bulkhead doesn't send email. Ask an admin for a password reset link: they create one from your user page."
+        description="Rampart doesn't send email. Ask an admin for a password reset link: they create one from your user page."
       />
       <div className="flex flex-col gap-3 text-sm text-muted-foreground">
         <p>

@@ -1,20 +1,20 @@
-# Bulkhead: recommended deployment.
+# Rampart: recommended deployment.
 #
-# Bulkhead never opens the Docker socket itself. It talks to a socket proxy that
-# allows only the Docker API sections Bulkhead uses, on an internal network.
-# Bulkhead evaluates this file with its own policy in CI (packages/policy,
-# dogfood.test.ts): the only finding allowed is BH-C002 on socket-proxy, a
+# Rampart never opens the Docker socket itself. It talks to a socket proxy that
+# allows only the Docker API sections Rampart uses, on an internal network.
+# Rampart evaluates this file with its own policy in CI (packages/policy,
+# dogfood.test.ts): the only finding allowed is RP-C002 on socket-proxy, a
 # documented exception.
 #
 #   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 #
 # The image names are placeholders until the first release is published
-# (BULKHEAD_IMAGE and BULKHEAD_PROXY_IMAGE override them, e.g. for local builds).
-name: bulkhead
+# (RAMPART_IMAGE and RAMPART_PROXY_IMAGE override them, e.g. for local builds).
+name: rampart
 
 services:
-  bulkhead:
-    image: ${BULKHEAD_IMAGE:-ghcr.io/OWNER/bulkhead:0.1.0}
+  rampart:
+    image: ${RAMPART_IMAGE:-ghcr.io/OWNER/rampart:0.1.0}
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -27,14 +27,14 @@ services:
     cpus: "2"
     environment:
       DOCKER_HOST: tcp://socket-proxy:2375
-      BULKHEAD_DATA_DIR: /data
-      # Public URL users reach Bulkhead on (https in production: cookies become Secure).
-      BETTER_AUTH_URL: ${BULKHEAD_URL:-http://localhost:3000}
+      RAMPART_DATA_DIR: /data
+      # Public URL users reach Rampart on (https in production: cookies become Secure).
+      BETTER_AUTH_URL: ${RAMPART_URL:-http://localhost:3000}
       # The auth secret is generated on first run into /data (back it up with the database).
     ports:
       - "3000:3000"
     volumes:
-      - bulkhead-data:/data
+      - rampart-data:/data
     networks: [default, docker-api]
     depends_on:
       socket-proxy:
@@ -46,13 +46,13 @@ services:
       retries: 3
       start_period: 20s
     labels:
-      bulkhead.self: "true"
+      rampart.self: "true"
     restart: unless-stopped
 
   socket-proxy:
     # tecnativa/docker-socket-proxy rebuilt with current Alpine fixes on every
-    # Bulkhead release (docker/socket-proxy/Dockerfile); same configuration.
-    image: ${BULKHEAD_PROXY_IMAGE:-ghcr.io/OWNER/bulkhead-socket-proxy:0.1.0}
+    # Rampart release (docker/socket-proxy/Dockerfile); same configuration.
+    image: ${RAMPART_PROXY_IMAGE:-ghcr.io/OWNER/rampart-socket-proxy:0.1.0}
     # Unprivileged, with the socket's group: it can reach Docker and nothing else.
     user: "65534:65534"
     group_add:
@@ -67,7 +67,7 @@ services:
     mem_limit: 64m
     cpus: "0.5"
     environment:
-      # Read sections Bulkhead uses.
+      # Read sections Rampart uses.
       CONTAINERS: 1
       IMAGES: 1
       NETWORKS: 1
@@ -96,13 +96,13 @@ services:
       timeout: 5s
       retries: 3
     labels:
-      bulkhead.self: "true"
+      rampart.self: "true"
     restart: unless-stopped
 
 networks:
-  # No route outside: only Bulkhead can reach the proxy.
+  # No route outside: only Rampart can reach the proxy.
   docker-api:
     internal: true
 
 volumes:
-  bulkhead-data:
+  rampart-data:

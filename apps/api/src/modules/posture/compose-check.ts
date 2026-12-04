@@ -6,8 +6,8 @@ import {
   normalizeCompose,
   RULES_BY_ID,
   SEVERITIES,
-} from "@bulkhead/policy";
-import type { ComposeCheckResult, ComposeFinding } from "@bulkhead/shared";
+} from "@rampart/policy";
+import type { ComposeCheckResult, ComposeFinding } from "@rampart/shared";
 import { parse } from "yaml";
 import { errors } from "../../lib/errors.ts";
 import type { DockerClient } from "../environments/docker.ts";

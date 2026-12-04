@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, type Db, eq, type FindingRow, schema } from "@bulkhead/db";
+import { and, type Db, eq, type FindingRow, schema } from "@rampart/db";
 import {
   type ContainerInspect,
   evaluateCompose,
@@ -13,8 +13,8 @@ import {
   type Severity,
   type Subject,
   subjectOf,
-} from "@bulkhead/policy";
-import { type FindingStatus, imageRepositories } from "@bulkhead/shared";
+} from "@rampart/policy";
+import { type FindingStatus, imageRepositories } from "@rampart/shared";
 import { parse } from "yaml";
 import { writeAuditInTransaction } from "../audit/service.ts";
 import type { DockerClients } from "../environments/docker.ts";
@@ -57,7 +57,7 @@ export interface SubjectState {
   violations: Map<string, LiveViolation>;
   /**
    * A container of this subject runs an image with no finished scan yet: its
-   * image rules (BH-I…) can't be judged, so their findings keep their status.
+   * image rules (RP-I…) can't be judged, so their findings keep their status.
    */
   awaitingScan: boolean;
 }
@@ -66,7 +66,7 @@ export interface EnvironmentState {
   evaluatedAt: Date | null;
   error: string | null;
   subjects: Map<string, SubjectState>;
-  /** All containers at the last evaluation (Bulkhead's own included). */
+  /** All containers at the last evaluation (Rampart's own included). */
   containers: { running: number; total: number } | null;
 }
 
@@ -111,7 +111,7 @@ export class PostureEvaluator {
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
   /**
-   * Scan results for the image rules (BH-I…), set by the scanner. Images
+   * Scan results for the image rules (RP-I…), set by the scanner. Images
    * without a finished scan get no facts, so no image findings.
    */
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
@@ -236,7 +236,7 @@ export class PostureEvaluator {
       if (inspect.Image) byImage.push({ imageId: inspect.Image, repositories: imageRepositories(inspect.Config.Image ? [inspect.Config.Image] : []), entry, container });
     }
 
-    // Image rules (BH-I…): the image's latest scan counts for every container running it.
+    // Image rules (RP-I…): the image's latest scan counts for every container running it.
     if (this.imageFacts && byImage.length) {
       const facts = this.imageFacts(env.id, byImage);
       for (const b of byImage) {
@@ -249,7 +249,7 @@ export class PostureEvaluator {
       }
     }
 
-    // Rules that judge deployed Bulkhead stacks from their stored compose file (BH-C014).
+    // Rules that judge deployed Rampart stacks from their stored compose file (RP-C014).
     const stacks = this.#db.select().from(schema.stacks).where(eq(schema.stacks.environmentId, env.id)).all();
     for (const stack of stacks) {
       if (![...subjects.values()].some((s) => s.subject.project === stack.name)) continue;

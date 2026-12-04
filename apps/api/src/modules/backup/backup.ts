@@ -1,6 +1,6 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { backupDatabase } from "@bulkhead/db";
+import { backupDatabase } from "@rampart/db";
 import { AUTH_SECRET_FILE } from "../../lib/secret.ts";
 
 export interface BackupResult {
@@ -9,7 +9,7 @@ export interface BackupResult {
 }
 
 /**
- * A consistent copy of what can't be recreated, safe while Bulkhead runs:
+ * A consistent copy of what can't be recreated, safe while Rampart runs:
  * - the database, through SQLite's online backup API (no torn copy of a
  *   database in WAL mode, which a plain `cp` can produce);
  * - the auth secret file, if the secret isn't set through the environment
@@ -27,7 +27,7 @@ export async function createBackup(opts: { databasePath: string; dataDir: string
   mkdirSync(dir, { mode: 0o700 });
 
   const files: string[] = [];
-  const db = join(dir, "bulkhead.db");
+  const db = join(dir, "rampart.db");
   await backupDatabase(opts.databasePath, db);
   chmodSync(db, 0o600);
   files.push(db);

@@ -1,12 +1,12 @@
 "use client";
 
-import { changePasswordSchema, type SessionView } from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
-import { toast } from "@bulkhead/ui/components/toast";
+import { changePasswordSchema, type SessionView } from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -240,7 +240,7 @@ export function AccountSettings() {
     <>
       <PageHeader title="Account" />
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 items-center gap-6 border-b border-border px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
           <span className="text-sm text-foreground">{me.user.name}</span>
           <span>{me.user.email}</span>
         </div>

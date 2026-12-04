@@ -1,4 +1,4 @@
-import type { LogLine, LogStream } from "@bulkhead/shared";
+import type { LogLine, LogStream } from "@rampart/shared";
 
 /** Lines longer than this are cut (and flagged) to bound memory per line. */
 export const MAX_LINE_BYTES = 16 * 1024;

@@ -1,4 +1,4 @@
-import type { RedactableValue } from "@bulkhead/shared";
+import type { RedactableValue } from "@rampart/shared";
 import Link from "next/link";
 
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -12,7 +12,7 @@ export function Section({ title, children }: { title: string; children: React.Re
 
 export function Row({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex min-h-10 items-center gap-4 border-b border-border px-4 py-2 text-sm">
+    <div className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm">
       <div className="w-44 shrink-0 text-muted-foreground">{label}</div>
       <div className={mono ? "min-w-0 font-mono text-xs break-all text-foreground" : "min-w-0 text-foreground"}>{children}</div>
     </div>
@@ -75,7 +75,7 @@ export function UsedByRows({ envId, users, extra, empty }: { envId: string; user
   return (
     <>
       {users.map((u) => (
-        <div key={u.id} className="flex min-h-10 items-center gap-4 border-b border-border px-4 py-2 text-sm">
+        <div key={u.id} className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm">
           <Link href={`/env/${envId}/containers/${u.id}`} className="w-64 shrink-0 truncate font-mono text-xs text-foreground underline-offset-2 hover:underline">
             {u.name}
           </Link>

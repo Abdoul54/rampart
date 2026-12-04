@@ -1,4 +1,4 @@
-import { can, type RoleAssignment } from "@bulkhead/shared";
+import { can, type RoleAssignment } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import { rateLimit } from "../../lib/rate-limit.ts";

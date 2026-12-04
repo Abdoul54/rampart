@@ -1,6 +1,6 @@
 "use client";
 
-import type { StackJob } from "@bulkhead/shared";
+import type { StackJob } from "@rampart/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { JobOutput } from "@/components/jobs/job-output";
 import { stackKeys } from "@/lib/stacks";
@@ -15,7 +15,7 @@ export function OutputTab({ envId, stackId, jobId }: { envId: string; stackId: s
   if (!jobId) {
     return (
       <p className="px-4 py-6 text-sm text-muted-foreground">
-        No operation has run since Bulkhead started. Output is kept in memory only, for the latest operation.
+        No operation has run since Rampart started. Output is kept in memory only, for the latest operation.
       </p>
     );
   }

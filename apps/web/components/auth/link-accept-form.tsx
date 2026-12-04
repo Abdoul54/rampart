@@ -1,11 +1,11 @@
 "use client";
 
-import { type LinkPreview, passwordSchema } from "@bulkhead/shared";
-import { Alert, AlertDescription } from "@bulkhead/ui/components/alert";
-import { Button } from "@bulkhead/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@bulkhead/ui/components/field";
-import { Input } from "@bulkhead/ui/components/input";
-import { Spinner } from "@bulkhead/ui/components/spinner";
+import { type LinkPreview, passwordSchema } from "@rampart/shared";
+import { Alert, AlertDescription } from "@rampart/ui/components/alert";
+import { Button } from "@rampart/ui/components/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
+import { Input } from "@rampart/ui/components/input";
+import { Spinner } from "@rampart/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -40,7 +40,7 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     linkApi
       .preview(t)
       .then((p) => (p.kind === kind ? setPreview(p) : setInvalid("This link is not valid. Ask an admin for a new one.")))
-      .catch((e) => setInvalid(e instanceof ApiRequestError ? e.message : "Couldn't reach Bulkhead. Try again in a moment."));
+      .catch((e) => setInvalid(e instanceof ApiRequestError ? e.message : "Couldn't reach Rampart. Try again in a moment."));
   }, [kind]);
 
   async function submit(event: React.FormEvent) {
@@ -62,7 +62,7 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     }
   }
 
-  const title = kind === "invite" ? "Join Bulkhead" : "Choose a new password";
+  const title = kind === "invite" ? "Join Rampart" : "Choose a new password";
   if (invalid) {
     return (
       <>

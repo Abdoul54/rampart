@@ -1,4 +1,4 @@
-import type { ContainerAction, ContainerDetail, ContainerSummary } from "@bulkhead/shared";
+import type { ContainerAction, ContainerDetail, ContainerSummary } from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";

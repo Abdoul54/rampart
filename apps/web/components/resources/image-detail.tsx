@@ -1,11 +1,11 @@
 "use client";
 
-import { type ImageDetail, imageDisplayName } from "@bulkhead/shared";
-import { Button } from "@bulkhead/ui/components/button";
-import { Checkbox } from "@bulkhead/ui/components/checkbox";
-import { ConfirmDestructiveDialog } from "@bulkhead/ui/components/confirm-destructive-dialog";
-import { Field, FieldLabel } from "@bulkhead/ui/components/field";
-import { toast } from "@bulkhead/ui/components/toast";
+import { type ImageDetail, imageDisplayName } from "@rampart/shared";
+import { Button } from "@rampart/ui/components/button";
+import { Checkbox } from "@rampart/ui/components/checkbox";
+import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
+import { Field, FieldLabel } from "@rampart/ui/components/field";
+import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLineIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -34,7 +34,7 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
   const root = !image.user || image.user === "0" || image.user === "root" || image.user.startsWith("0:") || image.user.startsWith("root:");
   return (
     <>
-      <DetailHeader back="Images" backHref={back} title={image.dangling ? `<none> ${image.shortId}` : name} marker={image.isSelf ? "this Bulkhead" : null}>
+      <DetailHeader back="Images" backHref={back} title={image.dangling ? `<none> ${image.shortId}` : name} marker={image.isSelf ? "this Rampart" : null}>
         {canPull && image.tags[0] && (
           <Button variant="ghost" size="sm" onClick={() => setPulling(true)}>
             <ArrowDownToLineIcon data-icon="inline-start" />
@@ -46,7 +46,7 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
             variant="secondary"
             size="sm"
             disabled={image.isSelf}
-            title={image.isSelf ? "This image runs Bulkhead itself" : undefined}
+            title={image.isSelf ? "This image runs Rampart itself" : undefined}
             onClick={() => {
               setForce(false);
               setRemoving(true);
@@ -123,7 +123,7 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
 
         <Section title={`History (${image.history.length} layers)`}>
           {image.history.map((h, i) => (
-            <div key={i} className="grid min-h-10 grid-cols-[6rem_5rem_minmax(0,1fr)] items-center gap-4 border-b border-border px-4 py-2 text-xs">
+            <div key={i} className="grid min-h-10 grid-cols-[6rem_5rem_minmax(0,1fr)] items-center gap-4 border-b border-row-divider px-4 py-2 text-xs">
               <span className="text-muted-foreground">
                 <RelativeTime iso={h.created} fallback="—" />
               </span>

@@ -1,5 +1,5 @@
-import type { ContainerHealth, ContainerState } from "@bulkhead/shared";
-import { cn } from "@bulkhead/ui/lib/utils";
+import type { ContainerHealth, ContainerState } from "@rampart/shared";
+import { cn } from "@rampart/ui/lib/utils";
 
 const DOT: Record<ContainerState, string> = {
   running: "bg-status-running",

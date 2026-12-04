@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { JobInfo, JobStatus } from "@bulkhead/shared";
+import type { JobInfo, JobStatus } from "@rampart/shared";
 import { errors } from "./errors.ts";
 
 /** Output lines kept per job (oldest dropped first). Memory only: lost on restart. */

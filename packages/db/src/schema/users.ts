@@ -38,7 +38,7 @@ export const sessionActivity = sqliteTable("session_activity", {
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-/** Instance-wide settings, one JSON value per key (see SETTINGS in @bulkhead/shared). */
+/** Instance-wide settings, one JSON value per key (see SETTINGS in @rampart/shared). */
 export const appSettings = sqliteTable("app_settings", {
   key: text("key").primaryKey(),
   value: text("value", { mode: "json" }).notNull(),

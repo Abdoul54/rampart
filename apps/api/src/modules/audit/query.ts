@@ -1,5 +1,5 @@
-import { and, type Db, desc, eq, gte, isNull, lt, lte, or, type SQL, schema, sql, verifyAuditChain } from "@bulkhead/db";
-import type { AuditActor, AuditActorOption, AuditEntryView, AuditFilters, AuditOutcome } from "@bulkhead/shared";
+import { and, type Db, desc, eq, gte, isNull, lt, lte, or, type SQL, schema, sql, verifyAuditChain } from "@rampart/db";
+import type { AuditActor, AuditActorOption, AuditEntryView, AuditFilters, AuditOutcome } from "@rampart/shared";
 
 const { auditLog, users, environments } = schema;
 
