@@ -1,0 +1,416 @@
+# Release: build → gate → push → sign → attest → GitHub Release.
+#
+# Runs on a vX.Y.Z tag, and again (workflow_dispatch with rebuild=true, started by
+# rebuild.yml) at the same tag every week, always from this file as it was at the
+# tag. Images are therefore always signed by
+#   https://github.com/<owner>/<repo>/.github/workflows/release.yml@refs/tags/vX.Y.Z
+# and a change to this pipeline reaches rebuilt images only through a new patch
+# release (CONTRIBUTING.md, "Releasing").
+#
+# The bytes that are gated are the bytes that ship: `build` writes both multi-arch
+# images to OCI archives, `gate` runs scripts/dogfood.sh on their amd64 variant, and
+# `publish` copies the same archives to GHCR with their digests preserved.
+#
+# Tags (never :latest, which Rampart's own posture flags):
+#   X.Y.Z       immutable, the release as built at the tag
+#   X.Y.Z-rN    immutable, weekly rebuild N of the same source (Alpine fixes)
+#   X.Y         floating, the newest of those for the newest patch of X.Y (what docs recommend)
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild this release tag with current Alpine packages (rebuild.yml sets this)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DO_NOT_TRACK: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      minor: ${{ steps.meta.outputs.minor }}
+      prefix: ${{ steps.meta.outputs.prefix }}
+      source: ${{ steps.meta.outputs.source }}
+      created: ${{ steps.meta.outputs.created }}
+      rebuild: ${{ steps.meta.outputs.rebuild }}
+      latest_in_minor: ${{ steps.meta.outputs.latest_in_minor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: meta
+        env:
+          REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          [ "$GITHUB_REF_TYPE" = tag ] || fail "release.yml runs on a release tag only (got $GITHUB_REF)"
+          tag=$GITHUB_REF_NAME
+          [[ "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || fail "not a vX.Y.Z tag: $tag"
+          version=${tag#v}
+          minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          for p in apps/api/package.json apps/web/package.json; do
+            v=$(jq -r .version "$p")
+            [ "$v" = "$version" ] || fail "$p is $v, the tag is $tag: bump it before tagging"
+          done
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "$tag is not on main"
+          highest=$(git tag -l "v$minor.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          latest_in_minor=false; [ "$highest" = "$tag" ] && latest_in_minor=true
+          if [ "$REBUILD" = true ] && [ "$latest_in_minor" != true ]; then
+            fail "only the newest patch of $minor is rebuilt ($highest, not $tag)"
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "minor=$minor"
+            echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+            echo "source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "rebuild=$REBUILD"
+            echo "latest_in_minor=$latest_in_minor"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # QEMU only runs arm64's runtime stage; the JS is built once on amd64 ($BUILDPLATFORM).
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          # renovate: image
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # renovate: image
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      # No build cache: a release is built from scratch. Buildx's own (unsigned)
+      # provenance and SBOM are off; signed ones are attached in `publish`.
+      - name: Build both images (linux/amd64, linux/arm64) to OCI archives
+        env:
+          PREFIX: ${{ needs.meta.outputs.prefix }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          SOURCE: ${{ needs.meta.outputs.source }}
+          CREATED: ${{ needs.meta.outputs.created }}
+        run: |
+          set -euo pipefail
+          out=$RUNNER_TEMP/images
+          mkdir -p "$out"
+          build() { # <name> <context> <title>
+            docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
+              --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" \
+              --build-arg SOURCE="$SOURCE" --build-arg CREATED="$CREATED" \
+              --annotation "index:org.opencontainers.image.title=$3" \
+              --annotation "index:org.opencontainers.image.source=$SOURCE" \
+              --annotation "index:org.opencontainers.image.version=$VERSION" \
+              --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+              --annotation "index:org.opencontainers.image.created=$CREATED" \
+              --output "type=oci,dest=$out/$1.tar,name=$PREFIX/$1:$VERSION" "$2"
+          }
+          build rampart . "Rampart"
+          build rampart-socket-proxy docker/socket-proxy "Rampart socket proxy"
+          for f in "$out"/*.tar; do
+            echo "$(basename "$f") $(tar -xOf "$f" index.json | jq -r '.manifests[0].digest')"
+          done | tee "$out/digests.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  gate:
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.changed.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+        with:
+          install: "false"
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+      - name: Load the amd64 variants from the archives
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/images"
+          skopeo --version
+          for img in rampart rampart-socket-proxy; do
+            skopeo copy --override-os linux --override-arch amd64 \
+              "oci-archive:$img.tar" "docker-archive:$img-amd64.tar:$img:gate"
+            docker load -i "$img-amd64.tar"
+            rm "$img-amd64.tar"
+          done
+      # Rebuilds publish only if a package changed. A gate failure is reported
+      # either way: then the published image fails too and needs a patch release.
+      - id: changed
+        env:
+          REBUILD: ${{ needs.meta.outputs.rebuild }}
+          PREFIX: ${{ needs.meta.outputs.prefix }}
+          MINOR: ${{ needs.meta.outputs.minor }}
+        run: |
+          set -euo pipefail
+          if [ "$REBUILD" != true ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          pkgs() { docker run --rm --network none --entrypoint apk "$1" list -I | sort; }
+          changed=false
+          for img in rampart rampart-socket-proxy; do
+            if ! docker pull -q --platform linux/amd64 "$PREFIX/$img:$MINOR" > /dev/null; then
+              echo "$PREFIX/$img:$MINOR can't be pulled: publishing"; changed=true; continue
+            fi
+            if ! diff <(pkgs "$PREFIX/$img:$MINOR") <(pkgs "$img:gate"); then changed=true; fi
+          done
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          [ "$changed" = true ] || echo "No package changed since $PREFIX/*:$MINOR: nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+      - name: scripts/dogfood.sh (amd64)
+        run: scripts/dogfood.sh --image rampart:gate --proxy-image rampart-socket-proxy:gate
+
+  publish:
+    needs: [meta, gate]
+    if: needs.gate.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read # scripts/install-trivy.sh
+      packages: write # push images, signatures and attestations to GHCR
+      id-token: write # keyless signing (Fulcio certificate from GitHub OIDC)
+      attestations: write # provenance and SBOM attestations
+    outputs:
+      primary: ${{ steps.push.outputs.primary }}
+      rampart: ${{ steps.push.outputs.rampart }}
+      proxy: ${{ steps.push.outputs.proxy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.4 # the cosign the Dockerfile pins
+      - name: Install Trivy (scripts/trivy.lock, checksum + signature)
+        run: |
+          sh scripts/install-trivy.sh --require-signature
+          echo "TRIVY=$(ls "$GITHUB_WORKSPACE"/.tools/trivy/*/trivy)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: push
+        name: Push (digests preserved), sign, SBOMs
+        env:
+          PREFIX: ${{ needs.meta.outputs.prefix }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          REBUILD: ${{ needs.meta.outputs.rebuild }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          dir=$RUNNER_TEMP/images
+          # Existing tags; empty only if the package doesn't exist yet (first release:
+          # GHCR answers "name unknown", or 403 for the token request). Any other error
+          # (network, 5xx) aborts: an unreadable registry must never look like a free tag.
+          # A rebuild needs the package to exist, so there a 403 aborts too.
+          missing='name unknown|NAME_UNKNOWN|repository name not known'
+          [ "$REBUILD" = true ] || missing="$missing|Requesting bearer token: invalid status code from registry 403"
+          tags_of() {
+            local out
+            if out=$(skopeo list-tags "docker://$1" 2>&1); then jq -r '(.Tags // [])[]' <<< "$out"
+            elif grep -qiE "$missing" <<< "$out"; then echo "$1: no package yet" >&2
+            else echo "$out" >&2; return 1; fi
+          }
+          rampart_tags=$(tags_of "$PREFIX/rampart")
+          proxy_tags=$(tags_of "$PREFIX/rampart-socket-proxy")
+          if [ "$REBUILD" = true ]; then
+            last=$(printf '%s\n%s\n' "$rampart_tags" "$proxy_tags" | sed -n "s/^${VERSION//./\\.}-r\([0-9]*\)$/\1/p" | sort -n | tail -n1)
+            primary=$VERSION-r$(( ${last:-0} + 1 ))
+          else
+            primary=$VERSION
+          fi
+          if printf '%s\n%s\n' "$rampart_tags" "$proxy_tags" | grep -qxF "$primary"; then
+            fail ":$primary exists: tags are immutable (if an earlier run failed half-way, delete that package version by hand first)"
+          fi
+          echo "primary=$primary" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/sbom"
+          for img in rampart rampart-socket-proxy; do
+            expected=$(awk -v f="$img.tar" '$1 == f { print $2 }' "$dir/digests.txt")
+            skopeo copy --all --preserve-digests --digestfile "$dir/$img.pushed" \
+              "oci-archive:$dir/$img.tar" "docker://$PREFIX/$img:$primary"
+            digest=$(cat "$dir/$img.pushed")
+            [ "$digest" = "$expected" ] || fail "$img: pushed $digest, gated $expected"
+            cosign sign --yes --recursive "$PREFIX/$img@$digest"
+            key=$([ "$img" = rampart ] && echo rampart || echo proxy)
+            echo "$key=$digest" >> "$GITHUB_OUTPUT"
+            echo "${key}_digest=$digest" >> "$GITHUB_ENV"
+            skopeo inspect --raw "docker://$PREFIX/$img@$digest" \
+              | jq -r '.manifests[] | select(.platform.os == "linux") | "\(.platform.architecture) \(.digest)"' \
+              | while read -r arch pdigest; do
+                  echo "${key}_${arch}=$pdigest" >> "$GITHUB_ENV"
+                  "$TRIVY" image --quiet --skip-version-check --image-src remote --format spdx-json \
+                    --output "$RUNNER_TEMP/sbom/$img-$arch.spdx.json" "$PREFIX/$img@$pdigest"
+                done
+          done
+          ls -la "$RUNNER_TEMP/sbom"
+
+      # Provenance (SLSA, generated from this run) on each image index.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart
+          subject-digest: ${{ env.rampart_digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-socket-proxy
+          subject-digest: ${{ env.proxy_digest }}
+          push-to-registry: true
+          create-storage-record: false
+      # SBOMs (SPDX, by the pinned Trivy) on each platform image.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart
+          subject-digest: ${{ env.rampart_amd64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart
+          subject-digest: ${{ env.rampart_arm64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-socket-proxy
+          subject-digest: ${{ env.proxy_amd64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-socket-proxy-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-socket-proxy
+          subject-digest: ${{ env.proxy_arm64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-socket-proxy-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      # Last, so the floating tag never points at an unsigned image.
+      - name: Move the floating minor tag
+        env:
+          PREFIX: ${{ needs.meta.outputs.prefix }}
+          MINOR: ${{ needs.meta.outputs.minor }}
+          PRIMARY: ${{ steps.push.outputs.primary }}
+          LATEST_IN_MINOR: ${{ needs.meta.outputs.latest_in_minor }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Published"
+            echo "| Image | Tag | Digest |"
+            echo "| --- | --- | --- |"
+            echo "| \`$PREFIX/rampart\` | \`$PRIMARY\` | \`$rampart_digest\` |"
+            echo "| \`$PREFIX/rampart-socket-proxy\` | \`$PRIMARY\` | \`$proxy_digest\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$LATEST_IN_MINOR" != true ]; then
+            echo "Not the newest patch of $MINOR: :$MINOR not moved." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          skopeo copy --all --preserve-digests "docker://$PREFIX/rampart@$rampart_digest" "docker://$PREFIX/rampart:$MINOR"
+          skopeo copy --all --preserve-digests "docker://$PREFIX/rampart-socket-proxy@$proxy_digest" "docker://$PREFIX/rampart-socket-proxy:$MINOR"
+          echo ":$MINOR now points to $PRIMARY." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    needs: [meta, publish]
+    if: needs.meta.outputs.rebuild != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the GitHub Release (nothing else in this job)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+        with:
+          install: "false"
+      - name: Release notes (conventional commits + verify section)
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          PREFIX: ${{ needs.meta.outputs.prefix }}
+          RAMPART_DIGEST: ${{ needs.publish.outputs.rampart }}
+          PROXY_DIGEST: ${{ needs.publish.outputs.proxy }}
+        run: node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: gh release create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rampart $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  rebuild-failed:
+    # A rebuild's failure has no human watching the run (rebuild.yml dispatched
+    # it): open, or comment on, one issue instead.
+    needs: [meta, build, gate, publish]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.rebuild && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create rebuild-failed --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "The weekly image rebuild or its dogfood gate failed" --force
+          body="The weekly rebuild of $GITHUB_REF_NAME failed: $RUN_URL
+
+          If the dogfood gate failed, the published image fails it too (a new fixable CVE, or an expired entry in scripts/dogfood-allow.json). Rebuilds run release.yml as it was at the tag, so the fix ships as a patch release."
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label rebuild-failed --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label rebuild-failed --title "Weekly image rebuild failed" --body "$body"
+          fi

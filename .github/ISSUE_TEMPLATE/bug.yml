@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in Rampart doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security vulnerabilities don't go here**: report them privately (see SECURITY.md).
+        Don't paste secrets: check logs and `docker inspect` output for tokens, passwords and env values first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Rampart version or image digest
+      description: "`docker inspect --format '{{index .RepoDigests 0}}' rampart-rampart-1`, or `version` from `/api/health`"
+      placeholder: ghcr.io/abdoul54/rampart@sha256:…
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment
+      options:
+        - The recommended compose.yml (with the socket proxy)
+        - A modified compose.yml or another setup
+        - From source (pnpm dev)
+    validations:
+      required: true
+  - type: input
+    id: docker
+    attributes:
+      label: Docker Engine version and host OS
+      placeholder: "Docker 29.1, Ubuntu 24.04, arm64"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs rampart` around the problem, with secrets removed."
+      render: text

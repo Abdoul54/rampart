@@ -7,3 +7,5 @@ coverage/
 # Runtime data and generated migration snapshots
 data/
 packages/db/drizzle/meta/
+# Prose: text-pattern rules fire on documentation (e.g. the dev-mode WebSocket URL in README.md).
+*.md

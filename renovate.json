@@ -1,0 +1,140 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Rampart dependency updates. Same release-age rules as pnpm-workspace.yaml: nothing younger than 7 days, Trivy 14 days (scripts/trivy.lock). Every PR goes through CI and, when it touches what ships, the dogfood gate.",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "timezone": "UTC",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 6,
+  "labels": [
+    "dependencies"
+  ],
+  "rangeStrategy": "pin",
+  "postUpdateOptions": [
+    "pnpmDedupe"
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on the first day of the month"
+    ]
+  },
+  "customManagers": [
+    {
+      "description": "Images pinned by tag and digest outside Dockerfiles (workflows, scripts), marked with '# renovate: image' on the line above. Dockerfile ARG images are handled by the built-in dockerfile manager.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/^scripts/[^/]+\\.sh$/"
+      ],
+      "matchStrings": [
+        "# renovate: image\\s*\\n\\s*[-\\w]+(?:=|:\\s*)(?:[-\\w]+=)?(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[\\w][\\w.-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "pnpm in the Dockerfile (the setup action reads it from there). Renovate can't compute PNPM_INTEGRITY: the PR fails CI until it's updated by hand (npm view pnpm@<v> dist.integrity).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG PNPM_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "pnpm",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "Trivy (scripts/trivy.lock). Version only: the hashes, TRIVY_RELEASED and the signing identity must be re-verified by hand following the lock's update rule, so the PR fails CI until they are.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/trivy\\.lock$/"
+      ],
+      "matchStrings": [
+        "TRIVY_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "aquasecurity/trivy",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The scanner is a high-value supply-chain target (GHSA-69fq-xp46-6x23): 14 days, never automerged.",
+      "matchDepNames": [
+        "aquasecurity/trivy"
+      ],
+      "minimumReleaseAge": "14 days",
+      "prBodyNotes": [
+        "Before merging: update every hash in scripts/trivy.lock from the release's checksums file, verify that file's Sigstore bundle against the identity in the lock, and update TRIVY_RELEASED and TRIVY_CERT_IDENTITY. CI fails until the hashes match."
+      ]
+    },
+    {
+      "description": "pnpm: packageManager and the Dockerfile pin move together.",
+      "matchDepNames": [
+        "pnpm"
+      ],
+      "groupName": "pnpm",
+      "prBodyNotes": [
+        "Before merging: set ARG PNPM_INTEGRITY in the Dockerfile to `npm view pnpm@{{{newVersion}}} dist.integrity`. CI fails until it matches."
+      ]
+    },
+    {
+      "description": "Node: one LTS everywhere (.nvmrc, engines, Dockerfile). Majors are a deliberate, manual move.",
+      "matchDepNames": [
+        "node"
+      ],
+      "groupName": "Node.js",
+      "versioning": "node"
+    },
+    {
+      "description": "cosign: the release workflow's installer and the Dockerfile's build-stage image stay on one version.",
+      "matchDepNames": [
+        "sigstore/cosign",
+        "ghcr.io/sigstore/cosign/cosign"
+      ],
+      "groupName": "cosign"
+    },
+    {
+      "matchDepNames": [
+        "node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Base images: keep the Node and Alpine versions in the tag together.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-alpine(?<compatibility>\\d+\\.\\d+)$"
+    },
+    {
+      "description": "CI tooling images and actions: one PR a week.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Our own images: compose.yml follows the release (dogfood.test.ts ties it to the version), not Renovate.",
+      "matchPackageNames": [
+        "ghcr.io/abdoul54/**"
+      ],
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
+    }
+  ]
+}

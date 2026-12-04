@@ -1,0 +1,33 @@
+# Weekly rebuild: starts release.yml (rebuild=true) at the latest release's tag, so
+# both images are rebuilt from that source with current Alpine packages, gated, and
+# published as X.Y.Z-rN (moving X.Y) only if a package changed and the gate passes.
+#
+# Dispatching at the tag, instead of building here, keeps one pipeline and one
+# signing identity (release.yml@refs/tags/vX.Y.Z). It also means rebuilds use
+# release.yml as it was at that tag: pipeline changes ship with a patch release.
+# Failures open an issue labelled rebuild-failed (release.yml, rebuild-failed job).
+name: Rebuild
+
+on:
+  schedule:
+    - cron: "41 4 * * 1" # Mondays 04:41 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the latest release
+      actions: write # dispatch release.yml
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::latest release tag is '$tag'"; exit 1; }
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f rebuild=true
+          echo "Dispatched release.yml (rebuild) at $tag." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -24,8 +24,13 @@ describe("dogfood: the recommended compose.yml", () => {
     }
   });
 
-  it("resolves both images to pinned release tags (no latest), overridable for local builds", () => {
-    expect(project.services.map((s) => s.image)).toEqual(["ghcr.io/OWNER/rampart:0.1.0", "ghcr.io/OWNER/rampart-socket-proxy:0.1.0"]);
+  it("resolves both images to the release's floating minor tag (no latest), overridable for local builds", () => {
+    // The tag release.yml moves on each patch release and weekly rebuild: the
+    // major.minor of the version being released, so a version bump can't leave it behind.
+    const { version } = JSON.parse(readFileSync(new URL("../../../apps/api/package.json", import.meta.url), "utf8")) as { version: string };
+    const minor = version.split(".").slice(0, 2).join(".");
+    expect(minor).toMatch(/^\d+\.\d+$/);
+    expect(project.services.map((s) => s.image)).toEqual([`ghcr.io/abdoul54/rampart:${minor}`, `ghcr.io/abdoul54/rampart-socket-proxy:${minor}`]);
     const local = normalizeCompose(raw, {
       project: "rampart",
       env: { DOCKER_GID: "999", RAMPART_IMAGE: "rampart:dev", RAMPART_PROXY_IMAGE: "rampart-socket-proxy:dev" },

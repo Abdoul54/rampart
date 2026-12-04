@@ -10,12 +10,16 @@ Open-source Docker management UI focused on DevSecOps. Secure by default: it sho
 
 *Hold the line.*
 
+[![CI](https://github.com/Abdoul54/rampart/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Abdoul54/rampart/actions/workflows/ci.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/github/license/Abdoul54/rampart)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Abdoul54/rampart?sort=semver)](https://github.com/Abdoul54/rampart/releases/latest)
+
 ## Quick start
 
-Rampart ships as one image (`linux/amd64`, `linux/arm64`) and runs with the recommended [compose.yml](compose.yml): non-root, read-only root filesystem, no capabilities, and Docker reached through a socket proxy instead of the raw socket.
+Rampart ships as one image (`ghcr.io/abdoul54/rampart`, `linux/amd64` and `linux/arm64`) and runs with the recommended [compose.yml](compose.yml): non-root, read-only root filesystem, no capabilities, and Docker reached through a socket proxy (`ghcr.io/abdoul54/rampart-socket-proxy`) instead of the raw socket. Both images are signed: [verify them](#verify-the-image) before you run them.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/OWNER/rampart/v0.1.0/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.0/compose.yml
 export DOCKER_GID=$(stat -c %g /var/run/docker.sock)   # the group that owns the Docker socket
 docker compose up -d
 docker compose logs rampart | grep -A2 'setup token'  # one-time token, printed until the admin exists
@@ -23,15 +27,17 @@ docker compose logs rampart | grep -A2 'setup token'  # one-time token, printed 
 
 Open http://localhost:3000/setup, paste the token and create the first admin. To serve it on another URL, set `RAMPART_URL` (for example `RAMPART_URL=https://rampart.example.com`, behind your TLS proxy) before `docker compose up -d`.
 
+`compose.yml` uses the `0.1` tags, which follow 0.1.x patch releases and the weekly rebuilds that pick up Alpine security fixes. To freeze a version, use an immutable tag (`0.1.0`, `0.1.0-r1`) or a digest instead (see [Image tags](#image-tags)). There is no `:latest`: Rampart's own posture rules flag it.
+
 Everything Rampart keeps is in the `rampart-data` volume (`/data`): the SQLite database, the generated auth secret, stack working folders and the Trivy databases. Docker itself stays the source of truth for containers, images, volumes and networks.
 
 ### Upgrade
 
-[Back up](#backup-and-restore) first, then change the tag in `compose.yml` (or set `RAMPART_IMAGE`) and:
+[Back up](#backup-and-restore) first. With the `0.1` tags, pulling gets the newest 0.1.x patch or rebuild. For a new minor version (`0.2`), change the tags in `compose.yml` first (or set `RAMPART_IMAGE` and `RAMPART_PROXY_IMAGE`). Then:
 
 ```sh
-docker compose pull rampart
-docker compose up -d rampart
+docker compose pull
+docker compose up -d
 docker compose logs rampart | grep -E '\[(db|api)\]'   # [db] schema <tag> (N of N migrations, M applied now)
 ```
 
@@ -59,20 +65,66 @@ docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
 docker compose start rampart
 ```
 
+### Verify the image
+
+Release images are built, gated, pushed and signed only by [`release.yml`](.github/workflows/release.yml), at a release tag. Each one is signed keylessly with cosign (GitHub OIDC, recorded in Sigstore's public transparency log). It carries a SLSA build provenance attestation on the image index and an SPDX SBOM on each platform image. Weekly rebuilds (`-rN`) run the same workflow at the same tag, so they have the same signing identity. Each [GitHub Release](https://github.com/Abdoul54/rampart/releases) lists its digests and the exact commands.
+
+With cosign v3, for one release:
+
+```sh
+cosign verify ghcr.io/abdoul54/rampart:0.1.0 \
+  --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+For the floating `0.1` tag (signed by whichever 0.1.x release it points to):
+
+```sh
+for image in rampart rampart-socket-proxy; do
+  cosign verify "ghcr.io/abdoul54/$image:0.1" \
+    --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.1\.[0-9]+$' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+done
+```
+
+Verifying a tag checks the digest it points to right now. To be sure that what you verified is what runs, put that digest in `compose.yml` (`image: ghcr.io/abdoul54/rampart@sha256:…`).
+
+Provenance and SBOMs, with the GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/abdoul54/rampart:0.1 --repo Abdoul54/rampart \
+  --signer-workflow Abdoul54/rampart/.github/workflows/release.yml
+docker buildx imagetools inspect ghcr.io/abdoul54/rampart:0.1   # the platform digests
+gh attestation verify oci://ghcr.io/abdoul54/rampart@sha256:<platform digest> --repo Abdoul54/rampart \
+  --predicate-type https://spdx.dev/Document/v2.3
+```
+
+### Image tags
+
+| Tag | Moves? | What |
+| --- | --- | --- |
+| `0.1.0` | never | the release, as built at its tag |
+| `0.1.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
+| `0.1` | yes | the newest of the above for the newest 0.1.x patch: what `compose.yml` uses |
+
+There is no `:latest`. See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
+
 ### Build the image
+
+Official images come from the release workflow. To build your own:
 
 ```sh
 docker buildx create --name rampart-builder --driver docker-container --bootstrap   # once
 docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
   --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) \
-  -t ghcr.io/OWNER/rampart:0.1.0 --push .
+  -t <your-registry>/rampart:0.1.0 --push .
 ```
 
 Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).
 
-The socket proxy has its own image, `ghcr.io/OWNER/rampart-socket-proxy`: [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) pinned by digest and rebuilt with current Alpine fixes on every release (`docker/socket-proxy/Dockerfile`, same configuration), because upstream rebuilds lag behind busybox and openssl fixes. Build it the same way, with `docker/socket-proxy` as the context.
+The socket proxy has its own image, `ghcr.io/abdoul54/rampart-socket-proxy`: [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) pinned by digest and rebuilt with current Alpine fixes on every release (`docker/socket-proxy/Dockerfile`, same configuration), because upstream rebuilds lag behind busybox and openssl fixes. Build it the same way, with `docker/socket-proxy` as the context.
 
-`scripts/dogfood.sh` is the release gate: it builds both images, runs `compose.yml` as shipped on a throwaway `docker:dind`, and has Rampart scan both images and evaluate its own posture through its API. It fails on any fixable critical or high CVE, any secret, any finding other than RP-C002 on `socket-proxy`, or a shutdown slower than 10 seconds. A CVE that has no fixed upstream release yet can go in `scripts/dogfood-allow.json` with the exact package and file, a reason and an expiry date. The gate records it through Rampart's own risk acceptance, and fails again once it expires. `--seed-trivy-db .tools/trivy-cache` skips the ~1 GB Trivy DB download.
+`scripts/dogfood.sh` is the release gate: it builds both images, runs `compose.yml` as shipped on a throwaway `docker:dind`, and has Rampart scan both images and evaluate its own posture through its API. It fails on any fixable critical or high CVE, any secret, any finding other than RP-C002 on `socket-proxy`, or a shutdown slower than 10 seconds. A CVE that has no fixed upstream release yet can go in `scripts/dogfood-allow.json` with the exact package and file, a reason and an expiry date. The gate records it through Rampart's own risk acceptance, and fails again once it expires. `--seed-trivy-db .tools/trivy-cache` skips the ~1 GB Trivy DB download. In CI it runs on PRs that touch what ships, nightly on `main`, and in every release before anything is pushed ([dogfood.yml](.github/workflows/dogfood.yml), [release.yml](.github/workflows/release.yml)).
 
 ## Requirements (development)
 
@@ -296,7 +348,7 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
 
 ### Deploying with the socket proxy
 
-The recommended [compose.yml](compose.yml) runs Rampart next to its socket proxy ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy), rebuilt with current Alpine fixes as `ghcr.io/OWNER/rampart-socket-proxy`). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Rampart reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
+The recommended [compose.yml](compose.yml) runs Rampart next to its socket proxy ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy), rebuilt with current Alpine fixes as `ghcr.io/abdoul54/rampart-socket-proxy`). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Rampart reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
 
 ### Reset a password
 
@@ -349,6 +401,11 @@ pnpm --filter api reset-password <email> --reset-2fa --keep-password   # 2FA rem
 | `pnpm db:generate` | Generate a migration after changing `packages/db/src/schema` |
 | `pnpm --filter api backup` | Back up the database and auth secret (`<data>/backups/`) |
 | `scripts/dogfood.sh` | Release gate: build both images, run them on dind, let Rampart check itself |
+| `scripts/release-notes.mjs` | GitHub Release notes from conventional commits (used by `release.yml`) |
+
+## Security
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

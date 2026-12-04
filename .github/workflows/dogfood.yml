@@ -1,0 +1,47 @@
+# The full dogfood gate (scripts/dogfood.sh, linux/amd64): builds both images, runs
+# compose.yml as shipped on a throwaway dind, and has Rampart scan and evaluate itself.
+# On PRs that can change what ships, nightly on main (new CVEs land in the Trivy DB
+# every day), and on demand. release.yml runs the same gate before anything is pushed.
+name: Dogfood
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - scripts/**
+      - compose.yml
+      - .nvmrc
+      - "**/package.json"
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/dogfood.yml
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dogfood-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: dogfood (amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+        with:
+          install: "false"
+      - name: Free disk space (images are built, saved and loaded into dind)
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: scripts/dogfood.sh
+        run: scripts/dogfood.sh

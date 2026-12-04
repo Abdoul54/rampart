@@ -1,9 +1,9 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 #
 # Rampart: one image, linux/amd64 and linux/arm64.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) -t ghcr.io/OWNER/rampart:0.1.0 .
+#     --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) -t ghcr.io/abdoul54/rampart:0.1.0 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
@@ -72,7 +72,7 @@ RUN sh scripts/install-trivy.sh --require-signature \
 FROM ${NODE_IMAGE} AS runtime
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
-ARG SOURCE=https://github.com/OWNER/rampart
+ARG SOURCE=https://github.com/Abdoul54/rampart
 ARG CREATED
 
 # Security fixes released after the base image was built (busybox, openssl…):

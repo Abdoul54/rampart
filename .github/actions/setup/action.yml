@@ -1,0 +1,47 @@
+# Node and pnpm exactly as the image builds them, then a frozen install.
+#
+# - Node: the version in .nvmrc (26.13.1, the same LTS as root engines and the Dockerfile).
+# - pnpm: the version and registry-tarball integrity pinned in the Dockerfile (Node 26
+#   has no corepack), checked before anything from it runs; must match packageManager.
+# - Install: --frozen-lockfile, with the supply-chain policy from pnpm-workspace.yaml
+#   (minimumReleaseAge, trustPolicy, blockExoticSubdeps, allowBuilds), as locally.
+name: Setup Node and pnpm
+description: Node from .nvmrc, pnpm pinned by integrity, frozen install
+inputs:
+  install:
+    description: Run pnpm install --frozen-lockfile (false = Node only)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        # No dependency cache: nothing restored from a cache runs in these jobs.
+        package-manager-cache: false
+
+    - name: Install pnpm (pinned by integrity)
+      if: inputs.install == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -n 's/^ARG PNPM_VERSION=//p' Dockerfile)
+        integrity=$(sed -n 's/^ARG PNPM_INTEGRITY=//p' Dockerfile)
+        expected=$(node -p 'require("./package.json").packageManager')
+        [ "pnpm@$version" = "$expected" ] || { echo "::error::Dockerfile pins pnpm@$version but packageManager is $expected"; exit 1; }
+        [ "v$(cat .nvmrc)" = "$(node --version)" ] || { echo "::error::node $(node --version) is not .nvmrc's $(cat .nvmrc)"; exit 1; }
+        dir=$(mktemp -d)
+        (cd "$dir" && npm pack --silent "pnpm@$version" > /dev/null)
+        actual=$(node -e 'process.stdout.write("sha512-"+require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64"))' "$dir/pnpm-$version.tgz")
+        [ "$actual" = "$integrity" ] || { echo "::error::pnpm tarball integrity mismatch: $actual"; exit 1; }
+        # The tarball just verified against the pinned integrity; pnpm has no dependencies.
+        npm install -g --ignore-scripts --no-audit --no-fund "$dir/pnpm-$version.tgz"
+        rm -rf "$dir"
+        pnpm --version
+
+    - name: pnpm install --frozen-lockfile
+      if: inputs.install == 'true'
+      shell: bash
+      env:
+        CI: "true"
+      run: pnpm install --frozen-lockfile

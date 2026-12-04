@@ -1,0 +1,7 @@
+# zizmor configuration (ci.yml runs it on every PR). Each ignore says why.
+rules:
+  adhoc-packages:
+    ignore:
+      # The setup action's `npm install -g` installs the pnpm tarball it has just
+      # checked against the integrity pinned in the Dockerfile; pnpm has no dependencies.
+      - action.yml

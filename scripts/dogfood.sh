@@ -5,7 +5,7 @@
 #
 # 1. Builds both images for this machine's platform: Rampart and its socket proxy
 #    (docker/socket-proxy), or uses --image / --proxy-image.
-# 2. Starts a throwaway Docker daemon (docker:dind, label rampart.e2e=1) and runs
+# 2. Starts a throwaway Docker daemon (docker:dind pinned by digest, label rampart.e2e=1) and runs
 #    the recommended compose.yml on it, exactly as shipped (socket proxy, read-only
 #    root filesystem, non-root, cap_drop ALL…). The host's daemon only builds the
 #    image and runs the dind container; nothing else on it is touched.
@@ -42,6 +42,9 @@ done
 PORT=${DOGFOOD_PORT:-3102}
 DIND_PORT=${DOGFOOD_DIND_PORT:-23750}
 DIND_NAME=rp-dogfood-dind
+# Runs privileged: pinned by digest (Renovate keeps it current).
+# renovate: image
+DIND_IMAGE=docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
 DIND=tcp://127.0.0.1:$DIND_PORT
 URL=http://localhost:$PORT
 PROJECT=rampart
@@ -81,7 +84,7 @@ check "image has a healthcheck" '[ -n "$(docker image inspect -f "{{if .Config.H
 step "starting a throwaway Docker daemon ($DIND_NAME)"
 docker rm -f -v "$DIND_NAME" > /dev/null 2>&1 || true
 docker run -d --privileged --name "$DIND_NAME" --label rampart.e2e=1 -e DOCKER_TLS_CERTDIR= \
-  -p "127.0.0.1:$DIND_PORT:2375" -p "127.0.0.1:$PORT:3000" docker:29-dind > /dev/null
+  -p "127.0.0.1:$DIND_PORT:2375" -p "127.0.0.1:$PORT:3000" "$DIND_IMAGE" > /dev/null
 for _ in $(seq 1 60); do DH info > /dev/null 2>&1 && break; sleep 1; done
 DH info > /dev/null
 docker save "$IMAGE" "$PROXY_IMAGE" | DH load -q > /dev/null
