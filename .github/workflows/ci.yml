@@ -53,6 +53,9 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
       - run: pnpm --filter @rampart/policy exec vitest run src/dogfood.test.ts
+      # release.yml sets the Docker Hub descriptions from these; only warns there, so check here.
+      - name: Docker Hub descriptions fit (DOCKERHUB.md)
+        run: scripts/dockerhub-description.sh --check abdoul54/rampart=DOCKERHUB.md abdoul54/rampart-socket-proxy=docker/socket-proxy/DOCKERHUB.md
 
   semgrep:
     name: semgrep

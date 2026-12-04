@@ -2,7 +2,7 @@
 // tag, grouped, then the published images and how to verify them. Used by
 // release.yml (github-release job); no dependencies, git only (no shell).
 //
-//   TAG=v0.1.0 PREFIX=ghcr.io/abdoul54 RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
+//   TAG=v0.1.1 REGISTRIES="docker.io/abdoul54 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
 //   GITHUB_REPOSITORY=Abdoul54/rampart node scripts/release-notes.mjs
 //
 // TO=<ref> reads commits up to another ref (e.g. HEAD before the tag exists).
@@ -18,7 +18,9 @@ const version = tag.slice(1);
 const minor = version.split(".").slice(0, 2).join(".");
 const repo = env.GITHUB_REPOSITORY ?? "Abdoul54/rampart";
 const server = env.GITHUB_SERVER_URL ?? "https://github.com";
-const prefix = env.PREFIX ?? `ghcr.io/${repo.split("/")[0].toLowerCase()}`;
+// The first registry is the primary address; the others are mirrors with identical digests.
+const registries = (env.REGISTRIES ?? `docker.io/abdoul54 ghcr.io/${repo.split("/")[0].toLowerCase()}`).split(/\s+/).filter(Boolean);
+const [primary, ...mirrors] = registries;
 const digests = { rampart: env.RAMPART_DIGEST || "sha256:<digest>", "rampart-socket-proxy": env.PROXY_DIGEST || "sha256:<digest>" };
 const to = env.TO ?? tag;
 
@@ -71,32 +73,35 @@ out.push(
   "## Images",
   "",
   "Both images are `linux/amd64` and `linux/arm64`, and passed the dogfood gate (`scripts/dogfood.sh`) before they were pushed.",
+  `They are published to ${registries.map((r) => `\`${r}\``).join(" and ")} with the same digests${mirrors.length ? ` (\`${primary}\` is the primary address, ${mirrors.map((r) => `\`${r}\``).join(", ")} an identical mirror)` : ""}.`,
   "",
   "| Image | Digest |",
   "| --- | --- |",
-  ...Object.entries(digests).map(([name, d]) => `| \`${prefix}/${name}:${version}\` | \`${d}\` |`),
+  ...Object.entries(digests).flatMap(([name, d]) => registries.map((r) => `| \`${r}/${name}:${version}\` | \`${d}\` |`)),
   "",
   `\`:${version}\` never moves. \`:${minor}\` (what \`compose.yml\` uses) follows the newest patch and the weekly rebuilds (\`:${version}-r1\`, \`-r2\`…), which pick up Alpine fixes from the same source and are signed by the same workflow. There is no \`:latest\`.`,
   "",
   "## Verify this image",
   "",
-  "Signed keylessly with cosign (Sigstore, GitHub OIDC) by this repository's release workflow at this tag. With cosign v3:",
+  "Signed keylessly with cosign (Sigstore, GitHub OIDC) by this repository's release workflow at this tag, in every registry. With cosign v3:",
   "",
   "```sh",
-  ...Object.entries(digests).flatMap(([name, d]) => [
-    `cosign verify ${prefix}/${name}@${d} \\`,
-    `  --certificate-identity ${identity} \\`,
-    "  --certificate-oidc-issuer https://token.actions.githubusercontent.com",
-  ]),
+  ...registries.flatMap((r) =>
+    Object.entries(digests).flatMap(([name, d]) => [
+      `cosign verify ${r}/${name}@${d} \\`,
+      `  --certificate-identity ${identity} \\`,
+      "  --certificate-oidc-issuer https://token.actions.githubusercontent.com",
+    ]),
+  ),
   "```",
   "",
-  "Build provenance (SLSA, on each image index) and SBOMs (SPDX, on each platform image) are GitHub attestations:",
+  "Build provenance (SLSA, on each image index) and SBOMs (SPDX, on each platform image) are GitHub attestations, keyed by digest, so they cover every registry:",
   "",
   "```sh",
-  `gh attestation verify oci://${prefix}/rampart@${digests.rampart} \\`,
+  `gh attestation verify oci://${primary}/rampart@${digests.rampart} \\`,
   `  --repo ${repo} --signer-workflow ${repo}/.github/workflows/release.yml --source-ref refs/tags/${tag}`,
-  `docker buildx imagetools inspect ${prefix}/rampart:${version}   # platform digests`,
-  `gh attestation verify oci://${prefix}/rampart@<platform digest> --repo ${repo} \\`,
+  `docker buildx imagetools inspect ${primary}/rampart:${version}   # platform digests`,
+  `gh attestation verify oci://${primary}/rampart@<platform digest> --repo ${repo} \\`,
   "  --predicate-type https://spdx.dev/Document/v2.3",
   "```",
   "",

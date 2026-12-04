@@ -22,7 +22,7 @@ Only the newest minor release gets security fixes. While Rampart is in 0.x, a fi
 | --- | --- |
 | 0.1.x | Yes |
 
-Images: the floating minor tag (`ghcr.io/abdoul54/rampart:0.1`, which `compose.yml` uses) follows patch releases and the weekly rebuilds that pick up Alpine fixes. An immutable tag (`0.1.0`, `0.1.0-r1`) never changes, so it won't get those fixes.
+Images: the floating minor tag (`docker.io/abdoul54/rampart:0.1`, which `compose.yml` uses, or the same tag on the GHCR mirror) follows patch releases and the weekly rebuilds that pick up Alpine fixes. An immutable tag (`0.1.0`, `0.1.0-r1`) never changes, so it won't get those fixes.
 
 ## Response times
 
@@ -42,7 +42,7 @@ If you hear nothing after 7 days, comment on the advisory again.
 In scope:
 
 - the Rampart API and web UI (authentication, sessions, 2FA, RBAC, audit log integrity, secret redaction, WebSockets, the terminal);
-- the published images, `ghcr.io/abdoul54/rampart` and `ghcr.io/abdoul54/rampart-socket-proxy`, and the recommended `compose.yml` (for example, a way out of the read-only, non-root, no-capabilities setup, or past the socket proxy's allow-list);
+- the published images, `docker.io/abdoul54/rampart` and `docker.io/abdoul54/rampart-socket-proxy` on Docker Hub and their GHCR mirrors (`ghcr.io/abdoul54/…`), including a tag or digest that differs between the two registries, and the recommended `compose.yml` (for example, a way out of the read-only, non-root, no-capabilities setup, or past the socket proxy's allow-list);
 - the posture engine and scanner when they report something insecure as safe;
 - the release pipeline: image signing, attestations, GitHub Actions workflows, pinned dependencies.
 

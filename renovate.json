@@ -131,7 +131,9 @@
     {
       "description": "Our own images: compose.yml follows the release (dogfood.test.ts ties it to the version), not Renovate.",
       "matchPackageNames": [
-        "ghcr.io/abdoul54/**"
+        "ghcr.io/abdoul54/**",
+        "docker.io/abdoul54/**",
+        "abdoul54/**"
       ],
       "enabled": false,
       "minimumReleaseAge": "7 days"
