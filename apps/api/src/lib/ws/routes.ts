@@ -373,7 +373,8 @@ function execHandler(c: Context<AppEnv>, deps: SocketRouteDeps, query: ExecQuery
         sessionId: authSession.id,
         envId: prepared.envId,
         permission: "containers:exec",
-        close: (_code, reason) => void session.end(reason),
+        // Shutdown kills the shell and records why (exec.ended reason "api_shutdown").
+        close: (_code, reason) => session.end(reason === "server_shutdown" ? "api_shutdown" : reason),
       });
       void session.start({
         cols: query.cols,

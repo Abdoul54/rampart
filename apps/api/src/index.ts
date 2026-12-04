@@ -1,3 +1,5 @@
+import { lstatSync, mkdirSync, readlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
@@ -24,8 +26,13 @@ import { ScannerService } from "./modules/scanner/service.ts";
 import { createDashboard } from "./modules/dashboard/wire.ts";
 import { createUserManagement } from "./modules/users/wire.ts";
 import { defaultTrivyBin, Trivy } from "./modules/scanner/trivy.ts";
+import { createShutdown } from "./lib/shutdown.ts";
+import { ChildSupervisor, httpReady } from "./lib/supervisor.ts";
 
-const { config, db, auth } = bootstrap();
+const { config, db, auth, schema } = bootstrap();
+console.log(
+  `[db] schema ${schema.tag ?? "(empty)"} (${schema.applied} of ${schema.total} migrations${schema.appliedNow ? `, ${schema.appliedNow} applied now` : ""})`,
+);
 
 const setup = new SetupService({ db, auth });
 const clients = new DockerClients();
@@ -103,7 +110,32 @@ const { snapshots, dashboard } = createDashboard({ db, environments, posture, ev
 const sockets = new SocketRegistry({ db });
 const { settings, access, users } = createUserManagement({ db, auth, sockets });
 users.startSweeper();
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users });
+// In the image, this process runs the Next.js UI server and keeps it running
+// (CLAUDE.md rule 8). In development `next dev` runs on its own.
+const nextUrl = new URL(config.nextInternalUrl);
+if (config.webServer) prepareNextCache(dirname(config.webServer));
+const ui = config.webServer
+  ? new ChildSupervisor({
+      name: "web",
+      command: process.execPath,
+      args: [config.webServer],
+      cwd: dirname(config.webServer),
+      // Only what Next needs: never the API's own environment (secrets).
+      env: {
+        NODE_ENV: "production",
+        PORT: nextUrl.port || "3001",
+        HOSTNAME: nextUrl.hostname,
+        API_INTERNAL_URL: `http://127.0.0.1:${config.port}`,
+        NEXT_TELEMETRY_DISABLED: "1",
+        HOME: process.env.HOME ?? "/tmp",
+        PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
+        ...(process.env.TZ ? { TZ: process.env.TZ } : {}),
+      },
+      ready: httpReady(new URL("/login", nextUrl).toString()),
+    })
+  : null;
+
+const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.
@@ -112,7 +144,8 @@ evaluator.start();
 void scanner.start();
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  console.log(`[api] Bulkhead API listening on http://${info.address}:${info.port}`);
+  console.log(`[api] Bulkhead ${pkg.version} listening on http://${info.address}:${info.port}`);
+  ui?.start();
 });
 app.injectWebSocket(server);
 
@@ -122,27 +155,35 @@ void reapOrphanedExecSessions({ db, environments, clients });
 recordInterruptedJobs(db);
 recordInterruptedPulls(db);
 
-function shutdown(signal: string) {
-  console.log(`[api] ${signal} received, shutting down`);
-  monitor.stop();
-  sockets.stop();
-  users.stopSweeper();
-  void evaluator.stop();
-  // Running scans are aborted and go back to "queued" (they need the DB open).
-  const scannerStopped = scanner.stop().catch(() => {});
-  // Ends open terminals (killing their shells) and log streams.
-  sockets.closeAll();
-  // Stop running compose commands; their jobs are recorded as interrupted.
-  stacks.jobs.abortAll();
-  images.jobs.abortAll();
-  server.close(() => {
-    void Promise.all([stacks.jobs.settle(8_000), images.jobs.settle(8_000), scannerStopped]).then(() => {
-      db.$client.close();
-      process.exit(0);
-    });
-  });
-  setTimeout(() => process.exit(1), 10_000).unref();
-}
+const shutdown = createShutdown({
+  server: server as import("node:http").Server,
+  stopBackground: async () => {
+    monitor.stop();
+    sockets.stop();
+    users.stopSweeper();
+    await evaluator.stop();
+  },
+  sockets,
+  scanner,
+  jobs: [stacks.jobs, images.jobs],
+  ui,
+  db,
+  exit: (code) => process.exit(code),
+});
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+/**
+ * The image's root filesystem is read-only, so Next's .next/cache is a link into
+ * /tmp (a tmpfs, empty on every start). Create its target before Next writes to it.
+ */
+function prepareNextCache(webDir: string): void {
+  const cache = join(webDir, ".next", "cache");
+  try {
+    if (!lstatSync(cache).isSymbolicLink()) return;
+    mkdirSync(resolve(dirname(cache), readlinkSync(cache)), { recursive: true, mode: 0o700 });
+  } catch {
+    // No cache folder (or not a link): Next creates it itself.
+  }
+}

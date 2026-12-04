@@ -3,6 +3,8 @@ packages:
   - "packages/*"
 
 allowBuilds:
+  # Ships N-API prebuilds (incl. linuxmusl x64/arm64); never compile it (pnpm infers node-gyp from binding.gyp).
+  better-sqlite3: false
   cpu-features: false
   esbuild: true
   protobufjs: false

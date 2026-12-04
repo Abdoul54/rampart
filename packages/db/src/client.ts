@@ -27,3 +27,17 @@ export function createDb(path: string) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+/**
+ * Consistent copy of a database that may be in use (SQLite's online backup
+ * API: unlike copying the file, it includes what is still in the WAL). Fails
+ * if the source doesn't exist rather than creating an empty one.
+ */
+export async function backupDatabase(sourcePath: string, targetPath: string): Promise<void> {
+  const source = new Database(sourcePath, { fileMustExist: true });
+  try {
+    await source.backup(targetPath);
+  } finally {
+    source.close();
+  }
+}

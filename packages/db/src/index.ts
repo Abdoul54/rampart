@@ -1,4 +1,4 @@
-export { createDb, IN_MEMORY, type Db } from "./client.ts";
+export { backupDatabase, createDb, IN_MEMORY, type Db } from "./client.ts";
 export {
   AUDIT_GENESIS,
   type AuditEntryInput,
@@ -9,7 +9,7 @@ export {
   canonicalJson,
   verifyAuditChain,
 } from "./audit-chain.ts";
-export { migrationsFolder, runMigrations } from "./migrate.ts";
+export { migrationsFolder, runMigrations, schemaVersion } from "./migrate.ts";
 export { seedRoles } from "./seed.ts";
 export * as schema from "./schema/index.ts";
 export type { EnvironmentRow } from "./schema/environments.ts";

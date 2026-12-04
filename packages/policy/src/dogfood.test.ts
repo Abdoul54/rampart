@@ -24,6 +24,15 @@ describe("dogfood: the recommended compose.yml", () => {
     }
   });
 
+  it("resolves both images to pinned release tags (no latest), overridable for local builds", () => {
+    expect(project.services.map((s) => s.image)).toEqual(["ghcr.io/OWNER/bulkhead:0.1.0", "ghcr.io/OWNER/bulkhead-socket-proxy:0.1.0"]);
+    const local = normalizeCompose(raw, {
+      project: "bulkhead",
+      env: { DOCKER_GID: "999", BULKHEAD_IMAGE: "bulkhead:dev", BULKHEAD_PROXY_IMAGE: "bulkhead-socket-proxy:dev" },
+    });
+    expect(local.services.map((s) => s.image)).toEqual(["bulkhead:dev", "bulkhead-socket-proxy:dev"]);
+  });
+
   it("passes every rule except the documented docker.sock exception", () => {
     const found = evaluateCompose(project).flatMap((s) => s.results.map((r) => ({ service: s.service, ruleId: r.ruleId, detail: r.detail })));
     expect(found.map(({ service, ruleId }) => ({ service, ruleId }))).toEqual(ALLOWED);

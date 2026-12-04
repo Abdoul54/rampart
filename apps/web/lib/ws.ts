@@ -22,7 +22,8 @@ export const CLOSE_REASON: Record<string, string> = {
   idle_timeout: "Closed after 15 minutes without input.",
   max_duration: "Closed after the 1 hour limit.",
   start_failed: "The shell couldn't start.",
-  server_shutdown: "Bulkhead restarted.",
+  server_shutdown: "Bulkhead is restarting. Reconnect in a moment.",
+  api_shutdown: "Bulkhead is restarting. Reconnect in a moment.",
   process_exited: "The shell exited.",
   client_closed: "Disconnected.",
 };

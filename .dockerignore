@@ -1,0 +1,39 @@
+# Build context for the Dockerfile: sources and lockfile only. Anything that can
+# hold secrets or local state (env files, databases, the dev data dir with its
+# auth secret) must never reach the builder.
+.git
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/next-env.d.ts
+
+# Secrets and local state
+**/.env
+**/.env.*
+data
+apps/api/data
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.secret
+**/*.pem
+
+# Local tools and caches (pinned Trivy, scan cache, e2e dirs)
+.tools
+graphify-out
+
+# Agent notes (not part of the product)
+CLAUDE.md
+**/CLAUDE.md
+AGENTS.md
+**/AGENTS.md
+.claude
+
+# Not needed to build
+Dockerfile
+.dockerignore
+compose.yml
+**/*.log

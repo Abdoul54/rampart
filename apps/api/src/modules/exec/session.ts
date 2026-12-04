@@ -73,7 +73,7 @@ const CLOSE_CODE: Record<ExecEndReason, number> = {
   session_revoked: WS_CLOSE.sessionRevoked,
   permission_revoked: WS_CLOSE.permissionRevoked,
   start_failed: WS_CLOSE.startFailed,
-  server_shutdown: WS_CLOSE.serverShutdown,
+  api_shutdown: WS_CLOSE.serverShutdown,
   api_restart: WS_CLOSE.serverShutdown,
 };
 

@@ -19,6 +19,11 @@ const envSchema = z.object({
   TRUST_PROXY: booleanString.default(false),
   /** Where the Next.js server listens; Hono proxies every non-API path to it. */
   NEXT_INTERNAL_URL: z.url().default("http://127.0.0.1:3001"),
+  /**
+   * Next.js standalone server.js to run and supervise (set in the image). Unset
+   * in development, where `next dev` runs on its own.
+   */
+  BULKHEAD_WEB_SERVER: optional(z.string().min(1)),
   /** If unset, a secret is generated once and persisted in the data dir (mode 600). */
   BETTER_AUTH_SECRET: optional(z.string().min(32, "must be at least 32 characters")),
   /** Public URL users reach Bulkhead on. Defaults to http://localhost:$PORT. */
@@ -72,6 +77,8 @@ export interface Config {
   databasePath: string;
   trustProxy: boolean;
   nextInternalUrl: string;
+  /** Next.js standalone server.js this process supervises; null when Next runs on its own. */
+  webServer: string | null;
   dockerHost: string | undefined;
   /** docker CLI binary, for compose (stacks). */
   dockerCli: string;
@@ -107,6 +114,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "bulkhead.db"),
     trustProxy: env.TRUST_PROXY,
     nextInternalUrl: env.NEXT_INTERNAL_URL,
+    webServer: env.BULKHEAD_WEB_SERVER ? resolve(env.BULKHEAD_WEB_SERVER) : null,
     dockerHost: env.DOCKER_HOST,
     dockerCli: env.DOCKER_CLI,
     stacksDir: join(dataDir, "stacks"),

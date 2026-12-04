@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createDb, migrationsFolder, runMigrations, seedRoles } from "@bulkhead/db";
+import { createDb, migrationsFolder, runMigrations, schemaVersion, seedRoles } from "@bulkhead/db";
 import { loadConfig } from "./env.ts";
 import { createAuth } from "./lib/auth.ts";
 import { resolveAuthSecret } from "./lib/secret.ts";
@@ -17,7 +17,11 @@ export function bootstrap() {
   // The production bundle ships migrations next to it (tsdown copies them).
   const bundledMigrations = fileURLToPath(new URL("./drizzle", import.meta.url));
   const db = createDb(config.databasePath);
-  const { auditRowsBackfilled } = runMigrations(db, existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder);
+  const folder = existsSync(bundledMigrations) ? bundledMigrations : migrationsFolder;
+  const before = schemaVersion(db, folder).applied;
+  const { auditRowsBackfilled } = runMigrations(db, folder);
+  const after = schemaVersion(db, folder);
+  const schema = { ...after, appliedNow: after.applied - before };
   if (auditRowsBackfilled > 0) {
     console.log(`[audit] Added ${auditRowsBackfilled} existing audit entries to the tamper-evident chain.`);
   }
@@ -37,5 +41,5 @@ export function bootstrap() {
     trustedOrigins: config.auth.trustedOrigins,
   });
 
-  return { config, db, auth };
+  return { config, db, auth, schema };
 }

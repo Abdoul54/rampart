@@ -77,7 +77,9 @@ export type ExecEndReason =
   | "session_revoked"
   | "permission_revoked"
   | "start_failed"
-  | "server_shutdown"
+  /** Bulkhead received SIGTERM (stop, upgrade): the shell was killed cleanly. */
+  | "api_shutdown"
+  /** Found at startup: the previous process ended without closing the session. */
   | "api_restart";
 
 /** Server -> client control messages on the exec socket (JSON text frames). Output is binary. */

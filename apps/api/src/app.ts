@@ -47,6 +47,7 @@ import type { SettingsService } from "./modules/settings/service.ts";
 import type { UserAccess } from "./modules/users/access.ts";
 import { linkRoutes, userRoutes } from "./modules/users/routes.ts";
 import type { UsersService } from "./modules/users/service.ts";
+import type { ChildSupervisor } from "./lib/supervisor.ts";
 
 export interface AppDeps {
   db: Db;
@@ -69,6 +70,8 @@ export interface AppDeps {
   settings: SettingsService;
   access: UserAccess;
   users: UsersService;
+  /** The UI server this process supervises (the image); absent in development. */
+  ui?: ChildSupervisor | null;
   /** Injected in tests. */
   linkLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */

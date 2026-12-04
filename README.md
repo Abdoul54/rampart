@@ -4,10 +4,74 @@ Open-source Docker management UI focused on DevSecOps. Secure by default: it sho
 
 *Contain the breach.*
 
-## Requirements
+## Quick start
 
-- Node.js 24+ (developed on 26)
-- pnpm 11 (`corepack enable`)
+Bulkhead ships as one image (`linux/amd64`, `linux/arm64`) and runs with the recommended [compose.yml](compose.yml): non-root, read-only root filesystem, no capabilities, and Docker reached through a socket proxy instead of the raw socket.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/OWNER/bulkhead/v0.1.0/compose.yml
+export DOCKER_GID=$(stat -c %g /var/run/docker.sock)   # the group that owns the Docker socket
+docker compose up -d
+docker compose logs bulkhead | grep -A2 'setup token'  # one-time token, printed until the admin exists
+```
+
+Open http://localhost:3000/setup, paste the token and create the first admin. To serve it on another URL, set `BULKHEAD_URL` (for example `BULKHEAD_URL=https://bulkhead.example.com`, behind your TLS proxy) before `docker compose up -d`.
+
+Everything Bulkhead keeps is in the `bulkhead-data` volume (`/data`): the SQLite database, the generated auth secret, stack working folders and the Trivy databases. Docker itself stays the source of truth for containers, images, volumes and networks.
+
+### Upgrade
+
+[Back up](#backup-and-restore) first, then change the tag in `compose.yml` (or set `BULKHEAD_IMAGE`) and:
+
+```sh
+docker compose pull bulkhead
+docker compose up -d bulkhead
+docker compose logs bulkhead | grep -E '\[(db|api)\]'   # [db] schema <tag> (N of N migrations, M applied now)
+```
+
+Database migrations run at startup. Going back to an older version after a migration isn't supported: restore the backup taken before the upgrade instead. Stopping is graceful: open terminals end with "Bulkhead is restarting", running scans go back to the queue, and the database is checkpointed and closed within Docker's 10-second stop timeout.
+
+### Backup and restore
+
+The backup command copies the database (SQLite's online backup, safe while Bulkhead runs) and the auth secret into `/data/backups/<UTC time>/`. Copy it off the volume: a backup that sits next to the original isn't one.
+
+```sh
+docker compose exec bulkhead node dist/backup.mjs
+docker compose cp bulkhead:/data/backups/<UTC time> ./bulkhead-backup
+```
+
+Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. The Trivy databases aren't backed up; Bulkhead downloads them again. Stack folders are rebuilt from the database on the next deploy.
+
+Restore into a stopped Bulkhead:
+
+```sh
+docker compose stop bulkhead
+docker compose run --rm --no-deps -T --entrypoint sh bulkhead -c \
+  'umask 077 && rm -f /data/bulkhead.db-wal /data/bulkhead.db-shm && cat > /data/bulkhead.db' < bulkhead-backup/bulkhead.db
+docker compose run --rm --no-deps -T --entrypoint sh bulkhead -c \
+  'umask 077 && cat > /data/auth-secret' < bulkhead-backup/auth-secret
+docker compose start bulkhead
+```
+
+### Build the image
+
+```sh
+docker buildx create --name bulkhead-builder --driver docker-container --bootstrap   # once
+docker buildx build --builder bulkhead-builder --platform linux/amd64,linux/arm64 \
+  --build-arg VERSION=0.1.0 --build-arg REVISION=$(git rev-parse HEAD) \
+  -t ghcr.io/OWNER/bulkhead:0.1.0 --push .
+```
+
+Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).
+
+The socket proxy has its own image, `ghcr.io/OWNER/bulkhead-socket-proxy`: [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) pinned by digest and rebuilt with current Alpine fixes on every release (`docker/socket-proxy/Dockerfile`, same configuration), because upstream rebuilds lag behind busybox and openssl fixes. Build it the same way, with `docker/socket-proxy` as the context.
+
+`scripts/dogfood.sh` is the release gate: it builds both images, runs `compose.yml` as shipped on a throwaway `docker:dind`, and has Bulkhead scan both images and evaluate its own posture through its API. It fails on any fixable critical or high CVE, any secret, any finding other than BH-C002 on `socket-proxy`, or a shutdown slower than 10 seconds. A CVE that has no fixed upstream release yet can go in `scripts/dogfood-allow.json` with the exact package and file, a reason and an expiry date. The gate records it through Bulkhead's own risk acceptance, and fails again once it expires. `--seed-trivy-db .tools/trivy-cache` skips the ~1 GB Trivy DB download.
+
+## Requirements (development)
+
+- Node.js 26 LTS (pinned in `.nvmrc`; `nvm use`)
+- pnpm 11 (`npm i -g pnpm@11.25.0`: Node 26 no longer ships corepack)
 - For stacks: the docker CLI with the compose plugin (`docker compose version`)
 - For image scanning: Trivy, installed pinned and verified with `scripts/install-trivy.sh` (see [Scanner](#scanner))
 
@@ -197,7 +261,7 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
 - **Permissions:** `scans:read` for every role, `scans:run` (scan now, update the DB now) for operator and admin, `scans:accept` for admin.
 - **Vulnerability DB:** cached in `<data dir>/trivy`. Bulkhead downloads it on startup and every `TRIVY_DB_UPDATE_HOURS`; the Java DB is only fetched the first time an image contains Java archives. If a download fails, Settings → Scanner and the Vulnerabilities page show the error and scans fail with that reason instead of silently returning nothing. DB updates are audited as `scanner.db_update` when the DB changed or an update failed.
 - **Air-gapped:** mirror the DBs to an internal OCI registry and set `TRIVY_DB_REPOSITORY` (and `TRIVY_JAVA_DB_REPOSITORY`), or copy a DB into `<data dir>/trivy/db` and set `TRIVY_SKIP_DB_UPDATE=true`. `TRIVY_OFFLINE_SCAN` (default `true`) keeps scans from contacting package registries, which can miss a few language-package details; set it to `false` to allow those lookups.
-- **Socket proxy:** scanning needs `IMAGES=1` (`GET /images/{id}/json` and `/images/{id}/get`); `POST` can stay 0 for scans. Image events need `EVENTS=1`, and finding the images in use needs `CONTAINERS=1`. Without `IMAGES=1` a scan fails with "The Docker socket proxy refuses image access: allow it with IMAGES=1". Tested against `tecnativa/docker-socket-proxy:v0.4.1`.
+- **Socket proxy:** scanning needs `IMAGES=1` (`GET /images/{id}/json` and `/images/{id}/get`); `POST` can stay 0 for scans. Image events need `EVENTS=1`, and finding the images in use needs `CONTAINERS=1`. Without `IMAGES=1` a scan fails with "The Docker socket proxy refuses image access: allow it with IMAGES=1". Tested against `tecnativa/docker-socket-proxy:v0.4.1` and `3.4` (the base of Bulkhead's proxy image).
 - **Resources:** a scan needs free disk space of about the image size in the data dir, and memory for Trivy (the recommended compose file gives Bulkhead 2 GB; very large images may need more, or `SCAN_CONCURRENCY=1`).
 
 ### Dashboard
@@ -226,15 +290,15 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
 
 ### Deploying with the socket proxy
 
-The recommended [compose.yml](compose.yml) runs Bulkhead next to [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Bulkhead reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
+The recommended [compose.yml](compose.yml) runs Bulkhead next to its socket proxy ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy), rebuilt with current Alpine fixes as `ghcr.io/OWNER/bulkhead-socket-proxy`). Only the proxy mounts the socket (read-only, as an unprivileged user in the socket's group), and Bulkhead reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. Set `DOCKER_GID` to the group that owns `/var/run/docker.sock` on the host (`stat -c %g /var/run/docker.sock`). The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
 
 ### Reset a password
 
 Bulkhead doesn't send email, so passwords are reset from the server:
 
 ```sh
-pnpm --filter api reset-password <email>          # source checkout
-node apps/api/dist/reset-password.mjs <email>      # production build
+pnpm --filter api reset-password <email>                        # source checkout
+docker compose exec -it bulkhead node dist/reset-password.mjs <email>   # the image
 ```
 
 It uses the same database and config as the API (`apps/api/.env`, `BULKHEAD_DATA_DIR`, `DATABASE_PATH`). It prompts twice for the new password (at least 12 characters, hidden; when stdin isn't a terminal it reads two lines). It then revokes all of that user's sessions and writes an audit row with `actor: "cli"` and the OS user.
@@ -277,3 +341,9 @@ pnpm --filter api reset-password <email> --reset-2fa --keep-password   # 2FA rem
 | `pnpm test` | Vitest |
 | `pnpm lint` / `pnpm check-types` | ESLint / TypeScript |
 | `pnpm db:generate` | Generate a migration after changing `packages/db/src/schema` |
+| `pnpm --filter api backup` | Back up the database and auth secret (`<data>/backups/`) |
+| `scripts/dogfood.sh` | Release gate: build both images, run them on dind, let Bulkhead check itself |
+
+## License
+
+Bulkhead is free software under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). If you run a modified version for others over a network, you must offer them its source.

@@ -41,7 +41,7 @@ packages/
 5. **Never log or return secrets.** Redact env vars that look like secrets in API responses and logs.
 6. **The policy engine is pure.** `packages/policy` takes container inspect JSON and returns findings. No Docker calls and no DB inside it, so it stays easy to unit test.
 7. **Dogfood.** Bulkhead itself must pass its own default policy, apart from the documented socket-access exception.
-8. **Ships as one image.** Next runs as `output: 'standalone'` on an internal port, and Hono owns the public port (`/api/*`, `/ws/*`, everything else proxied to Next). Use s6-overlay to run both.
+8. **Ships as one image.** Next runs as `output: 'standalone'` on an internal port, and Hono owns the public port (`/api/*`, `/ws/*`, everything else proxied to Next). The API process supervises Next (spawns it, restarts it with backoff, stops it on shutdown, reports it in `/api/health`); tini is PID 1. No s6-overlay: it needs a writable `/run`, and the image runs non-root on a read-only root filesystem.
 
 ## Data model (MVP)
 
@@ -69,7 +69,7 @@ packages/
 10. **Dashboard**: overview of hosts, containers, open findings, criticals, recent activity
 
 ### Phase 2: DevSecOps depth
-Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting · Terminal session recording (opt-in setting, off by default)
+Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting · Terminal session recording (opt-in setting, off by default) · `-slim` image tag without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
 
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
@@ -126,7 +126,10 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Bulkhead is self-
 
 ## Deployment
 
-- Image exposes one port (3000), with volume `/data` for SQLite and the Trivy cache
-- The image ships the docker CLI and the compose plugin: stacks run `docker compose` (spawned without a shell, minimal env)
-- The recommended `compose.yml` runs `tecnativa/docker-socket-proxy` and points Bulkhead at it via `DOCKER_HOST`, instead of mounting the raw socket
-- License: decide before the first public release (AGPL vs MIT)
+- One image (`Dockerfile`), `linux/amd64` and `linux/arm64` (buildx builder `bulkhead-builder`). Base `node:<version>-alpine` pinned by digest; Node is pinned to one LTS everywhere (`.nvmrc`, root `engines`, Dockerfile). Runtime has only the files the code loads: the API bundle traced with `@vercel/nft` (`apps/api/scripts/standalone.mjs`; `pnpm deploy` would pull optional peers like next/react) and Next standalone. No npm/corepack/yarn, no sharp (`images.unoptimized`). JS is built once on `$BUILDPLATFORM`; only the runtime stage runs per architecture.
+- Runs as 1000:1000 on a read-only root filesystem with `/tmp` as tmpfs: anything that writes (HOME, DOCKER_CONFIG, Next's cache) points at `/tmp`; persistent and large files (DB, auth secret, stacks, Trivy DB and scan exports) live in the `/data` volume.
+- Exposes one port (3000). tini is the entrypoint (reaps Trivy and compose children). `HEALTHCHECK` hits `/api/health`. `LABEL bulkhead.self=true` plus OCI labels.
+- Ships the docker CLI and compose plugin (copied from a digest-pinned `docker:<v>-cli`): stacks run `docker compose` (spawned without a shell, minimal env). Trivy is installed from `scripts/trivy.lock` with `--require-signature` (cosign only in the build stage).
+- SIGTERM: stop accepting, close sockets (`server_shutdown`), end exec sessions (`exec.ended` reason `api_shutdown`), abort scans back to queued, stop Next, checkpoint and close the DB, all within Docker's 10 s stop timeout.
+- The recommended `compose.yml` runs the socket proxy and points Bulkhead at it via `DOCKER_HOST`, instead of mounting the raw socket. The proxy is our own image (`docker/socket-proxy`: `tecnativa/docker-socket-proxy` pinned by digest + `apk upgrade`, same config), rebuilt every release. `scripts/dogfood.sh` builds both images, runs that compose file on a throwaway dind and fails on fixable critical/high CVEs, secrets, or any finding but BH-C002 on socket-proxy. CVEs with no upstream fix go in `scripts/dogfood-allow.json` (exact package + file, reason, expiry), applied through Bulkhead's own risk acceptance; never loosen the gate itself.
+- License: AGPL-3.0-only (`LICENSE`, `"license"` in every package.json).

@@ -11,8 +11,12 @@ export interface OpenSocket {
   sessionId: string;
   envId: string;
   permission: Permission;
-  /** Close the socket with an application close code and reason. */
-  close: (code: number, reason: "session_revoked" | "permission_revoked" | "server_shutdown") => void;
+  /**
+   * Close the socket with an application close code and reason. May return a
+   * promise for work that must finish first (an exec session kills its shell
+   * and writes exec.ended).
+   */
+  close: (code: number, reason: "session_revoked" | "permission_revoked" | "server_shutdown") => void | Promise<void>;
 }
 
 export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3, jobs: 10 };
@@ -91,8 +95,10 @@ export class SocketRegistry {
     this.#timer = undefined;
   }
 
-  closeAll(): void {
-    for (const socket of [...this.#sockets.values()]) socket.close(WS_CLOSE.serverShutdown, "server_shutdown");
+  /** Shutdown: close every socket; resolves once each close (exec cleanup included) has finished. */
+  async closeAll(): Promise<void> {
+    const sockets = [...this.#sockets.values()];
     this.#sockets.clear();
+    await Promise.allSettled(sockets.map(async (socket) => socket.close(WS_CLOSE.serverShutdown, "server_shutdown")));
   }
 }

@@ -1,0 +1,13 @@
+{
+  "$comment": "Vulnerabilities the dogfood gate accepts until a fixed upstream release exists. Each entry must match the exact CVE, package and file, carries a reason, and expires: past `expires` the gate fails again. scripts/dogfood-check.mjs applies them through Bulkhead's own risk acceptance (POST /vulnerabilities/acceptances), so posture sees the same state an admin would create. Remove an entry as soon as the pin that fixes it lands; the gate reports entries that no longer match anything.",
+  "accept": [
+    {
+      "image": "bulkhead",
+      "cve": "CVE-2026-78661",
+      "package": "golang.org/x/net",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-03",
+      "reason": "docker compose plugin (v5.8.0) is built with golang.org/x/net v0.60.0; no compose release ships the fixed 0.62.0 yet (v5.8.1 doesn't either). Bump the docker CLI image when one does."
+    }
+  ]
+}

@@ -8,12 +8,13 @@
 #
 #   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 #
-# The image name is a placeholder until the first release is published.
+# The image names are placeholders until the first release is published
+# (BULKHEAD_IMAGE and BULKHEAD_PROXY_IMAGE override them, e.g. for local builds).
 name: bulkhead
 
 services:
   bulkhead:
-    image: ghcr.io/bulkhead/bulkhead:0.1.0
+    image: ${BULKHEAD_IMAGE:-ghcr.io/OWNER/bulkhead:0.1.0}
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -49,7 +50,9 @@ services:
     restart: unless-stopped
 
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.4.1
+    # tecnativa/docker-socket-proxy rebuilt with current Alpine fixes on every
+    # Bulkhead release (docker/socket-proxy/Dockerfile); same configuration.
+    image: ${BULKHEAD_PROXY_IMAGE:-ghcr.io/OWNER/bulkhead-socket-proxy:0.1.0}
     # Unprivileged, with the socket's group: it can reach Docker and nothing else.
     user: "65534:65534"
     group_add:

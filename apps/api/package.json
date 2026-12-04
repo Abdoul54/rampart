@@ -1,6 +1,7 @@
 {
   "name": "@bulkhead/api",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,6 +12,7 @@
     "build": "tsdown",
     "start": "node dist/index.mjs",
     "reset-password": "tsx src/cli/reset-password.ts",
+    "backup": "tsx src/cli/backup.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint . --max-warnings 0",
@@ -37,6 +39,7 @@
     "@types/dockerode": "4.0.2",
     "@types/node": "26.4.1",
     "@types/ws": "8.18.2",
+    "@vercel/nft": "1.11.15",
     "eslint": "10.9.1",
     "tsdown": "0.23.7",
     "tsx": "4.23.15",

@@ -574,9 +574,10 @@ export function createHarness(
     const port = (server.address() as AddressInfo).port;
     return {
       ws: `ws://127.0.0.1:${port}`,
+      server: server as import("node:http").Server,
       close: () =>
         new Promise<void>((resolve) => {
-          deps.sockets.closeAll();
+          void deps.sockets.closeAll();
           (server as import("node:http").Server).closeAllConnections?.();
           server.close(() => resolve());
         }),
