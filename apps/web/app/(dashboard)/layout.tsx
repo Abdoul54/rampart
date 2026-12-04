@@ -1,4 +1,5 @@
 import { Providers } from "@/components/providers";
+import { QuickTryBanner } from "@/components/shell/quick-try-banner";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TwoFactorBanner, TwoFactorRequired } from "@/components/shell/two-factor-gate";
 import { getEnvironments, getMe, redirectToSignIn } from "@/lib/session";
@@ -21,6 +22,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
       <div className="flex h-dvh overflow-hidden">
         <Sidebar me={me} environments={environments} />
         <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-panel">
+          <QuickTryBanner />
           <TwoFactorBanner />
           {children}
         </main>

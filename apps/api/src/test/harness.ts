@@ -468,6 +468,8 @@ export function createHarness(
     sameOrigin?: boolean;
     /** __Secure- cookies, as in production. */
     secureCookies?: boolean;
+    /** Quick-try mode (socket mounted into Rampart's own container). */
+    dockerAccess?: "proxy" | "direct-socket";
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -578,6 +580,7 @@ export function createHarness(
     resolveClientIp: (c: { req: { header: (n: string) => string | undefined } }) =>
       c.req.header("x-test-ip") ?? TEST_IP,
     now: () => new Date(clock.now),
+    ...(opts.dockerAccess ? { dockerAccess: opts.dockerAccess } : {}),
   };
 
   const app = createApp(deps);

@@ -70,6 +70,8 @@ export interface AppDeps {
   settings: SettingsService;
   access: UserAccess;
   users: UsersService;
+  /** Quick-try mode (Docker socket mounted into Rampart's own container): the UI shows a banner. */
+  dockerAccess?: "proxy" | "direct-socket";
   /** The UI server this process supervises (the image); absent in development. */
   ui?: ChildSupervisor | null;
   /** Injected in tests. */
@@ -107,7 +109,7 @@ function buildApi(deps: AppDeps) {
     .basePath("/api")
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
-    .route("/me", meRoutes())
+    .route("/me", meRoutes({ dockerAccess: deps.dockerAccess ?? "proxy" }))
     .route(
       "/me",
       accountRoutes({

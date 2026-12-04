@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import pkg from "../package.json" with { type: "json" };
+import { COMPOSE_INSTALL_URL } from "@rampart/policy";
 import { createApp } from "./app.ts";
 import { bootstrap } from "./bootstrap.ts";
 import { detectSelfContainerId } from "./lib/self-container.ts";
@@ -152,7 +153,12 @@ const ui = config.webServer
     })
   : null;
 
-const app = createApp({ db, config, version: pkg.version, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
+// Quick-try mode: running in a container and talking to Docker over a unix socket (mounted), not a socket proxy.
+const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "direct-socket" : "proxy";
+if (dockerAccess === "direct-socket") {
+  console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
+}
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.

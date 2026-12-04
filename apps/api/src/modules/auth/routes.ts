@@ -30,13 +30,13 @@ export function setupRoutes(deps: { setup: SetupService }) {
     });
 }
 
-export function meRoutes() {
+export function meRoutes(deps: { dockerAccess: Me["dockerAccess"] }) {
   // Reachable while blocked on 2FA enrolment: the UI needs it to show the prompt.
   return new Hono<AppEnv>().get("/", requireAuth({ allowWithoutTwoFactor: true }), (c) => {
     const user = c.get("user");
     if (!user) throw errors.unauthorized();
     const roles = c.get("roles");
     const twoFactor = c.get("twoFactor") ?? { enabled: false, required: false, enrolBy: null, blocked: false };
-    return c.json({ user, roles, permissions: globalPermissions(roles), twoFactor } satisfies Me);
+    return c.json({ user, roles, permissions: globalPermissions(roles), twoFactor, dockerAccess: deps.dockerAccess } satisfies Me);
   });
 }
