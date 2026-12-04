@@ -2,8 +2,12 @@ import "@bulkhead/ui/globals.css";
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: { default: "Bulkhead", template: "%s · Bulkhead" },
+  title: { default: "Rampart", template: "%s · Rampart" },
   description: "Contain the breach.",
+  icons: {
+    icon: { url: "/brand/favicon.svg", type: "image/svg+xml" },
+    apple: { url: "/brand/apple-touch-icon.png", sizes: "180x180" },
+  },
   robots: { index: false, follow: false },
 };
 

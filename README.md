@@ -1,4 +1,10 @@
-# Bulkhead
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/brand/rampart-logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="apps/web/public/brand/rampart-logo-light.png">
+    <img alt="Rampart" src="apps/web/public/brand/rampart-logo-light.png" width="360">
+  </picture>
+</h1>
 
 Open-source Docker management UI focused on DevSecOps. Secure by default: it shows what is running **and** what is insecure.
 
