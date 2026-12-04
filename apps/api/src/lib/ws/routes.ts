@@ -29,6 +29,7 @@ import { errors } from "../errors.ts";
 import { rateLimit } from "../rate-limit.ts";
 import { requirePermission } from "../rbac.ts";
 import { validate } from "../validate.ts";
+import type { OriginPolicy } from "../origin.ts";
 import { requireTrustedOrigin, requireUpgrade, socketCap } from "./guards.ts";
 import type { SocketRegistry } from "./registry.ts";
 
@@ -41,8 +42,8 @@ export interface SocketRouteDeps {
   images: ImageService;
   sockets: SocketRegistry;
   upgradeWebSocket: UpgradeWebSocket;
-  /** Origins allowed to open sockets (the public URL + trusted origins). */
-  origins: string[];
+  /** Origins allowed to open sockets (the pinned URL + trusted origins, or same-origin). */
+  origins: OriginPolicy;
   execTimeouts?: ExecTimeouts;
   connectRateLimit?: { max: number; windowMs: number; now?: () => number };
 }

@@ -128,7 +128,8 @@ LABEL rampart.self="true" \
 # drop-privileges then just execs tini.
 WORKDIR /app/api/apps/api
 VOLUME ["/data"]
-EXPOSE 3000
+# 9443: HTTPS for browsers. 3000 stays on loopback inside the container (Next, the healthcheck).
+EXPOSE 9443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["/usr/local/bin/drop-privileges", "-q", "1000:1000", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
 ENTRYPOINT ["/usr/local/bin/drop-privileges", "1000:1000", "/sbin/tini", "--"]

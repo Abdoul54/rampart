@@ -7,7 +7,8 @@ import type { ChildSupervisor } from "./supervisor.ts";
 export const SHUTDOWN_BUDGET_MS = 9_000;
 
 export interface ShutdownDeps {
-  server: Pick<Server, "close" | "closeIdleConnections" | "closeAllConnections">;
+  /** Every listener (internal HTTP, public HTTPS, public HTTP). */
+  servers: Pick<Server, "close" | "closeIdleConnections" | "closeAllConnections">[];
   /** Stop timers and watchers (health checks, socket revalidation, sweeps, evaluations). */
   stopBackground: () => void | Promise<void>;
   sockets: Pick<SocketRegistry, "closeAll">;
@@ -80,8 +81,10 @@ export function createShutdown(deps: ShutdownDeps): (signal: string) => Promise<
       deadline.unref();
 
       // 1. No new connections; idle keep-alive connections go now.
-      deps.server.close();
-      deps.server.closeIdleConnections();
+      for (const server of deps.servers) {
+        server.close();
+        server.closeIdleConnections();
+      }
       await capped(Promise.resolve(deps.stopBackground()), 1_000);
 
       // 2. Sockets, scans and jobs.
@@ -98,7 +101,7 @@ export function createShutdown(deps: ShutdownDeps): (signal: string) => Promise<
       if (deps.ui) await capped(deps.ui.stop(limits.ui), limits.ui + 500);
 
       // 4. Whatever HTTP is still open (long requests).
-      deps.server.closeAllConnections();
+      for (const server of deps.servers) server.closeAllConnections();
 
       // 5. Database.
       try {

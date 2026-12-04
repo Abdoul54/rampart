@@ -238,7 +238,11 @@ export function createApp(deps: AppDeps) {
     images: deps.images,
     sockets: deps.sockets,
     upgradeWebSocket: ws.upgradeWebSocket,
-    origins: [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins],
+    origins: {
+      origins: deps.config.auth.pinned ? [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins] : deps.config.auth.trustedOrigins,
+      sameOrigin: deps.config.auth.sameOrigin,
+      trustProxy: deps.config.trustProxy,
+    },
     ...(deps.execTimeouts ? { execTimeouts: deps.execTimeouts } : {}),
     ...(deps.wsConnectLimit ? { connectRateLimit: deps.wsConnectLimit } : {}),
   });

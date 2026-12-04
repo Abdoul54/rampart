@@ -464,18 +464,25 @@ export function createHarness(
     passwordLimit?: { max: number; windowMs: number };
     /** "Require 2FA for admins" (on by default in production; off here unless a test is about it). */
     require2fa?: boolean;
+    /** No BETTER_AUTH_URL: each request's own origin is trusted (the 0.2 default in production). */
+    sameOrigin?: boolean;
+    /** __Secure- cookies, as in production. */
+    secureCookies?: boolean;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
   runMigrations(db);
   seedRoles(db);
 
-  const config = loadConfig({ NODE_ENV: "test", RAMPART_DATA_DIR: "/nonexistent" });
+  // Pinned to ORIGIN, like before 0.2; the same-origin mode has its own tests (origin.test.ts).
+  const config = loadConfig({ NODE_ENV: "test", RAMPART_DATA_DIR: "/nonexistent", ...(opts.sameOrigin ? {} : { BETTER_AUTH_URL: ORIGIN }) });
   const auth = createAuth({
     db,
     secret: "test-secret-that-is-long-enough-for-better-auth-0123456789",
     baseUrl: config.auth.baseUrl,
     trustedOrigins: [],
+    sameOrigin: config.auth.sameOrigin,
+    ...(opts.secureCookies !== undefined ? { secureCookies: opts.secureCookies } : {}),
     rateLimit: opts.rateLimit ?? false,
   });
   const setup = new SetupService({ db, auth });

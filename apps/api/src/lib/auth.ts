@@ -9,6 +9,7 @@ import { tryGetContext } from "hono/context-storage";
 import { annotateCurrentRequest } from "../modules/audit/service.ts";
 import { backupCodeHasher } from "./backup-codes.ts";
 import { CLIENT_IP_HEADER } from "./client-ip.ts";
+import { requestOrigin } from "./origin.ts";
 import type { AppEnv } from "./context.ts";
 
 /** Same error as a wrong password: a disabled account must not be distinguishable. */
@@ -24,6 +25,15 @@ export interface AuthOptions {
   secret: string;
   baseUrl: string;
   trustedOrigins: string[];
+  /**
+   * Also trust each request's own origin (BETTER_AUTH_URL unset): Rampart then
+   * works on whatever address it's reached on. See lib/origin.ts.
+   */
+  sameOrigin?: boolean;
+  /** Read X-Forwarded-Proto/Host for the request's own origin (TRUST_PROXY). */
+  trustProxy?: boolean;
+  /** __Secure- cookies with the Secure flag (production over HTTPS). */
+  secureCookies?: boolean;
   /** Tests can turn this off; always on otherwise. */
   rateLimit?: boolean;
 }
@@ -35,7 +45,12 @@ export function createAuth(opts: AuthOptions) {
     baseURL: opts.baseUrl,
     basePath: "/api/auth",
     secret: opts.secret,
-    trustedOrigins: opts.trustedOrigins,
+    trustedOrigins: opts.sameOrigin
+      ? (request?: Request) => {
+          const own = request ? requestOrigin(request, opts.trustProxy ?? false) : null;
+          return own ? [...opts.trustedOrigins, own] : opts.trustedOrigins;
+        }
+      : opts.trustedOrigins,
     telemetry: { enabled: false },
 
     database: drizzleAdapter(opts.db, {
@@ -146,6 +161,11 @@ export function createAuth(opts: AuthOptions) {
 
     advanced: {
       cookiePrefix: "rampart",
+      // Always check the Origin of cookie-carrying requests, tests included (Better Auth skips it under NODE_ENV=test).
+      disableOriginCheck: false,
+      disableCSRFCheck: false,
+      // Explicit: the base URL is a placeholder when Rampart works out its origin per request.
+      ...(opts.secureCookies !== undefined ? { useSecureCookies: opts.secureCookies } : {}),
       database: { generateId: "uuid" },
       ipAddress: {
         // Set by the API from the socket (or the single trusted proxy); any

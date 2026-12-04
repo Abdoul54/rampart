@@ -43,7 +43,7 @@ async function setup() {
   const exits: number[] = [];
   const log: string[] = [];
   const base = {
-    server: server.server,
+    servers: [server.server],
     stopBackground: () => void events.push("background"),
     sockets: h.sockets,
     scanner: h.scanner,
