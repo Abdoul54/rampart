@@ -190,7 +190,17 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
 
       {finding.exception && (
         <Section title="Documented exception">
-          <p className="text-sm text-foreground">{finding.exception}</p>
+          <p className="text-sm text-foreground">
+            {finding.exception}
+            {finding.exceptionLink && (
+              <>
+                {" "}
+                <a href={finding.exceptionLink} target="_blank" rel="noopener noreferrer" className="underline decoration-primary underline-offset-4 hover:decoration-2">
+                  How to install with compose
+                </a>
+              </>
+            )}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">It still needs an admin to accept it; the reason above is prefilled.</p>
         </Section>
       )}

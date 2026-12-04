@@ -3,7 +3,7 @@
 # Rampart: one image, linux/amd64 and linux/arm64.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.1.3 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.1.3 .
+#     --build-arg VERSION=0.2.0 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.2.0 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
@@ -13,8 +13,9 @@
 #   trivy    the scanner pinned in scripts/trivy.lock, checksum + Sigstore signature
 #            verified (cosign exists only here), for the target architecture.
 #   runtime  node (Alpine) + tini + docker CLI/compose + trivy + the two app trees.
-#            Runs as 1000:1000 on a read-only root filesystem; writes go to /tmp (tmpfs)
-#            and /data (volume).
+#            Runs as 1000:1000 (dropping root at start when started as root, see
+#            drop-privileges.sh) on a read-only root filesystem; writes go to /tmp
+#            (tmpfs) and /data (volume).
 
 ARG NODE_IMAGE=node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f
 ARG DOCKER_CLI_IMAGE=docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
@@ -78,14 +79,16 @@ ARG CREATED
 # Security fixes released after the base image was built (busybox, openssl…):
 # the base is pinned by digest, its packages are brought up to date at build time.
 # tini reaps every child (Trivy, docker compose) and forwards signals to node.
+# setpriv (util-linux) drops root at start (drop-privileges.sh); BusyBox's can't.
 # npm/npx/yarn and the base image's entrypoint script are not needed at runtime.
 RUN apk upgrade --no-cache \
- && apk add --no-cache tini=0.19.0-r3 \
+ && apk add --no-cache tini=0.19.0-r3 setpriv \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
            /usr/local/bin/docker-entrypoint.sh /opt/yarn* /root/.npm \
  && mkdir -p /data \
  && chown 1000:1000 /data && chmod 700 /data
 
+COPY --chmod=0755 docker/socket-proxy/drop-privileges.sh /usr/local/bin/drop-privileges
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=trivy /trivy /usr/local/bin/trivy
@@ -108,6 +111,7 @@ ENV NODE_ENV=production \
     TRIVY_BIN=/usr/local/bin/trivy
 
 LABEL rampart.self="true" \
+      rampart.component="app" \
       org.opencontainers.image.title="Rampart" \
       org.opencontainers.image.description="Docker management UI, secure by default. Hold the line." \
       org.opencontainers.image.source="${SOURCE}" \
@@ -117,11 +121,15 @@ LABEL rampart.self="true" \
       org.opencontainers.image.created="${CREATED}" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
-USER 1000:1000
+# No USER: the container starts as root only so drop-privileges can read the
+# Docker socket's group (`docker run -v /var/run/docker.sock:…`), then it runs
+# tini, the API and everything they spawn as 1000:1000 with that group, without
+# capabilities. compose.yml sets `user: "1000:1000"` (no socket there), and
+# drop-privileges then just execs tini.
 WORKDIR /app/api/apps/api
 VOLUME ["/data"]
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
-ENTRYPOINT ["/sbin/tini", "--"]
+  CMD ["/usr/local/bin/drop-privileges", "-q", "1000:1000", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+ENTRYPOINT ["/usr/local/bin/drop-privileges", "1000:1000", "/sbin/tini", "--"]
 CMD ["node", "dist/index.mjs"]

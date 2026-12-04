@@ -38,7 +38,19 @@ export function ComposeFindingList({ result }: { result: ComposeCheckResult }) {
                       <span className="truncate text-foreground">{f.title}</span>
                     </span>
                     <span className="break-words font-mono text-muted-foreground">{f.detail}</span>
-                    {f.exception && <span className="text-muted-foreground">Documented exception: {f.exception}</span>}
+                    {f.exception && (
+                      <span className="text-muted-foreground">
+                        Documented exception: {f.exception}
+                        {f.exceptionLink && (
+                          <>
+                            {" "}
+                            <a href={f.exceptionLink} target="_blank" rel="noopener noreferrer" className="text-foreground underline decoration-primary underline-offset-4">
+                              Compose install
+                            </a>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                   <span className="font-mono text-muted-foreground">{f.service}</span>
                 </button>

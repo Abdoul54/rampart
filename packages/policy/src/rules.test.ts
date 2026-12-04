@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { normalizeCompose } from "./compose.ts";
 import { evaluateCompose, evaluateComposeService, evaluateContainer, subjectOf } from "./evaluate.ts";
 import { RULES, RULES_BY_ID } from "./rules.ts";
-import type { ComposeContext, ContainerInspect } from "./types.ts";
+import type { ComposeContext, ContainerInspect, ContainerRuntime } from "./types.ts";
 
 /** Real `docker inspect` output (Docker 29), trimmed to the fields the rules read. */
 const fixture = (name: string): ContainerInspect =>
@@ -47,8 +47,8 @@ function service(patchYaml = "", opts: { env?: Record<string, string>; envFiles?
   return { project, service: s };
 }
 
-function containerHit(id: string, c: ContainerInspect) {
-  return evaluateContainer(c).find((r) => r.ruleId === id) ?? null;
+function containerHit(id: string, c: ContainerInspect, runtime: ContainerRuntime = {}) {
+  return evaluateContainer(c, undefined, runtime).find((r) => r.ruleId === id) ?? null;
 }
 function composeHit(id: string, patchYaml: string, ctx: ComposeContext = {}, opts: Parameters<typeof service>[1] = {}) {
   const { project, service: s } = service(patchYaml, opts);
@@ -170,6 +170,19 @@ describe("RP-C008 root", () => {
     expect(containerHit("RP-C008", inspect({ Config: { User: "root" } }))).not.toBeNull();
     expect(containerHit("RP-C008", inspect({ Config: { User: "1000:0" } }))).toBeNull();
     expect(containerHit("RP-C008", HARDENED)).toBeNull();
+  });
+  it("container: the observed main-process user wins over the configuration", () => {
+    // Starts as root, drops before the workload runs (Rampart's own images, gosu…).
+    expect(containerHit("RP-C008", fixture("plain"), { mainProcessUser: "nobody" })).toBeNull();
+    expect(containerHit("RP-C008", fixture("plain"), { mainProcessUser: "1000" })).toBeNull();
+    expect(containerHit("RP-C008", fixture("plain"), { mainProcessUser: "root" })?.detail).toBe("No user set: the image runs as root");
+    expect(containerHit("RP-C008", inspect({ Config: { User: "0:0" } }), { mainProcessUser: "0" })?.detail).toBe("user: 0:0");
+    // Configured non-root, but root at runtime.
+    expect(containerHit("RP-C008", HARDENED, { mainProcessUser: "root" })?.detail).toMatch(/but the main process runs as root$/);
+    // Unknown or blank observation: judged from the configuration.
+    expect(containerHit("RP-C008", fixture("plain"), { mainProcessUser: null })).not.toBeNull();
+    expect(containerHit("RP-C008", fixture("plain"), { mainProcessUser: " " })).not.toBeNull();
+    expect(containerHit("RP-C008", HARDENED, {})).toBeNull();
   });
   it("compose: explicit root, or no user and a known root image; unknown images aren't guessed", () => {
     expect(composeHit("RP-C008", "user: root")).not.toBeNull();

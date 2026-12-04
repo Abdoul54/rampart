@@ -123,6 +123,8 @@ export interface FakeContainerSpec {
   hostConfig?: Record<string, unknown>;
   /** Replaces the inspect's Mounts. */
   inspectMounts?: Json[];
+  /** User PID 1 runs as in `docker top` (default: `user`, or root when unset). null: PID 1 isn't listed. */
+  processUser?: string | null;
 }
 
 /** An in-memory Docker Engine: containers, recorded calls, injectable failures. */
@@ -230,6 +232,7 @@ export class FakeEngine {
       State: {
         Status: spec.state ?? "running",
         Running: (spec.state ?? "running") === "running",
+        Pid: (spec.state ?? "running") === "running" ? 4242 : 0,
         StartedAt: "2026-11-30T09:00:00Z",
         FinishedAt: "0001-01-01T00:00:00Z",
         ExitCode: 0,
@@ -306,6 +309,12 @@ export class FakeEngine {
         };
         return {
           inspect: async () => this.#inspect(this.#find(ref)),
+          top: async (o) => {
+            const { spec } = this.#find(ref);
+            this.calls.push({ id: spec.id, op: "top", opts: o });
+            const user = spec.processUser === undefined ? spec.user?.split(":")[0] || "root" : spec.processUser;
+            return { Titles: ["PID", "USER"], Processes: user === null ? [] : [["4242", user], ["4300", "nobody"]] };
+          },
           start: () => op("start"),
           stop: (o) => op("stop", o),
           restart: (o) => op("restart", o),

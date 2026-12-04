@@ -50,6 +50,8 @@ export interface DockerContainer {
   /** A stream when following, else the whole log as a Buffer (dockerode behaviour). */
   logs(opts: LogsOptions): Promise<NodeJS.ReadableStream | Buffer>;
   exec(opts: ExecCreateOptions): Promise<DockerExec>;
+  /** GET /containers/{id}/top: `ps` on the daemon's host, limited to the container's processes. */
+  top(opts: { ps_args?: string }): Promise<Json>;
 }
 
 /** Docker's prune/list filters: { dangling: ["true"] } (dockerode JSON-encodes them). */

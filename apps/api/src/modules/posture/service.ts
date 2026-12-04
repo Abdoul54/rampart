@@ -1,6 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { and, type Db, eq, type FindingRow, inArray, schema } from "@rampart/db";
-import { type ContainerInspect, documentedException, environmentScore, RULES_BY_ID, SELF_LABEL, SEVERITIES, scoreFindings, subjectOf } from "@rampart/policy";
+import {
+  COMPONENT_LABEL,
+  type ContainerInspect,
+  documentedException,
+  environmentScore,
+  exceptionFields as policyExceptionFields,
+  RULES_BY_ID,
+  SELF_LABEL,
+  SEVERITIES,
+  scoreFindings,
+  subjectOf,
+} from "@rampart/policy";
 import type {
   AcceptFindingInput,
   Actor,
@@ -19,7 +30,7 @@ import { errors } from "../../lib/errors.ts";
 import type { DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
-import type { EnvironmentState, PostureEvaluator } from "./evaluator.ts";
+import type { EnvironmentState, PostureEvaluator, SubjectState } from "./evaluator.ts";
 
 const DAY_MS = 86_400_000;
 const TOP_COUNT = 4;
@@ -38,6 +49,13 @@ export interface PostureActor {
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** Documented exceptions on Rampart's own containers (the subject's live state says which part, and whether it mounts the socket). */
+function exceptionFields(subject: SubjectState | undefined, ruleId: string) {
+  if (!subject?.isSelf) return policyExceptionFields(null);
+  const labels = { [SELF_LABEL]: "true", ...(subject.component ? { [COMPONENT_LABEL]: subject.component } : {}) };
+  return policyExceptionFields(documentedException(ruleId, labels, { directSocket: subject.violations.has("RP-C002") }));
+}
 
 function sortFindings<T extends { severity: FindingSeverity; status: FindingStatus; firstSeenAt: string }>(list: T[]): T[] {
   return list.sort(
@@ -101,7 +119,7 @@ export class PostureService {
       reason: row.reason,
       acceptedUntil: iso(row.acceptedUntil),
       containers: (live?.containers ?? []).map((c) => ({ id: c.id, name: c.name, state: c.state })),
-      exception: subject?.isSelf ? documentedException(row.ruleId, { [SELF_LABEL]: "true" }) : null,
+      ...exceptionFields(subject, row.ruleId),
       awaitingScan: Boolean(rule?.checkImage && !live && subject?.awaitingScan && (row.status === "open" || row.status === "accepted")),
     };
   }

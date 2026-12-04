@@ -184,6 +184,41 @@ describe("evaluation", () => {
     expect(f?.exception).toMatch(/socket proxy/);
   });
 
+  it("quick-try mode: the app with the raw socket gets exactly the documented findings, each with the compose link", async () => {
+    const { engine, evaluate, findings } = await setup();
+    // `docker run -d -p 9443:9443 -v /var/run/docker.sock:… -v rampart_data:/data lo119/rampart:0.2`:
+    // no user (it drops root itself), image healthcheck, no limits, writable root, no no-new-privileges.
+    engine.add({
+      name: "rampart",
+      image: "lo119/rampart:0.2",
+      user: "",
+      processUser: "1000",
+      healthcheck: ["CMD", "wget"],
+      labels: { "rampart.self": "true", "rampart.component": "app" },
+      inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: true }],
+    });
+    await evaluate();
+    const list = await findings();
+    expect(list.map((f) => f.ruleId).sort()).toEqual(["RP-C002", "RP-C009", "RP-C010", "RP-C012", "RP-C018"]);
+    for (const f of list) {
+      expect(f.exception, f.ruleId).toBe("Quick-try mode: fine for testing. For real servers, use the compose install.");
+      expect(f.exceptionLink, f.ruleId).toBe("https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended");
+    }
+  });
+
+  it("RP-C008 judges the user the main process runs as, and falls back to the configuration when it can't be seen", async () => {
+    const { engine, evaluate, find } = await setup();
+    engine.add({ name: "drops-root", ...HARDENED, user: "", processUser: "postgres" });
+    engine.add({ name: "stays-root", ...HARDENED, user: "", processUser: "root" });
+    engine.add({ name: "unseen", ...HARDENED, user: "", processUser: null });
+    engine.add({ name: "escalates", ...HARDENED, user: "1000", processUser: "root" });
+    await evaluate();
+    expect(await find("RP-C008", "drops-root")).toBeUndefined();
+    expect((await find("RP-C008", "stays-root"))?.detail).toBe("No user set: the image runs as root");
+    expect((await find("RP-C008", "unseen"))?.detail).toBe("No user set: the image runs as root");
+    expect((await find("RP-C008", "escalates"))?.detail).toBe("user: 1000, but the main process runs as root");
+  });
+
   it("records the error and changes nothing when Docker is unreachable", async () => {
     const { h, engine, a, evaluate, findings, req } = await setup();
     engine.add({ name: "web", ...HARDENED, privileged: true });

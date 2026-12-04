@@ -1,5 +1,5 @@
 import { RULES } from "./rules.ts";
-import type { ComposeContext, ComposeProject, ComposeService, ContainerInspect, ImageScanFacts, Rule, Severity, Subject } from "./types.ts";
+import type { ComposeContext, ComposeProject, ComposeService, ContainerInspect, ContainerRuntime, ImageScanFacts, Rule, Severity, Subject } from "./types.ts";
 
 export interface RuleResult {
   ruleId: string;
@@ -26,8 +26,11 @@ function run(rule: Rule, check: () => ReturnType<NonNullable<Rule["checkContaine
   return v ? { ruleId: rule.id, severity: v.severity ?? rule.severity, detail: v.detail } : null;
 }
 
-export function evaluateContainer(inspect: ContainerInspect, rules: readonly Rule[] = RULES): RuleResult[] {
-  return rules.flatMap((rule) => (rule.checkContainer ? [run(rule, () => rule.checkContainer?.(inspect) ?? null)] : [])).filter((r): r is RuleResult => r !== null);
+/** Container rules on inspect JSON, plus what was observed at runtime (`runtime`), if anything. */
+export function evaluateContainer(inspect: ContainerInspect, rules: readonly Rule[] = RULES, runtime: ContainerRuntime = {}): RuleResult[] {
+  return rules
+    .flatMap((rule) => (rule.checkContainer ? [run(rule, () => rule.checkContainer?.(inspect, runtime) ?? null)] : []))
+    .filter((r): r is RuleResult => r !== null);
 }
 
 /** Image rules (RP-I…) on the facts from the latest scan of an image. */
