@@ -11,7 +11,7 @@ Source, documentation and issues: **[github.com/Abdoul54/rampart](https://github
 Rampart runs with its recommended `compose.yml`: non-root, read-only root filesystem, no capabilities, and Docker reached through a socket proxy (`lo119/rampart-socket-proxy`) instead of the raw socket.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.2/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.3/compose.yml
 export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
 docker compose up -d
 docker compose logs rampart | grep -A2 'setup token'
@@ -25,8 +25,8 @@ Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/ra
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.1.2` | never | the release, as built at its tag |
-| `0.1.2-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
+| `0.1.3` | never | the release, as built at its tag |
+| `0.1.3-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
 | `0.1` | yes | the newest of the above: what `compose.yml` uses |
 
 There is no `latest`: Rampart's own posture rules flag it. Images are `linux/amd64` and `linux/arm64`.

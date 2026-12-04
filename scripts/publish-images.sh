@@ -49,8 +49,9 @@ remote_digest() {
 # an unreadable registry must never look like a free tag. A Docker Hub repository
 # must exist (create it as public by hand first), or pushing would create it with
 # the account's default privacy.
+UNKNOWN='name unknown|NAME_UNKNOWN|repository name not known'
 tags_of() { # <registry prefix> <image>
-  local out missing='name unknown|NAME_UNKNOWN|repository name not known'
+  local out missing=$UNKNOWN
   if out=$(skopeo list-tags "docker://$1/$2" 2>&1); then
     jq -r '(.Tags // [])[]' <<< "$out"
     return
@@ -60,11 +61,24 @@ tags_of() { # <registry prefix> <image>
     echo "[publish] $1/$2: no package yet" >&2
     return
   fi
+  # Docker Hub's registry also answers "name unknown" for a repository created on
+  # hub.docker.com that was never pushed to. The Hub API tells the two apart: it's
+  # "no tags yet" only if the repository exists and is public.
+  if [[ "$1" == docker.io/* ]] && grep -qiE "$UNKNOWN" <<< "$out" && hub_public "${1#docker.io/}" "$2"; then
+    echo "[publish] $1/$2: public repository, nothing pushed yet" >&2
+    return
+  fi
   echo "$out" >&2
   if [[ "$1" == docker.io/* ]]; then
     echo "::error::Can't list $1/$2: does the Docker Hub repository exist (public), and can DOCKERHUB_USERNAME push to it?" >&2
   fi
   return 1
+}
+
+# Whether hub.docker.com/r/<namespace>/<repo> exists and is public (anonymous Hub API).
+hub_public() {
+  curl -fsS --proto '=https' --max-time 30 "https://hub.docker.com/v2/namespaces/$1/repositories/$2" 2> /dev/null \
+    | jq -e '.is_private == false' > /dev/null 2>&1
 }
 
 cmd_push() {
