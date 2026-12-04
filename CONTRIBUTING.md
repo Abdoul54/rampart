@@ -40,19 +40,21 @@ Every third-party action is pinned by full commit SHA with its version as a comm
 
 Maintainers only.
 
-1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json` and `apps/web/package.json`. For a new minor version, also bump the tags in `compose.yml`, which `dogfood.test.ts` checks. Merge to `main`.
+1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json` and `apps/web/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md` and `docker/socket-proxy/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml`, which `dogfood.test.ts` checks. Merge to `main`.
 2. Tag the merge commit on `main` and push the tag:
    ```sh
    git tag -s v0.1.1 -m "Rampart 0.1.1" && git push origin v0.1.1
    ```
-3. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, pushes them to GHCR, signs them with cosign (keyless), attaches provenance and SBOM attestations, moves the minor tag, and creates the GitHub Release.
+3. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, and pushes them to Docker Hub and GHCR (`scripts/publish-images.sh`; it checks both registries serve the same digest). It then signs them with cosign (keyless) in both registries, attaches provenance and SBOM attestations, moves the minor tag in both, updates the Docker Hub descriptions from the `DOCKERHUB.md` files, and creates the GitHub Release.
+
+   The `publish` job runs in the `release` environment and needs two environment secrets: `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write scope). It fails before pushing anything if either is missing. If a run stops half-way (one registry pushed, not the other), use "Re-run failed jobs": a tag that already holds the same digest is accepted, any other digest is refused.
 
 ### Image tags
 
 | Tag | Moves? |
 | --- | --- |
-| `0.1.0` | Never: the release as built at the tag |
-| `0.1.0-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
+| `0.1.1` | Never: the release as built at the tag |
+| `0.1.1-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
 | `0.1` | Yes: the newest of the above for the newest patch. Docs and `compose.yml` use it |
 
 There is no `:latest`: Rampart's own posture rules flag it.

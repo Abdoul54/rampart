@@ -9,7 +9,10 @@
 #
 # The bytes that are gated are the bytes that ship: `build` writes both multi-arch
 # images to OCI archives, `gate` runs scripts/dogfood.sh on their amd64 variant, and
-# `publish` copies the same archives to GHCR with their digests preserved.
+# `publish` copies the same archives to Docker Hub (docker.io/abdoul54, the primary
+# address) and GHCR (ghcr.io/abdoul54, a mirror) with their digests preserved, so an
+# image has the same digest, signatures and attestations in both
+# (scripts/publish-images.sh).
 #
 # Tags (never :latest, which Rampart's own posture flags):
 #   X.Y.Z       immutable, the release as built at the tag
@@ -37,6 +40,7 @@ env:
   DO_NOT_TRACK: "1"
   TURBO_TELEMETRY_DISABLED: "1"
   NEXT_TELEMETRY_DISABLED: "1"
+  DOCKERHUB_NAMESPACE: abdoul54
 
 jobs:
   meta:
@@ -210,8 +214,8 @@ jobs:
     timeout-minutes: 30
     environment: release
     permissions:
-      contents: read # scripts/install-trivy.sh
-      packages: write # push images, signatures and attestations to GHCR
+      contents: read # scripts/install-trivy.sh, publish-images.sh, DOCKERHUB.md
+      packages: write # push images, signatures and attestations to GHCR (Docker Hub: secrets)
       id-token: write # keyless signing (Fulcio certificate from GitHub OIDC)
       attestations: write # provenance and SBOM attestations
     outputs:
@@ -219,6 +223,19 @@ jobs:
       rampart: ${{ steps.push.outputs.rampart }}
       proxy: ${{ steps.push.outputs.proxy }}
     steps:
+      # Before anything is pushed: a release must reach both registries or neither.
+      - name: Check the Docker Hub secrets (release environment)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          missing=""
+          [ -n "$DOCKERHUB_USERNAME" ] || missing="$missing DOCKERHUB_USERNAME"
+          [ -n "$DOCKERHUB_TOKEN" ] || missing="$missing DOCKERHUB_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secret(s) in the 'release' environment:$missing (Settings → Environments → release → Environment secrets). Nothing was pushed."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -233,65 +250,30 @@ jobs:
         with:
           name: images
           path: ${{ runner.temp }}/images
-      - name: Log in to GHCR
+      # cosign writes the Docker config, which skopeo and Trivy read as well.
+      # Passwords go in on stdin (printf is a builtin: never on a command line).
+      - name: Log in to GHCR and Docker Hub
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - id: push
-        name: Push (digests preserved), sign, SBOMs
-        env:
-          PREFIX: ${{ needs.meta.outputs.prefix }}
-          VERSION: ${{ needs.meta.outputs.version }}
-          REBUILD: ${{ needs.meta.outputs.rebuild }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
-          fail() { echo "::error::$*"; exit 1; }
-          dir=$RUNNER_TEMP/images
-          # Existing tags; empty only if the package doesn't exist yet (first release:
-          # GHCR answers "name unknown", or 403 for the token request). Any other error
-          # (network, 5xx) aborts: an unreadable registry must never look like a free tag.
-          # A rebuild needs the package to exist, so there a 403 aborts too.
-          missing='name unknown|NAME_UNKNOWN|repository name not known'
-          [ "$REBUILD" = true ] || missing="$missing|Requesting bearer token: invalid status code from registry 403"
-          tags_of() {
-            local out
-            if out=$(skopeo list-tags "docker://$1" 2>&1); then jq -r '(.Tags // [])[]' <<< "$out"
-            elif grep -qiE "$missing" <<< "$out"; then echo "$1: no package yet" >&2
-            else echo "$out" >&2; return 1; fi
-          }
-          rampart_tags=$(tags_of "$PREFIX/rampart")
-          proxy_tags=$(tags_of "$PREFIX/rampart-socket-proxy")
-          if [ "$REBUILD" = true ]; then
-            last=$(printf '%s\n%s\n' "$rampart_tags" "$proxy_tags" | sed -n "s/^${VERSION//./\\.}-r\([0-9]*\)$/\1/p" | sort -n | tail -n1)
-            primary=$VERSION-r$(( ${last:-0} + 1 ))
-          else
-            primary=$VERSION
-          fi
-          if printf '%s\n%s\n' "$rampart_tags" "$proxy_tags" | grep -qxF "$primary"; then
-            fail ":$primary exists: tags are immutable (if an earlier run failed half-way, delete that package version by hand first)"
-          fi
-          echo "primary=$primary" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/sbom"
-          for img in rampart rampart-socket-proxy; do
-            expected=$(awk -v f="$img.tar" '$1 == f { print $2 }' "$dir/digests.txt")
-            skopeo copy --all --preserve-digests --digestfile "$dir/$img.pushed" \
-              "oci-archive:$dir/$img.tar" "docker://$PREFIX/$img:$primary"
-            digest=$(cat "$dir/$img.pushed")
-            [ "$digest" = "$expected" ] || fail "$img: pushed $digest, gated $expected"
-            cosign sign --yes --recursive "$PREFIX/$img@$digest"
-            key=$([ "$img" = rampart ] && echo rampart || echo proxy)
-            echo "$key=$digest" >> "$GITHUB_OUTPUT"
-            echo "${key}_digest=$digest" >> "$GITHUB_ENV"
-            skopeo inspect --raw "docker://$PREFIX/$img@$digest" \
-              | jq -r '.manifests[] | select(.platform.os == "linux") | "\(.platform.architecture) \(.digest)"' \
-              | while read -r arch pdigest; do
-                  echo "${key}_${arch}=$pdigest" >> "$GITHUB_ENV"
-                  "$TRIVY" image --quiet --skip-version-check --image-src remote --format spdx-json \
-                    --output "$RUNNER_TEMP/sbom/$img-$arch.spdx.json" "$PREFIX/$img@$pdigest"
-                done
-          done
-          ls -la "$RUNNER_TEMP/sbom"
+          printf '%s' "$GH_TOKEN" | cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$DOCKERHUB_TOKEN" | cosign login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+      - id: push
+        name: Push to both registries (digests preserved), check, sign, SBOMs
+        env:
+          REGISTRIES: ${{ needs.meta.outputs.prefix }} docker.io/${{ env.DOCKERHUB_NAMESPACE }}
+          IMAGES_DIR: ${{ runner.temp }}/images
+          SBOM_DIR: ${{ runner.temp }}/sbom
+          VERSION: ${{ needs.meta.outputs.version }}
+          REBUILD: ${{ needs.meta.outputs.rebuild }}
+        run: scripts/publish-images.sh push
 
+      # Attestations live in GitHub (and next to the GHCR image), keyed by digest:
+      # the digests are identical on Docker Hub, so `gh attestation verify
+      # oci://docker.io/…` finds them too.
       # Provenance (SLSA, generated from this run) on each image index.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -336,28 +318,42 @@ jobs:
           create-storage-record: false
 
       # Last, so the floating tag never points at an unsigned image.
-      - name: Move the floating minor tag
+      - name: Move the floating minor tag (both registries)
         env:
-          PREFIX: ${{ needs.meta.outputs.prefix }}
+          REGISTRIES: ${{ needs.meta.outputs.prefix }} docker.io/${{ env.DOCKERHUB_NAMESPACE }}
+          IMAGES_DIR: ${{ runner.temp }}/images
           MINOR: ${{ needs.meta.outputs.minor }}
           PRIMARY: ${{ steps.push.outputs.primary }}
           LATEST_IN_MINOR: ${{ needs.meta.outputs.latest_in_minor }}
         run: |
           set -euo pipefail
           {
-            echo "### Published"
-            echo "| Image | Tag | Digest |"
-            echo "| --- | --- | --- |"
-            echo "| \`$PREFIX/rampart\` | \`$PRIMARY\` | \`$rampart_digest\` |"
-            echo "| \`$PREFIX/rampart-socket-proxy\` | \`$PRIMARY\` | \`$proxy_digest\` |"
+            echo "### Published :$PRIMARY"
+            echo "| Image | Digest |"
+            echo "| --- | --- |"
+            for reg in $REGISTRIES; do
+              echo "| \`$reg/rampart:$PRIMARY\` | \`$rampart_digest\` |"
+              echo "| \`$reg/rampart-socket-proxy:$PRIMARY\` | \`$proxy_digest\` |"
+            done
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$LATEST_IN_MINOR" != true ]; then
             echo "Not the newest patch of $MINOR: :$MINOR not moved." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          skopeo copy --all --preserve-digests "docker://$PREFIX/rampart@$rampart_digest" "docker://$PREFIX/rampart:$MINOR"
-          skopeo copy --all --preserve-digests "docker://$PREFIX/rampart-socket-proxy@$proxy_digest" "docker://$PREFIX/rampart-socket-proxy:$MINOR"
-          echo ":$MINOR now points to $PRIMARY." | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/publish-images.sh move-minor
+          echo ":$MINOR now points to $PRIMARY in both registries." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Cosmetic, and Docker Hub's update call is undocumented: warnings only.
+      - name: Docker Hub descriptions (DOCKERHUB.md)
+        if: needs.meta.outputs.rebuild != 'true'
+        continue-on-error: true
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          scripts/dockerhub-description.sh \
+            "$DOCKERHUB_NAMESPACE/rampart=DOCKERHUB.md" \
+            "$DOCKERHUB_NAMESPACE/rampart-socket-proxy=docker/socket-proxy/DOCKERHUB.md"
 
   github-release:
     needs: [meta, publish]
@@ -377,7 +373,7 @@ jobs:
       - name: Release notes (conventional commits + verify section)
         env:
           TAG: ${{ needs.meta.outputs.tag }}
-          PREFIX: ${{ needs.meta.outputs.prefix }}
+          REGISTRIES: docker.io/${{ env.DOCKERHUB_NAMESPACE }} ${{ needs.meta.outputs.prefix }}
           RAMPART_DIGEST: ${{ needs.publish.outputs.rampart }}
           PROXY_DIGEST: ${{ needs.publish.outputs.proxy }}
         run: node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"

@@ -8,16 +8,19 @@
 #
 #   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 #
-# Images use the floating minor tag (0.1): it moves to each patch release and to
-# the weekly rebuilds that pick up Alpine fixes, so `docker compose pull` keeps
-# you patched. Pin an immutable tag (0.1.0, 0.1.0-r1) or a digest to freeze it;
-# never :latest (Rampart's own posture flags it). RAMPART_IMAGE and
-# RAMPART_PROXY_IMAGE override them, e.g. for local builds.
+# Images come from Docker Hub and use the floating minor tag (0.1): it moves to
+# each patch release and to the weekly rebuilds that pick up Alpine fixes, so
+# `docker compose pull` keeps you patched. Pin an immutable tag (0.1.1, 0.1.1-r1)
+# or a digest to freeze it; never :latest (Rampart's own posture flags it).
+# GHCR serves identical images (same digests and signatures): hit a Docker Hub
+# rate limit? Set RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.1 and
+# RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.1. Those two
+# variables also override the images for local builds.
 name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-ghcr.io/abdoul54/rampart:0.1}
+    image: ${RAMPART_IMAGE:-docker.io/abdoul54/rampart:0.1}
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -55,7 +58,7 @@ services:
   socket-proxy:
     # tecnativa/docker-socket-proxy rebuilt with current Alpine fixes on every
     # Rampart release (docker/socket-proxy/Dockerfile); same configuration.
-    image: ${RAMPART_PROXY_IMAGE:-ghcr.io/abdoul54/rampart-socket-proxy:0.1}
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/abdoul54/rampart-socket-proxy:0.1}
     # Unprivileged, with the socket's group: it can reach Docker and nothing else.
     user: "65534:65534"
     group_add:
