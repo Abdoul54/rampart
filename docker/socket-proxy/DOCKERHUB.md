@@ -11,12 +11,12 @@ It is the one container in Rampart's deployment that mounts the Docker socket, r
 It isn't meant to be run on its own. Rampart's recommended [`compose.yml`](https://github.com/Abdoul54/rampart/blob/main/compose.yml) runs it with the right allow-list, a read-only filesystem, no capabilities and an internal network:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.2/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.3/compose.yml
 export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
 docker compose up -d
 ```
 
-Tags follow Rampart's: `0.1.2` (immutable), `0.1.2-rN` (weekly rebuilds), `0.1` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.1`.
+Tags follow Rampart's: `0.1.3` (immutable), `0.1.3-rN` (weekly rebuilds), `0.1` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.1`.
 
 ## Verify the image
 

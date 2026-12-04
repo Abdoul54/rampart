@@ -10,7 +10,7 @@
 #
 # Images come from Docker Hub and use the floating minor tag (0.1): it moves to
 # each patch release and to the weekly rebuilds that pick up Alpine fixes, so
-# `docker compose pull` keeps you patched. Pin an immutable tag (0.1.2, 0.1.2-r1)
+# `docker compose pull` keeps you patched. Pin an immutable tag (0.1.3, 0.1.3-r1)
 # or a digest to freeze it; never :latest (Rampart's own posture flags it).
 # GHCR serves identical images (same digests and signatures): hit a Docker Hub
 # rate limit? Set RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.1 and

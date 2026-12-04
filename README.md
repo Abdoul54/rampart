@@ -20,7 +20,7 @@ Open-source Docker management UI focused on DevSecOps. Secure by default: it sho
 Rampart ships as one image on Docker Hub ([`docker.io/lo119/rampart`](https://hub.docker.com/r/lo119/rampart), `linux/amd64` and `linux/arm64`) and runs with the recommended [compose.yml](compose.yml): non-root, read-only root filesystem, no capabilities, and Docker reached through a socket proxy ([`docker.io/lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy)) instead of the raw socket. Both images are signed: [verify them](#verify-the-image) before you run them.
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.2/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.3/compose.yml
 export DOCKER_GID=$(stat -c %g /var/run/docker.sock)   # the group that owns the Docker socket
 docker compose up -d
 docker compose logs rampart | grep -A2 'setup token'  # one-time token, printed until the admin exists
@@ -31,7 +31,7 @@ docker compose logs rampart | grep -A2 'setup token'  # one-time token, printed 
 
 Open http://localhost:3000/setup, paste the token and create the first admin. To serve it on another URL, set `RAMPART_URL` (for example `RAMPART_URL=https://rampart.example.com`, behind your TLS proxy) before `docker compose up -d`.
 
-`compose.yml` uses the `0.1` tags, which follow 0.1.x patch releases and the weekly rebuilds that pick up Alpine security fixes. To freeze a version, use an immutable tag (`0.1.2`, `0.1.2-r1`) or a digest instead (see [Image tags](#image-tags)). There is no `:latest`: Rampart's own posture rules flag it.
+`compose.yml` uses the `0.1` tags, which follow 0.1.x patch releases and the weekly rebuilds that pick up Alpine security fixes. To freeze a version, use an immutable tag (`0.1.3`, `0.1.3-r1`) or a digest instead (see [Image tags](#image-tags)). There is no `:latest`: Rampart's own posture rules flag it.
 
 Everything Rampart keeps is in the `rampart-data` volume (`/data`): the SQLite database, the generated auth secret, stack working folders and the Trivy databases. Docker itself stays the source of truth for containers, images, volumes and networks.
 
@@ -77,8 +77,8 @@ With cosign v3, for one release, from Docker Hub or from GHCR:
 
 ```sh
 for image in docker.io/lo119/rampart ghcr.io/abdoul54/rampart; do
-  cosign verify "$image:0.1.2" \
-    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.1.2 \
+  cosign verify "$image:0.1.3" \
+    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.1.3 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
@@ -110,8 +110,8 @@ gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --r
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.1.2` | never | the release, as built at its tag |
-| `0.1.2-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
+| `0.1.3` | never | the release, as built at its tag |
+| `0.1.3-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
 | `0.1` | yes | the newest of the above for the newest 0.1.x patch: what `compose.yml` uses |
 
 There is no `:latest`. See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
@@ -130,8 +130,8 @@ Official images come from the release workflow. To build your own:
 ```sh
 docker buildx create --name rampart-builder --driver docker-container --bootstrap   # once
 docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.1.2 --build-arg REVISION=$(git rev-parse HEAD) \
-  -t <your-registry>/rampart:0.1.2 --push .
+  --build-arg VERSION=0.1.3 --build-arg REVISION=$(git rev-parse HEAD) \
+  -t <your-registry>/rampart:0.1.3 --push .
 ```
 
 Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).

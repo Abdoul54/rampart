@@ -2,7 +2,7 @@
 // tag, grouped, then the published images and how to verify them. Used by
 // release.yml (github-release job); no dependencies, git only (no shell).
 //
-//   TAG=v0.1.2 REGISTRIES="docker.io/lo119 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
+//   TAG=v0.1.3 REGISTRIES="docker.io/lo119 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
 //   GITHUB_REPOSITORY=Abdoul54/rampart node scripts/release-notes.mjs
 //
 // TO=<ref> reads commits up to another ref (e.g. HEAD before the tag exists).

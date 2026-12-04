@@ -10,7 +10,7 @@
 # upstream's, unchanged (CONTAINERS=1, POST=1… in compose.yml).
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.1.2 -t docker.io/lo119/rampart-socket-proxy:0.1.2 docker/socket-proxy
+#     --build-arg VERSION=0.1.3 -t docker.io/lo119/rampart-socket-proxy:0.1.3 docker/socket-proxy
 ARG BASE_IMAGE=tecnativa/docker-socket-proxy:3.4@sha256:027f9fa5ee70be5836eeaa10ce889d7a83f34a8db16a7f412818b92997e0beab
 FROM ${BASE_IMAGE}
 ARG VERSION=0.0.0-dev

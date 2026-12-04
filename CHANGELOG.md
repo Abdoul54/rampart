@@ -4,7 +4,15 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.1.3 (2026-12-04)
+
+### Fixed
+
+- Releases publish to Docker Hub repositories that were created on hub.docker.com but have no images yet. Docker Hub's registry reports those as unknown, like missing repositories, so the release now asks the Hub API whether the repository exists and is public. A missing or private repository still stops the release before anything is pushed.
+
 ## 0.1.2 (2026-12-04)
+
+> **Not published.** The release stopped before pushing anything: `lo119/rampart` existed on Docker Hub but had no images yet, and the release took that as a missing repository. 0.1.2 has no images in either registry and no GitHub Release. Its changes ship in 0.1.3.
 
 ### Fixed
 
@@ -12,7 +20,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## 0.1.1 (2026-12-04)
 
-> **Not published to Docker Hub.** The release used the wrong Docker Hub namespace (`abdoul54` instead of `lo119`) and stopped before pushing anything, so 0.1.1 has no images in either registry and no GitHub Release. Its changes ship in 0.1.2.
+> **Not published to Docker Hub.** The release used the wrong Docker Hub namespace (`abdoul54` instead of `lo119`) and stopped before pushing anything, so 0.1.1 has no images in either registry and no GitHub Release. Its changes ship in 0.1.3.
 
 ### Added
 
