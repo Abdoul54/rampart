@@ -178,8 +178,11 @@ describe("require 2FA for admins", () => {
     expect((await api(cookie, `/environments/${env.id}/containers`)).status).toBe(403);
     expect((await json(await api(cookie, "/me"))).twoFactor.blocked).toBe(true);
     expect((await api(cookie, "/me/sessions")).status).toBe(200);
-    // (Keep the session itself valid on the test clock: only the 2FA block should close the socket.)
-    h.db.update(schema.sessions).set({ expiresAt: new Date(h.clock.now + HOUR) }).run();
+    // (Keep the session itself valid, so only the 2FA block closes the socket. Valid on both
+    // clocks: the socket registry reads the test clock, Better Auth's session lookup the real
+    // one. The test clock is fixed in the past, so `clock.now + HOUR` alone expired for real
+    // on 2026-12-04 13:00 UTC and the upgrade got 401.)
+    h.db.update(schema.sessions).set({ expiresAt: new Date(Math.max(h.clock.now, Date.now()) + HOUR) }).run();
     h.sockets.revalidate();
     if (!("closed" in socket)) throw new Error("socket did not open");
     expect((await socket.closed).code).toBe(WS_CLOSE.permissionRevoked);
