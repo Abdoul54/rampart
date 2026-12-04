@@ -15,7 +15,7 @@ export default async function SetupPage() {
     <>
       <AuthHeading
         title="Set up Rampart"
-        description="Create the first admin account. You need the setup token printed in the API logs."
+        description="Create the first admin account. Open the setup link from Rampart's logs (docker logs rampart), or paste its token."
       />
       <SetupForm />
     </>
