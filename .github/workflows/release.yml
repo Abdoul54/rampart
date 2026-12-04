@@ -9,7 +9,7 @@
 #
 # The bytes that are gated are the bytes that ship: `build` writes both multi-arch
 # images to OCI archives, `gate` runs scripts/dogfood.sh on their amd64 variant, and
-# `publish` copies the same archives to Docker Hub (docker.io/abdoul54, the primary
+# `publish` copies the same archives to Docker Hub (docker.io/lo119, the primary
 # address) and GHCR (ghcr.io/abdoul54, a mirror) with their digests preserved, so an
 # image has the same digest, signatures and attestations in both
 # (scripts/publish-images.sh).
@@ -40,7 +40,7 @@ env:
   DO_NOT_TRACK: "1"
   TURBO_TELEMETRY_DISABLED: "1"
   NEXT_TELEMETRY_DISABLED: "1"
-  DOCKERHUB_NAMESPACE: abdoul54
+  DOCKERHUB_NAMESPACE: lo119
 
 jobs:
   meta:
@@ -372,11 +372,19 @@ jobs:
           install: "false"
       - name: Release notes (conventional commits + verify section)
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.meta.outputs.tag }}
           REGISTRIES: docker.io/${{ env.DOCKERHUB_NAMESPACE }} ${{ needs.meta.outputs.prefix }}
           RAMPART_DIGEST: ${{ needs.publish.outputs.rampart }}
           PROXY_DIGEST: ${{ needs.publish.outputs.proxy }}
-        run: node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+        run: |
+          set -euo pipefail
+          # Commits since the previous published release (a tag whose release failed,
+          # like v0.1.1, would otherwise hide its commits), if it is an ancestor.
+          since=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)
+          if [ -n "$since" ] && git merge-base --is-ancestor "$since" "$TAG"; then export SINCE=$since; fi
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
       - name: gh release create
         env:
           GH_TOKEN: ${{ github.token }}

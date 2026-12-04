@@ -5,7 +5,7 @@
 #   scripts/publish-images.sh move-minor    point X.Y at the pushed digests
 #
 # Environment:
-#   REGISTRIES   space-separated prefixes, e.g. "ghcr.io/abdoul54 docker.io/abdoul54".
+#   REGISTRIES   space-separated prefixes, e.g. "ghcr.io/abdoul54 docker.io/lo119".
 #                The first one is read for SBOMs (GHCR: no Docker Hub pull limits).
 #   IMAGES_DIR   the build job's archives: <image>.tar and digests.txt ("<image>.tar sha256:…")
 #   VERSION      X.Y.Z;  REBUILD  true|false;  MINOR  X.Y (move-minor)
