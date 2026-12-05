@@ -4,25 +4,25 @@
 
 The Docker socket proxy that [Rampart](https://hub.docker.com/r/lo119/rampart) talks to: [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) (HAProxy), pinned by digest and rebuilt with every Rampart release and weekly with current Alpine security fixes. Its configuration is upstream's, unchanged.
 
-It is the one container in Rampart's deployment that mounts the Docker socket, read-only and as an unprivileged user. It allows only the Docker API sections Rampart uses (containers, images, networks, volumes, events, exec…) and refuses the rest (build, swarm, secrets, configs, plugins, auth).
+It is the one container in Rampart's deployment that mounts the Docker socket. It starts as root only to read the socket's group, then runs HAProxy as `nobody` with that group, no capabilities and no-new-privileges: no `DOCKER_GID` to look up. It allows only the Docker API sections Rampart uses (containers, images, networks, volumes, events, exec…) and refuses the rest (build, swarm, secrets, configs, plugins, auth).
 
 ## Use it through Rampart's compose.yml
 
-It isn't meant to be run on its own. Rampart's recommended [`compose.yml`](https://github.com/Abdoul54/rampart/blob/main/compose.yml) runs it with the right allow-list, a read-only filesystem, no capabilities and an internal network:
+It isn't meant to be run on its own. Rampart's recommended [`compose.yml`](https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended) runs it with the right allow-list, a read-only filesystem, only the SETUID and SETGID capabilities it needs to drop root, and an internal network:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.1.3/compose.yml
-export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.2.0/compose.yml
 docker compose up -d
+docker compose logs rampart    # the setup link
 ```
 
-Tags follow Rampart's: `0.1.3` (immutable), `0.1.3-rN` (weekly rebuilds), `0.1` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.1`.
+Tags follow Rampart's: `0.2.0` (immutable), `0.2.0-rN` (weekly rebuilds), `0.2` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.2`.
 
 ## Verify the image
 
 ```sh
-cosign verify docker.io/lo119/rampart-socket-proxy:0.1 \
-  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.1\.[0-9]+$' \
+cosign verify docker.io/lo119/rampart-socket-proxy:0.2 \
+  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.2\.[0-9]+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

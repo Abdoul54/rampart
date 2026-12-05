@@ -4,6 +4,36 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.2.0 (2026-12-05)
+
+Installing Rampart takes one command, with nothing to configure.
+
+### Upgrading from 0.1
+
+- **Tags `0.1` and `0.1.x` stay on 0.1.** Nothing changes until you switch to `0.2`: in `compose.yml` (or download the new one), or in your `docker run` command. Your `rampart-data` volume is kept as is.
+- **Rampart now serves HTTPS on port 9443**, with a self-signed certificate generated on first start (`/data/certs`), or yours (`/data/certs/cert.pem` + `key.pem`, or `RAMPART_TLS_CERT`/`RAMPART_TLS_KEY`). Port 3000 now listens only inside the container. Publish `9443:9443`, or set `RAMPART_HTTP_PORT=3000` to keep plain HTTP behind a reverse proxy.
+- **`DOCKER_GID` is gone.** The socket proxy reads the socket's group itself. Remove `DOCKER_GID` from your environment and `group_add` from your compose file.
+- **`RAMPART_URL` is gone, and `BETTER_AUTH_URL` is optional.** Without it, Rampart accepts requests from the origin they were sent to (same-origin), wherever it is reached from.
+- **Session cookies are `Secure` on HTTPS**, so everyone signs in once more after the upgrade.
+
+### Added
+
+- Quick try with one `docker run`, Docker socket mounted. Rampart detects it, shows a persistent "Quick-try mode" banner, and Posture flags its own container (RP-C002, RP-C009, RP-C010, RP-C012, RP-C018) with a note and a link to the compose install.
+- HTTPS by default on 9443: an ECDSA P-256 self-signed certificate valid 397 days, renewed 30 days before it expires, and reloaded without a restart when you replace the files.
+- First run prints a ready-to-open setup link, `https://<host>:9443/setup#token=…`. The token is in the URL fragment, so no proxy or access log sees it. The host is guessed from Docker (and the published port), and a hint is printed when it is a guess.
+- `rampart.component` label (`app`, `socket-proxy`) on both images, used to match the documented exceptions.
+
+### Changed
+
+- Both images start as root only to read the Docker socket's group, then drop to an unprivileged user with that group (`setpriv`: no capabilities, no-new-privileges) before running anything else. The app image no longer sets `USER`; the recommended `compose.yml` still runs it as `1000:1000`.
+- RP-C008 (runs as root) now looks at the user the main process actually runs as (`docker top`), not only the configured `User`, for every container. A container that starts as root and drops it passes; one configured with a user but running as root is flagged.
+- `compose.yml` is shorter, needs no environment variables, and is shown in full in the README.
+- The dogfood gate runs both install modes: the compose install (only the socket-proxy exception) and the exact quick-try command (exactly its five findings). It also checks each process's user, groups, capabilities and no-new-privileges flag, and checks the TLS handshake with curl and `openssl s_client`.
+
+### Security
+
+- Better Auth's origin and CSRF checks are explicitly on, including in tests (they were skipped under `NODE_ENV=test`).
+
 ## 0.1.3 (2026-12-04)
 
 ### Fixed
