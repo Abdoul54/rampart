@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { normalizeCompose } from "./compose.ts";
 import { evaluateCompose } from "./evaluate.ts";
-import { COMPOSE_INSTALL_URL, documentedException, QUICK_TRY_NOTE, QUICK_TRY_RULES } from "./exceptions.ts";
+import { COMPOSE_INSTALL_URL, documentedException, QUICK_TRY_NOTE, QUICK_TRY_RULES, selfComponent } from "./exceptions.ts";
 import { RULES_BY_ID } from "./rules.ts";
 
 /**
@@ -53,22 +53,22 @@ describe("dogfood: the recommended compose.yml", () => {
     expect(found.map(({ service, ruleId }) => ({ service, ruleId }))).toEqual(ALLOWED);
   });
 
-  it("the exception is documented, with its reason, on Rampart's own containers only", () => {
+  it("the exception is documented, with its reason, only for a verified socket proxy, and exempts only RP-C002", () => {
     const proxy = project.services.find((s) => s.name === "socket-proxy");
-    expect(documentedException("RP-C002", proxy?.labels)?.reason).toMatch(/socket proxy/);
-    expect(documentedException("RP-C002", { "rampart.self": "true", "rampart.component": "socket-proxy" })?.reason).toMatch(/socket proxy/);
-    expect(documentedException("RP-C002", {})).toBeNull();
-    expect(documentedException("RP-C001", proxy?.labels)).toBeNull();
+    expect(selfComponent(proxy?.labels)).toBe("socket-proxy");
+    const e = documentedException("RP-C002", "socket-proxy");
+    expect(e?.reason).toMatch(/socket proxy/);
+    expect(e?.exempt).toBe(true);
+    expect(documentedException("RP-C002", null)).toBeNull();
+    expect(documentedException("RP-C001", "socket-proxy")).toBeNull();
   });
 });
 
 describe("dogfood: quick-try mode (docker run with the socket)", () => {
-  const app = { "rampart.self": "true", "rampart.component": "app" };
-
-  it("notes each expected finding on the app, with a link to the compose install", () => {
+  it("notes each expected finding on the app, with a link to the compose install, without exempting it", () => {
     for (const ruleId of QUICK_TRY_RULES) {
       expect(RULES_BY_ID.get(ruleId), ruleId).toBeDefined();
-      expect(documentedException(ruleId, app, { directSocket: true })).toEqual({ reason: QUICK_TRY_NOTE, link: COMPOSE_INSTALL_URL });
+      expect(documentedException(ruleId, "app", { directSocket: true })).toEqual({ reason: QUICK_TRY_NOTE, link: COMPOSE_INSTALL_URL, exempt: false });
     }
     expect(QUICK_TRY_NOTE).toBe("Quick-try mode: fine for testing. For real servers, use the compose install.");
   });
@@ -78,10 +78,10 @@ describe("dogfood: quick-try mode (docker run with the socket)", () => {
   });
 
   it("notes nothing else, and nothing when the app doesn't mount the socket", () => {
-    expect(documentedException("RP-C008", app, { directSocket: true })).toBeNull();
-    expect(documentedException("RP-C009", app)).toBeNull();
-    expect(documentedException("RP-C002", { ...app, "rampart.self": "false" }, { directSocket: true })).toBeNull();
-    expect(documentedException("RP-C009", { "rampart.self": "true", "rampart.component": "socket-proxy" }, { directSocket: true })).toBeNull();
+    expect(documentedException("RP-C008", "app", { directSocket: true })).toBeNull();
+    expect(documentedException("RP-C009", "app")).toBeNull();
+    expect(documentedException("RP-C002", null, { directSocket: true })).toBeNull();
+    expect(documentedException("RP-C009", "socket-proxy", { directSocket: true })).toBeNull();
   });
 });
 

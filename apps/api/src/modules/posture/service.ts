@@ -50,11 +50,9 @@ export interface PostureActor {
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/** Documented exceptions on Rampart's own containers (the subject's live state says which part, and whether it mounts the socket). */
+/** Documented exceptions on Rampart's own containers: the subject's *verified* component says which part, its findings whether it mounts the socket. */
 function exceptionFields(subject: SubjectState | undefined, ruleId: string) {
-  if (!subject?.isSelf) return policyExceptionFields(null);
-  const labels = { [SELF_LABEL]: "true", ...(subject.component ? { [COMPONENT_LABEL]: subject.component } : {}) };
-  return policyExceptionFields(documentedException(ruleId, labels, { directSocket: subject.violations.has("RP-C002") }));
+  return policyExceptionFields(documentedException(ruleId, subject?.component ?? null, { directSocket: subject?.violations.has("RP-C002") ?? false }));
 }
 
 function sortFindings<T extends { severity: FindingSeverity; status: FindingStatus; firstSeenAt: string }>(list: T[]): T[] {

@@ -20,15 +20,6 @@ importers:
 
   apps/api:
     dependencies:
-      '@rampart/db':
-        specifier: workspace:*
-        version: link:../../packages/db
-      '@rampart/policy':
-        specifier: workspace:*
-        version: link:../../packages/policy
-      '@rampart/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@4.13.23)
@@ -38,6 +29,15 @@ importers:
       '@hono/zod-validator':
         specifier: 0.9.1
         version: 0.9.1(hono@4.13.23)(zod@4.6.7)
+      '@rampart/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@rampart/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@rampart/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       better-auth:
         specifier: 1.7.27
         version: 1.7.27(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.9))(next@16.4.6(@babel/core@8.0.1)(@types/node@26.4.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vitest@5.1.1(@types/node@26.4.1)(vite@8.3.8(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
@@ -99,15 +99,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@rampart/policy':
-        specifier: workspace:*
-        version: link:../../packages/policy
-      '@rampart/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@rampart/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@codemirror/commands':
         specifier: 6.11.2
         version: 6.11.2
@@ -132,6 +123,15 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
+      '@rampart/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@rampart/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@rampart/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.2.18)(react@19.2.8)
@@ -274,6 +274,10 @@ importers:
         version: 17.12.0
 
   packages/policy:
+    dependencies:
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       '@rampart/eslint-config':
         specifier: workspace:*
@@ -293,9 +297,6 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.4.1)(vite@8.3.8(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
 
   packages/shared:
     dependencies:

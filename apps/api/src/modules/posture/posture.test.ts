@@ -27,12 +27,13 @@ afterEach(async () => {
   while (stops.length) await stops.pop()?.();
 });
 
-async function setup() {
-  const h = createHarness();
+async function setup(opts: { selfContainerId?: string; endpoint?: string } = {}) {
+  const h = createHarness(opts.selfContainerId ? { selfContainerId: opts.selfContainerId } : {});
   const engine = new FakeEngine();
-  h.docker.set(SOCK, onlineDocker({}, engine));
+  const endpoint = opts.endpoint ?? SOCK;
+  h.docker.set(endpoint, onlineDocker({}, engine));
   h.docker.set(OTHER, onlineDocker({}, new FakeEngine()));
-  const a = h.environments.create({ name: "alpha", endpoint: SOCK });
+  const a = h.environments.create({ name: "alpha", endpoint });
   const b = h.environments.create({ name: "bravo", endpoint: OTHER });
   const envs = { a: a.id, b: b.id };
   const cookie: Record<string, string> = {};
@@ -170,25 +171,76 @@ describe("evaluation", () => {
     expect(await find("RP-C014", "other/web")).toBeUndefined();
   });
 
-  it("flags Rampart's own socket mount as a documented exception", async () => {
-    const { engine, evaluate, find } = await setup();
-    engine.add({
-      name: "rampart-socket-proxy-1",
-      ...HARDENED,
-      labels: { ...compose("rampart", "socket-proxy"), "rampart.self": "true" },
-      inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: false }],
+  describe("Rampart's socket proxy: the documented exception needs a verified proxy, never labels alone", () => {
+    const SELF_ID = "5e1f".padEnd(64, "0");
+    const PROXY_HOST = "tcp://socket-proxy:2375";
+    const SOCKET_MOUNT = [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: false }];
+    const PROXY_LABELS = { ...compose("rampart", "socket-proxy"), "rampart.self": "true", "rampart.component": "socket-proxy" };
+    const OFFICIAL = `lo119/rampart-socket-proxy@sha256:${"a".repeat(64)}`;
+
+    /** The recommended compose install: Rampart on default + docker-api, the proxy on docker-api as "socket-proxy". */
+    async function install(proxy: Partial<FakeContainerSpec> = {}, image: { digests?: string[] } = { digests: [OFFICIAL] }) {
+      const ctx = await setup({ selfContainerId: SELF_ID, endpoint: PROXY_HOST });
+      const proxyImage = ctx.engine.resources.addImage({ tags: ["lo119/rampart-socket-proxy:0.2"], ...image });
+      ctx.engine.add({ id: SELF_ID, name: "rampart-rampart-1", ...HARDENED, labels: { ...compose("rampart", "rampart"), "rampart.self": "true", "rampart.component": "app" }, networks: ["rampart_default", "rampart_docker-api"], aliases: ["rampart"] });
+      ctx.engine.add({
+        name: "rampart-socket-proxy-1",
+        ...HARDENED,
+        image: "lo119/rampart-socket-proxy:0.2",
+        imageId: proxyImage,
+        labels: PROXY_LABELS,
+        inspectMounts: SOCKET_MOUNT,
+        networks: ["rampart_docker-api"],
+        aliases: ["socket-proxy"],
+        ...proxy,
+      });
+      await ctx.evaluate();
+      return ctx;
+    }
+
+    it("the proxy Rampart connects through, from the official image, gets the exception", async () => {
+      const { find } = await install();
+      const f = await find("RP-C002", "rampart/socket-proxy");
+      expect(f?.status).toBe("open");
+      expect(f?.exception).toMatch(/socket proxy/);
     });
-    await evaluate();
-    const f = await find("RP-C002", "rampart/socket-proxy");
-    expect(f?.status).toBe("open");
-    expect(f?.exception).toMatch(/socket proxy/);
+
+    it("the same labels and service name on a user's own image mounting docker.sock: no exception", async () => {
+      const { find } = await install({}, { digests: [] });
+      expect((await find("RP-C002", "rampart/socket-proxy"))?.exception).toBeNull();
+    });
+
+    it("an image from another repository, named like the proxy: no exception", async () => {
+      const { find } = await install({}, { digests: [`evil/rampart-socket-proxy@sha256:${"b".repeat(64)}`] });
+      expect((await find("RP-C002", "rampart/socket-proxy"))?.exception).toBeNull();
+    });
+
+    it("the official image run by someone else (not what Rampart connects through): no exception", async () => {
+      const { find } = await install({ name: "mine-socket-proxy-1", labels: { ...PROXY_LABELS, ...compose("mine", "socket-proxy") }, networks: ["mine_default"], aliases: ["socket-proxy"] });
+      expect((await find("RP-C002", "mine/socket-proxy"))?.exception).toBeNull();
+    });
+
+    it("the official image publishing its port on the host: no exception", async () => {
+      const { find } = await install({ hostConfig: { ...HARDENED.hostConfig, PortBindings: { "2375/tcp": [{ HostIp: "0.0.0.0", HostPort: "2375" }] } } });
+      expect((await find("RP-C002", "rampart/socket-proxy"))?.exception).toBeNull();
+    });
+
+    it("outside Docker (no container of Rampart's to anchor to): no exception", async () => {
+      const { engine, evaluate, find } = await setup({ endpoint: PROXY_HOST });
+      const img = engine.resources.addImage({ tags: ["lo119/rampart-socket-proxy:0.2"], digests: [OFFICIAL] });
+      engine.add({ name: "rampart-socket-proxy-1", ...HARDENED, imageId: img, labels: PROXY_LABELS, inspectMounts: SOCKET_MOUNT, networks: ["rampart_docker-api"], aliases: ["socket-proxy"] });
+      await evaluate();
+      expect((await find("RP-C002", "rampart/socket-proxy"))?.exception).toBeNull();
+    });
   });
 
   it("quick-try mode: the app with the raw socket gets exactly the documented findings, each with the compose link", async () => {
-    const { engine, evaluate, findings } = await setup();
+    const SELF_ID = "9017".padEnd(64, "0");
+    const { engine, evaluate, findings } = await setup({ selfContainerId: SELF_ID });
     // `docker run -d -p 9443:9443 -v /var/run/docker.sock:… -v rampart_data:/data lo119/rampart:0.2`:
     // no user (it drops root itself), image healthcheck, no limits, writable root, no no-new-privileges.
     engine.add({
+      id: SELF_ID,
       name: "rampart",
       image: "lo119/rampart:0.2",
       user: "",
@@ -204,6 +256,13 @@ describe("evaluation", () => {
       expect(f.exception, f.ruleId).toBe("Quick-try mode: fine for testing. For real servers, use the compose install.");
       expect(f.exceptionLink, f.ruleId).toBe("https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended");
     }
+  });
+
+  it("an app-labelled container that isn't this process gets no quick-try note", async () => {
+    const { engine, evaluate, findings } = await setup({ selfContainerId: "9017".padEnd(64, "0") });
+    engine.add({ name: "imposter", user: "", labels: { "rampart.self": "true", "rampart.component": "app" }, inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: true }] });
+    await evaluate();
+    for (const f of await findings()) expect(f.exception, f.ruleId).toBeNull();
   });
 
   it("RP-C008 judges the user the main process runs as, and falls back to the configuration when it can't be seen", async () => {

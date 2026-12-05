@@ -12,7 +12,6 @@ import {
   type SelfComponent,
   SELF_LABEL,
   SEVERITIES,
-  selfComponent,
   type Severity,
   type Subject,
   subjectOf,
@@ -26,6 +25,7 @@ import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
 import { Debouncer, EventWatcher } from "./events.ts";
 import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
+import { type NetworkedInspect, verifiedSocketProxies } from "./self-proxy.ts";
 
 /**
  * Evaluates every container of an environment against the policy and turns
@@ -44,8 +44,9 @@ export interface LiveContainer {
   id: string;
   name: string;
   state: string;
+  /** Labelled as Rampart's (rampart.self), or this very process. Display only: labels can be set by anyone. */
   isSelf: boolean;
-  /** Which part of Rampart it is, when isSelf. */
+  /** Which part of Rampart it is, *verified*: this process ("app"), or a socket proxy verifySocketProxy accepts. */
   component: SelfComponent | null;
 }
 
@@ -60,7 +61,7 @@ export interface SubjectState {
   containers: LiveContainer[];
   /** Labels of the first container (exceptions are matched on them). */
   isSelf: boolean;
-  /** Which part of Rampart, when isSelf (from its first Rampart container). */
+  /** Which part of Rampart, verified (from its first verified container). Documented exceptions need it. */
   component: SelfComponent | null;
   violations: Map<string, LiveViolation>;
   /**
@@ -117,6 +118,8 @@ export class PostureEvaluator {
   readonly #rerun = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
   readonly #runtimeUsers: MainProcessUsers;
+  /** Containers already logged as an unverified socket-proxy claim. */
+  readonly #unverifiedLogged = new Set<string>();
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
   /**
@@ -219,6 +222,17 @@ export class PostureEvaluator {
       }
     });
 
+    // Rampart's socket proxy, verified (labels only nominate candidates): see self-proxy.ts.
+    const inspected = results.flatMap((r) => (r.inspect ? [r.inspect as unknown as NetworkedInspect] : []));
+    const self = this.#selfContainerId ? (inspected.find((i) => i.Id.startsWith(this.#selfContainerId as string)) ?? null) : null;
+    const proxies = await verifiedSocketProxies({ client, endpoint: env.endpoint, self, containers: inspected });
+    for (const [id, missing] of proxies.rejected) {
+      if (this.#unverifiedLogged.has(id)) continue;
+      this.#unverifiedLogged.add(id);
+      const name = inspected.find((i) => i.Id === id)?.Name.replace(/^\//, "") ?? id.slice(0, 12);
+      this.#log(`[posture] ${name} is labelled as Rampart's socket proxy but isn't verified (missing: ${missing.join("; ")}): its findings get no exception`);
+    }
+
     const subjects = new Map<string, SubjectState>();
     const incomplete = new Set<string>();
     const byImage: { imageId: string; repositories: string[]; entry: SubjectState; container: LiveContainer }[] = [];
@@ -234,7 +248,7 @@ export class PostureEvaluator {
       const subject = subjectOf(inspect);
       // This very process: the app, whatever its labels say.
       const isThisProcess = this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId);
-      const component = isThisProcess ? "app" : selfComponent(inspect.Config.Labels);
+      const component = isThisProcess ? "app" : proxies.verified.has(inspect.Id) ? "socket-proxy" : null;
       const container: LiveContainer = {
         id: inspect.Id,
         name: inspect.Name.replace(/^\//, ""),

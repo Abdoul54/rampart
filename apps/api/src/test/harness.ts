@@ -119,6 +119,8 @@ export interface FakeContainerSpec {
   mounts?: string[];
   /** Networks it's attached to, by name (default ["bridge"]). */
   networks?: string[];
+  /** DNS aliases on each of its networks (compose adds the service name). */
+  aliases?: string[];
   /** Merged into the inspect's HostConfig (posture rules). */
   hostConfig?: Record<string, unknown>;
   /** Replaces the inspect's Mounts. */
@@ -258,7 +260,21 @@ export class FakeEngine {
         LogConfig: { Type: "splunk", Config: { "splunk-token": "log-driver-secret-value" } },
         ...spec.hostConfig,
       },
-      NetworkSettings: { Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] }, Networks: { bridge: { IPAddress: "172.17.0.2", Gateway: "172.17.0.1", Aliases: null } } },
+      NetworkSettings: {
+        Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] },
+        Networks: Object.fromEntries(
+          (spec.networks ?? ["bridge"]).map((n) => [
+            n,
+            {
+              NetworkID: this.resources.networkId(n),
+              IPAddress: "172.17.0.2",
+              Gateway: "172.17.0.1",
+              Aliases: spec.aliases ?? null,
+              DNSNames: n === "bridge" ? null : [spec.name, spec.id.slice(0, 12), ...(spec.aliases ?? [])],
+            },
+          ]),
+        ),
+      },
       Mounts: spec.inspectMounts ?? [{ Type: "volume", Name: "data", Source: "/var/lib/docker/volumes/data/_data", Destination: "/data", RW: true }],
     };
   }
