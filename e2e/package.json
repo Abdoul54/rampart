@@ -1,0 +1,14 @@
+{
+  "name": "@rampart/e2e",
+  "version": "0.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end flows, run by hand against a throwaway stack (see README.md). Not in CI.",
+  "scripts": {
+    "flow": "node run.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

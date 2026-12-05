@@ -24,6 +24,10 @@ apps/api/data
 # Local tools and caches (pinned Trivy, scan cache, e2e dirs)
 .tools
 graphify-out
+# e2e/stack.sh state (a data dir with its auth secret) and screenshots;
+# e2e/package.json stays: the frozen-lockfile install needs every workspace member.
+e2e/.stack
+e2e/.shots
 
 # Agent notes (not part of the product)
 CLAUDE.md
