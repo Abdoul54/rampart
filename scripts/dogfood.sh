@@ -61,6 +61,8 @@ DH() { docker -H "$DIND" "$@"; }
 DC() { RAMPART_IMAGE="$IMAGE" RAMPART_PROXY_IMAGE="$PROXY_IMAGE" docker -H "$DIND" compose -p "$PROJECT" -f "$ROOT/compose.yml" "$@"; }
 step() { printf '\n[dogfood] %s\n' "$*"; }
 FAILED=0
+# Checks never pipe a process into `grep -q`: it exits at the first match, the
+# writer gets SIGPIPE, and pipefail turns a match into a failure. `grep > /dev/null` reads everything.
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; FAILED=1; fi; }
 
 cleanup() {
@@ -145,7 +147,7 @@ https_checks() { # <container>
   check "curl: and fails without it (the certificate is really checked)" \
     '! curl -fsS -o /dev/null "$URL/api/health" 2> /dev/null'
   check "openssl s_client: handshake verifies (TLS 1.2+, hostname localhost)" \
-    'echo | openssl s_client -connect "127.0.0.1:$PORT" -servername localhost -verify_hostname localhost -CAfile "$CA" -verify_return_error 2> /dev/null | grep -qE "Verify return code: 0 \(ok\)"'
+    'echo | openssl s_client -connect "127.0.0.1:$PORT" -servername localhost -verify_hostname localhost -CAfile "$CA" -verify_return_error 2> /dev/null | grep -E "Verify return code: 0 \(ok\)" > /dev/null'
   check "nothing but TLS on 9443 (plain HTTP is refused)" \
     '! curl -fsS -o /dev/null "http://localhost:$PORT/api/health" 2> /dev/null'
 }
@@ -158,7 +160,7 @@ shutdown_checks() { # <container> <stop command…>
   ms=$((($(date +%s%N) - start) / 1000000))
   check "stop took ${ms} ms (< 10000)" '[ "$ms" -lt 10000 ]'
   check "exit code 0" '[ "$(DH inspect -f "{{.State.ExitCode}}" "$c")" = 0 ]'
-  check "logs show a complete shutdown" 'DH logs "$c" 2>&1 | grep -q "shutdown complete"'
+  check "logs show a complete shutdown" 'DH logs "$c" 2>&1 | grep "shutdown complete" > /dev/null'
 }
 
 # 3. Compose mode ------------------------------------------------------------------
@@ -181,10 +183,12 @@ DC logs rampart | grep -E '^\S+\s+\| \[(db|api|tls|setup)\]' | sed 's/^/  /' || 
 
 step "compose mode: containers"
 check "PID 1 is tini" '[ "$(DH exec "$APP" cat /proc/1/comm)" = tini ]'
-privileges "rampart" "$APP" 1 1000 ""
+# compose.yml sets user: "1000:1000"; Docker adds the groups /etc/group lists for
+# uid 1000 (node: 1000 only). Never the socket's group: Rampart has no socket here.
+privileges "rampart" "$APP" 1 1000 "1000"
 check "rampart: root filesystem is read-only" '! DH exec "$APP" touch /app/.write-test 2> /dev/null'
 check "rampart: /data is writable" 'DH exec "$APP" touch /data/.write-test && DH exec "$APP" rm /data/.write-test'
-check "socket-proxy: dropped root at start (log line)" 'DC logs socket-proxy | grep -q "dropping root: running as 65534:65534, with group $SOCK_GID for /var/run/docker.sock"'
+check "socket-proxy: dropped root at start (log line)" 'DC logs socket-proxy | grep "dropping root: running as 65534:65534, with group $SOCK_GID for /var/run/docker.sock" > /dev/null'
 privileges "socket-proxy (HAProxy)" "$PROXY" 1 65534 "$SOCK_GID"
 check "writes reach Docker through the proxy (create + remove a container)" \
   'ID=$(DH exec "$APP" docker create --label rampart.e2e=1 "$PROXY_IMAGE" true) && DH exec "$APP" docker rm "$ID" > /dev/null'
@@ -231,7 +235,7 @@ DH logs rampart 2>&1 | grep -E '^\[(entrypoint|api|tls|setup)\]' | sed 's/^/  /'
 
 step "quick-try mode: container"
 check "logs say it dropped root, with the socket's group" \
-  'DH logs rampart 2>&1 | grep -q "dropping root: running as 1000:1000, with group $SOCK_GID for /var/run/docker.sock"'
+  'DH logs rampart 2>&1 | grep "dropping root: running as 1000:1000, with group $SOCK_GID for /var/run/docker.sock" > /dev/null'
 check "PID 1 is tini" '[ "$(DH exec rampart cat /proc/1/comm)" = tini ]'
 privileges "rampart (tini)" rampart 1 1000 "$SOCK_GID"
 API_PID=$(DH exec rampart ps -o pid,args | awk '/node dist\/index.mjs/ && !/tini/ { print $1 }')

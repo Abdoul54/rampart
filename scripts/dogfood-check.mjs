@@ -159,22 +159,24 @@ const line = (v) => `${v.severity.padEnd(8)} ${v.cveId.padEnd(20)} ${v.pkgName} 
 const today = new Date().toISOString().slice(0, 10);
 const DAY = 86_400_000;
 
-async function gateImage(c) {
-  const label = `${c.service} image (${c.image})`;
+// `name` is the image's entry in dogfood-allow.json: "rampart" or "socket-proxy".
+// Not the compose service label: a `docker run` container (quick try) has none.
+async function gateImage(c, name) {
+  const label = `${name} image (${c.image})`;
   const done = await scan(c);
   console.log(`  ${done.summary?.os ?? "unknown OS"}: ${JSON.stringify(done.summary?.counts)}, fixable ${JSON.stringify(done.summary?.fixable)}`);
 
   // Allowlisted CVEs: accepted through the API (until the entry's expiry), so the
   // CVE list and posture both see them as accepted.
   const { vulnerabilities: fixable, repositories } = await cves(c, "severity=critical,high&fixable=true");
-  for (const entry of ALLOWLIST.filter((a) => a.image === c.service)) {
+  for (const entry of ALLOWLIST.filter((a) => a.image === name)) {
     const match = fixable.filter((v) => v.cveId === entry.cve && v.pkgName === entry.package && v.target === entry.target);
     if (!match.length) {
       console.log(`  info allowlist entry ${entry.cve} (${entry.package}) no longer matches anything: remove it from scripts/dogfood-allow.json`);
       continue;
     }
     if (entry.expires < today) {
-      fail(`allowlist entry ${entry.cve} on ${c.service} expired on ${entry.expires}: bump the pin or renew it with a new reason`);
+      fail(`allowlist entry ${entry.cve} on ${name} expired on ${entry.expires}: bump the pin or renew it with a new reason`);
       continue;
     }
     const days = Math.max(1, Math.ceil((Date.parse(`${entry.expires}T23:59:59Z`) - Date.now()) / DAY));
@@ -200,8 +202,8 @@ async function gateImage(c) {
   }
 }
 await waitForScanner();
-await gateImage(self);
-if (proxy) await gateImage(proxy);
+await gateImage(self, "rampart");
+if (proxy) await gateImage(proxy, "socket-proxy");
 
 // 4. Posture ------------------------------------------------------------------
 console.log("[dogfood] posture");
