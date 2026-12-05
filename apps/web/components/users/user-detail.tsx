@@ -144,6 +144,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
                 <GrantFields
                   label={`Grant ${i + 1}`}
                   value={{ role: g.role, environmentId: g.environmentId }}
+                  environmentName={g.environmentName}
                   disabled={!canManage || busy === g.id}
                   onChange={(next) => void run(g.id, () => userApi.updateGrant(user.id, g.id, next), "Access updated")}
                 />

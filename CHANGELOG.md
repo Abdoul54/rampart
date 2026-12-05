@@ -31,6 +31,8 @@ Policies & Gates: decide what a deploy may ship.
 ### Fixed
 
 - A deploy request with an invalid body now gets `400` with the issues, instead of `500`.
+- A user's page showed the environment's id in a grant's scope until the page finished loading, and a click made during that time could be lost.
+- Long errors in the typed-name confirmation (such as Docker's container ids) now wrap inside the dialog.
 
 ## 0.2.0 (2026-12-05)
 
