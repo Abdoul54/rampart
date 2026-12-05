@@ -11,6 +11,8 @@ export const BACKUP_CODE_COUNT = 10;
 export const SETTINGS = {
   /** Require two-factor authentication for anyone with an admin grant (global or scoped). */
   "security.require_2fa_admins": { default: true, schema: z.boolean() },
+  /** Private hosts notification channels may reach (host names, IPs, CIDRs). Changed through /api/notifications/settings. */
+  "notifications.private_hosts": { default: [] as string[], schema: z.array(z.string().max(253)).max(50) },
 } as const;
 export type SettingKey = keyof typeof SETTINGS;
 export type Settings = { [K in SettingKey]: z.infer<(typeof SETTINGS)[K]["schema"]> };

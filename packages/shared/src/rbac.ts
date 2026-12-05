@@ -73,6 +73,10 @@ export const PERMISSIONS = {
   "policies:assign": ["admin"],
   // Break-glass: deploy past a blocking policy with a reason (per environment).
   "policies:override": ["admin"],
+  // Notification channels, their secrets and the outbound allowlist. Global
+  // grants only (routes check it without an environment): a channel can
+  // receive events from every environment.
+  "notifications:manage": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

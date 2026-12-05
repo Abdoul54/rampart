@@ -10,3 +10,4 @@ export * from "./stacks.ts";
 export * from "./scans.ts";
 export * from "./dashboard.ts";
 export * from "./users.ts";
+export * from "./notifications.ts";

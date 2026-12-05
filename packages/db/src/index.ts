@@ -19,6 +19,7 @@ export type { UserLinkKind, UserLinkRow } from "./schema/users.ts";
 export type { CveAcceptanceRow, ImageSecretRow, ScanRow, VulnerabilityRow } from "./schema/scans.ts";
 export type { StackRow } from "./schema/stacks.ts";
 export type { PostureSnapshotRow } from "./schema/dashboard.ts";
+export type { NotificationChannelRow, NotificationDeliveryRow, NotificationEventRow } from "./schema/notifications.ts";
 
 // Consumers import query helpers from here, never from "drizzle-orm" directly:
 // pnpm can create several peer-variants of drizzle-orm in a workspace, and
