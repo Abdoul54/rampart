@@ -4,11 +4,13 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
-Policies & Gates: decide what a deploy may ship. Targets 0.3.0.
+## 0.3.0 (2026-12-05)
+
+Policies & Gates: decide what a deploy may ship.
 
 ### Upgrading from 0.2
 
-- Nothing to do. Every environment starts on the built-in `baseline` policy (warn), so deploys behave as before. Switch an environment to `strict` (or your own policy) in **Settings → Policies**, after a dry run.
+- **Tags `0.2` and `0.2.x` stay on 0.2.** Switch `0.2` to `0.3` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command. Nothing else to do: every environment starts on the built-in `baseline` policy (warn), so deploys behave as before. Switch an environment to `strict` (or your own policy) in **Settings → Policies**, after a dry run.
 
 ### Added
 
