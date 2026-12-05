@@ -24,6 +24,12 @@ export const stacks = sqliteTable(
     deployedAt: integer("deployed_at", { mode: "timestamp_ms" }),
     /** SHA-256 of the file + .env at the last successful deploy: "changed since deploy". */
     deployedHash: text("deployed_hash"),
+    /** The stack's own policy; null: the environment's. A weaker one only applies with policy_override_id. */
+    policyId: text("policy_id"),
+    /** policy_overrides row (kind stack_policy) that allows a policy weaker than the environment's. */
+    policyOverrideId: text("policy_override_id"),
+    /** policy_overrides row (kind deploy): the running deploy went past a block. Cleared by the next clean deploy. */
+    deployOverrideId: text("deploy_override_id"),
     createdBy: text("created_by"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),

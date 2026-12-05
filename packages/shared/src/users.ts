@@ -158,6 +158,8 @@ export const ENVIRONMENT_PERMISSIONS: readonly Permission[] = [
   "scans:read",
   "scans:run",
   "scans:accept",
+  "policies:assign",
+  "policies:override",
 ];
 
 /** Effective per-environment permissions of a set of grants (same check as the API). */

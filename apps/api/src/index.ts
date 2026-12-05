@@ -21,6 +21,7 @@ import { StackJobs } from "./modules/stacks/jobs.ts";
 import { recordInterruptedJobs, StackService } from "./modules/stacks/service.ts";
 import { PostureEvaluator } from "./modules/posture/evaluator.ts";
 import { PostureService } from "./modules/posture/service.ts";
+import { PolicyService } from "./modules/policies/service.ts";
 import { JobRunner } from "./lib/jobs.ts";
 import { ImageService, recordInterruptedPulls } from "./modules/images/service.ts";
 import { NetworkService } from "./modules/networks/service.ts";
@@ -43,6 +44,7 @@ const setup = new SetupService({ db, auth });
 const clients = new DockerClients();
 const monitor = new HealthMonitor({ db, clients });
 const environments = new EnvironmentService({ db, monitor, clients });
+const policies = new PolicyService({ db, environments });
 const selfContainerId = detectSelfContainerId();
 const containers = new ContainerService({
   environments,
@@ -62,6 +64,7 @@ const stacks = new StackService({
   runner: new CliComposeRunner(config.dockerCli),
   jobs: new StackJobs(),
   stacksDir: config.stacksDir,
+  policies,
 });
 
 // First run only: while no admin exists, add "local" if Docker is reachable.
@@ -117,6 +120,8 @@ const scanner = new ScannerService({
 });
 // Scan results feed the image rules (RP-I…); a finished scan or an acceptance re-evaluates.
 evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
+stacks.imageFacts = (envId, items) => scanner.imageFacts(envId, items, { markSeen: false });
+posture.policyFor = (envId, project) => policies.policyForProject(envId, project);
 scanner.onFindingsChanged = (envIds) => {
   for (const id of envIds) evaluator.schedule(id);
 };
@@ -158,7 +163,7 @@ const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "d
 if (dockerAccess === "direct-socket") {
   console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
 }
-const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
 monitor.start();
 sockets.start();
 // Findings: every 5 minutes and on container events, per online environment.

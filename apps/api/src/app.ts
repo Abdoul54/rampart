@@ -30,6 +30,8 @@ import { stackRoutes } from "./modules/stacks/routes.ts";
 import { imageRoutes } from "./modules/images/routes.ts";
 import type { ImageService } from "./modules/images/service.ts";
 import { networkRoutes } from "./modules/networks/routes.ts";
+import { environmentPolicyRoutes, policyRoutes } from "./modules/policies/routes.ts";
+import type { PolicyService } from "./modules/policies/service.ts";
 import { postureRoutes } from "./modules/posture/routes.ts";
 import type { PostureService } from "./modules/posture/service.ts";
 import type { NetworkService } from "./modules/networks/service.ts";
@@ -63,6 +65,7 @@ export interface AppDeps {
   volumes: VolumeService;
   networks: NetworkService;
   posture: PostureService;
+  policies: PolicyService;
   scanner: ScannerService;
   snapshots: SnapshotService;
   dashboard: DashboardService;
@@ -152,6 +155,8 @@ function buildApi(deps: AppDeps) {
       "/environments/:envId/stacks",
       stackRoutes({
         stacks: deps.stacks,
+        policies: deps.policies,
+        posture: deps.posture,
         ...(deps.stackValidateLimit ? { validateLimit: deps.stackValidateLimit } : {}),
       }),
     )
@@ -170,6 +175,11 @@ function buildApi(deps: AppDeps) {
       vulnerabilityRoutes({ scanner: deps.scanner, ...(deps.scanLimit ? { scanLimit: deps.scanLimit } : {}) }),
     )
     .route("/scanner", scannerRoutes({ scanner: deps.scanner }))
+    .route("/policies", policyRoutes({ policies: deps.policies }))
+    .route(
+      "/environments/:envId/policy",
+      environmentPolicyRoutes({ environments: deps.environments, policies: deps.policies, stacks: deps.stacks, posture: deps.posture }),
+    )
     .route("/environments/:envId/dashboard", environmentDashboardRoutes({ dashboard: deps.dashboard, snapshots: deps.snapshots }))
     .route("/fleet", fleetRoutes({ dashboard: deps.dashboard }))
     .route("/me/onboarding", onboardingRoutes({ dashboard: deps.dashboard }));

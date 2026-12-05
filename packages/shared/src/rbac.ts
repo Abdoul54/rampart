@@ -64,6 +64,15 @@ export const PERMISSIONS = {
   "scans:run": ["admin", "operator"],
   // Accept a CVE for an image repository, or revoke an acceptance.
   "scans:accept": ["admin"],
+  // Policies: everyone sees what gates their deploys.
+  "policies:read": ["admin", "operator", "viewer"],
+  // Create, edit, import, delete a custom policy. Global grants only (routes
+  // check it without an environment): a policy can apply to every environment.
+  "policies:manage": ["admin"],
+  // Choose an environment's or a stack's policy (checked per environment).
+  "policies:assign": ["admin"],
+  // Break-glass: deploy past a blocking policy with a reason (per environment).
+  "policies:override": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

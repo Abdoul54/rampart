@@ -83,7 +83,7 @@ export function documentedException(ruleId: string, component: SelfComponent | n
 export const OFFICIAL_SOCKET_PROXY_REPOSITORIES = ["docker.io/lo119/rampart-socket-proxy", "ghcr.io/abdoul54/rampart-socket-proxy"] as const;
 
 /** `lo119/x@sha256:…` → `docker.io/lo119/x`; `nginx` → `docker.io/library/nginx`. Lowercase, no tag or digest. */
-export function normalizeRepository(ref: string): string {
+export function repositoryName(ref: string): string {
   let name = ref.trim().toLowerCase().split("@")[0] ?? "";
   const slash = name.indexOf("/");
   const first = slash === -1 ? "" : name.slice(0, slash);
@@ -92,7 +92,7 @@ export function normalizeRepository(ref: string): string {
   const last = name.lastIndexOf("/");
   const colon = name.indexOf(":", last + 1);
   if (colon !== -1) name = name.slice(0, colon);
-  if (hasRegistry) return name;
+  if (hasRegistry) return name.startsWith("index.docker.io/") ? name.replace("index.docker.io/", "docker.io/") : name;
   return `docker.io/${slash === -1 ? `library/${name}` : name}`;
 }
 
@@ -105,7 +105,7 @@ export function officialProxyDigest(repoDigests: readonly string[] | null | unde
   for (const d of repoDigests ?? []) {
     const at = d.indexOf("@sha256:");
     if (at === -1) continue;
-    if ((OFFICIAL_SOCKET_PROXY_REPOSITORIES as readonly string[]).includes(normalizeRepository(d))) return d;
+    if ((OFFICIAL_SOCKET_PROXY_REPOSITORIES as readonly string[]).includes(repositoryName(d))) return d;
   }
   return null;
 }

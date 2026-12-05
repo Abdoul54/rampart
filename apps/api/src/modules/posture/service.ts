@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, type Db, eq, type FindingRow, inArray, schema } from "@rampart/db";
 import {
-  COMPONENT_LABEL,
+  BASELINE,
+  blocks,
   type ContainerInspect,
   documentedException,
   environmentScore,
   exceptionFields as policyExceptionFields,
   RULES_BY_ID,
-  SELF_LABEL,
   SEVERITIES,
   scoreFindings,
   subjectOf,
@@ -30,6 +30,7 @@ import { errors } from "../../lib/errors.ts";
 import type { DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
+import type { ResolvedPolicy } from "../policies/service.ts";
 import type { EnvironmentState, PostureEvaluator, SubjectState } from "./evaluator.ts";
 
 const DAY_MS = 86_400_000;
@@ -51,9 +52,12 @@ export interface PostureActor {
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** Documented exceptions on Rampart's own containers: the subject's *verified* component says which part, its findings whether it mounts the socket. */
-function exceptionFields(subject: SubjectState | undefined, ruleId: string) {
-  return policyExceptionFields(documentedException(ruleId, subject?.component ?? null, { directSocket: subject?.violations.has("RP-C002") ?? false }));
+function documented(subject: SubjectState | undefined, ruleId: string) {
+  return documentedException(ruleId, subject?.component ?? null, { directSocket: subject?.violations.has("RP-C002") ?? false });
 }
+
+/** Resolves the effective policy of a finding's subject (by compose project); cached per call. */
+type PolicyLookup = (project: string | null) => ResolvedPolicy;
 
 function sortFindings<T extends { severity: FindingSeverity; status: FindingStatus; firstSeenAt: string }>(list: T[]): T[] {
   return list.sort(
@@ -75,6 +79,14 @@ export class PostureService {
   readonly #clients: DockerClients;
   readonly evaluator: PostureEvaluator;
   readonly #now: () => Date;
+  /**
+   * The effective policy for a subject: its Rampart stack's, else the
+   * environment's (set by the policies module). Baseline until then.
+   */
+  policyFor: (envId: string, project: string | null) => ResolvedPolicy = () => ({
+    ref: { id: "baseline", name: "baseline", mode: "warn", builtIn: true },
+    spec: BASELINE,
+  });
 
   constructor(deps: { db: Db; environments: EnvironmentService; clients: DockerClients; evaluator: PostureEvaluator; now?: () => Date }) {
     this.#db = deps.db;
@@ -95,9 +107,22 @@ export class PostureService {
     return new Map(users.map((u) => [u.id, u]));
   }
 
-  #toFinding(row: FindingRow, state: EnvironmentState | undefined, actors: Map<string, Actor>): Finding {
+  #policies(envId: string): PolicyLookup {
+    const cache = new Map<string, ResolvedPolicy>();
+    return (project) => {
+      const key = project ?? "";
+      let found = cache.get(key);
+      if (!found) cache.set(key, (found = this.policyFor(envId, project)));
+      return found;
+    };
+  }
+
+  #toFinding(row: FindingRow, state: EnvironmentState | undefined, actors: Map<string, Actor>, policyOf: PolicyLookup): Finding {
     const rule = RULES_BY_ID.get(row.ruleId);
     const subject = state?.subjects.get(row.targetRef);
+    const exception = documented(subject, row.ruleId);
+    const exempt = exception?.exempt ?? false;
+    const policy = row.status === "open" && !exempt ? policyOf(row.project).spec : null;
     const live = row.status === "open" || row.status === "accepted" ? subject?.violations.get(row.ruleId) : undefined;
     return {
       id: row.id,
@@ -117,15 +142,18 @@ export class PostureService {
       reason: row.reason,
       acceptedUntil: iso(row.acceptedUntil),
       containers: (live?.containers ?? []).map((c) => ({ id: c.id, name: c.name, state: c.state })),
-      ...exceptionFields(subject, row.ruleId),
+      ...policyExceptionFields(exception),
       awaitingScan: Boolean(rule?.checkImage && !live && subject?.awaitingScan && (row.status === "open" || row.status === "accepted")),
+      exempt,
+      violatesPolicy: policy && blocks(policy, row.ruleId, row.severity) ? policy.name : null,
     };
   }
 
   #findings(envId: string, rows: FindingRow[]): Finding[] {
     const state = this.evaluator.state(envId);
     const actors = this.#actors(rows.map((r) => r.acceptedBy));
-    return sortFindings(rows.map((r) => this.#toFinding(r, state, actors)));
+    const policyOf = this.#policies(envId);
+    return sortFindings(rows.map((r) => this.#toFinding(r, state, actors, policyOf)));
   }
 
   summary(envId: string): PostureSummary {
@@ -152,6 +180,8 @@ export class PostureService {
 
     const statusCounts = { open: 0, accepted: 0, fixed: 0, removed: 0 };
     for (const r of rows) statusCounts[r.status]++;
+    const envPolicy = this.policyFor(envId, null);
+    const openFindings = this.#findings(envId, open);
     return {
       evaluatedAt: iso(state?.evaluatedAt ?? null),
       evaluating: this.evaluator.isEvaluating(envId),
@@ -163,7 +193,9 @@ export class PostureService {
       counts: env.counts,
       statusCounts,
       subjects: subjectScores,
-      top: this.#findings(envId, open).slice(0, TOP_COUNT),
+      top: openFindings.slice(0, TOP_COUNT),
+      policy: { id: envPolicy.ref.id, name: envPolicy.ref.name, mode: envPolicy.ref.mode },
+      policyViolations: openFindings.filter((f) => f.violatesPolicy !== null).length,
     };
   }
 
@@ -221,7 +253,7 @@ export class PostureService {
       .sort((a, b) => b.at.getTime() - a.at.getTime());
     const actors = this.#actors([row.acceptedBy, ...events.map((e) => e.actorId)]);
     return {
-      ...this.#toFinding(row, this.evaluator.state(envId), actors),
+      ...this.#toFinding(row, this.evaluator.state(envId), actors, this.#policies(envId)),
       history: events.map((e) => ({
         at: e.at.toISOString(),
         from: e.fromStatus,
@@ -251,6 +283,42 @@ export class PostureService {
         .run();
     });
     return { finding: this.finding(envId, id), row, until };
+  }
+
+  /**
+   * Accept a finding the pre-deploy gate found, before its container runs:
+   * it becomes (or stays) an accepted finding on `project/service`, so it
+   * counts for this deploy and, with the same expiry, once the container runs.
+   * The evaluator keeps accepted findings of subjects it doesn't see.
+   */
+  acceptPlanned(
+    envId: string,
+    f: { ruleId: string; subject: string; project: string; severity: FindingSeverity; detail: string },
+    input: AcceptFindingInput,
+    actor: PostureActor,
+  ): { finding: FindingDetail; from: FindingStatus | null; until: Date } {
+    this.#environments.require(envId);
+    const now = this.#now();
+    const until = new Date(now.getTime() + input.days * DAY_MS);
+    const existing = this.#db
+      .select()
+      .from(schema.findings)
+      .where(and(eq(schema.findings.environmentId, envId), eq(schema.findings.ruleId, f.ruleId), eq(schema.findings.targetRef, f.subject)))
+      .get();
+    const id = existing?.id ?? randomUUID();
+    this.#db.transaction((tx) => {
+      const accepted = { status: "accepted" as const, statusChangedAt: now, acceptedBy: actor.id, reason: input.reason, acceptedUntil: until, severity: f.severity, detail: f.detail };
+      if (existing) tx.update(schema.findings).set(accepted).where(eq(schema.findings.id, id)).run();
+      else {
+        tx.insert(schema.findings)
+          .values({ id, environmentId: envId, ruleId: f.ruleId, targetType: "service", targetRef: f.subject, project: f.project, firstSeenAt: now, lastSeenAt: now, ...accepted })
+          .run();
+      }
+      tx.insert(schema.findingEvents)
+        .values({ id: randomUUID(), findingId: id, at: now, fromStatus: existing?.status ?? null, toStatus: "accepted", actorId: actor.id, reason: input.reason, acceptedUntil: until })
+        .run();
+    });
+    return { finding: this.finding(envId, id), from: existing?.status ?? null, until };
   }
 
   /** End an acceptance early: the finding is open again. */

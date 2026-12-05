@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeRepository, officialProxyDigest, verifySocketProxy } from "./exceptions.ts";
+import { repositoryName, officialProxyDigest, verifySocketProxy } from "./exceptions.ts";
 import { blockingKeys, gate, type GateFinding } from "./gate.ts";
 import {
   BASELINE,
@@ -274,11 +274,12 @@ describe("socket proxy verification (the D3 exemption can't be claimed by labels
   });
 
   it("normalizes repositories the way Docker writes them", () => {
-    expect(normalizeRepository("lo119/rampart-socket-proxy@sha256:abc")).toBe("docker.io/lo119/rampart-socket-proxy");
-    expect(normalizeRepository("docker.io/lo119/rampart-socket-proxy:0.2")).toBe("docker.io/lo119/rampart-socket-proxy");
-    expect(normalizeRepository("nginx")).toBe("docker.io/library/nginx");
-    expect(normalizeRepository("localhost:5000/lo119/rampart-socket-proxy")).toBe("localhost:5000/lo119/rampart-socket-proxy");
-    expect(normalizeRepository("GHCR.IO/Abdoul54/rampart-socket-proxy@sha256:x")).toBe("ghcr.io/abdoul54/rampart-socket-proxy");
+    expect(repositoryName("lo119/rampart-socket-proxy@sha256:abc")).toBe("docker.io/lo119/rampart-socket-proxy");
+    expect(repositoryName("docker.io/lo119/rampart-socket-proxy:0.2")).toBe("docker.io/lo119/rampart-socket-proxy");
+    expect(repositoryName("nginx")).toBe("docker.io/library/nginx");
+    expect(repositoryName("index.docker.io/lo119/rampart-socket-proxy@sha256:abc")).toBe("docker.io/lo119/rampart-socket-proxy");
+    expect(repositoryName("localhost:5000/lo119/rampart-socket-proxy")).toBe("localhost:5000/lo119/rampart-socket-proxy");
+    expect(repositoryName("GHCR.IO/Abdoul54/rampart-socket-proxy@sha256:x")).toBe("ghcr.io/abdoul54/rampart-socket-proxy");
     expect(officialProxyDigest(["localhost:5000/lo119/rampart-socket-proxy@sha256:" + "d".repeat(64)])).toBeNull();
   });
 });

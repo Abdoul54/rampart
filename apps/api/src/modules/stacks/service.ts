@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, type Db, eq, schema, type StackRow } from "@rampart/db";
+import { blockingKeys, type GateItem, type GateResult, type ImageScanFacts } from "@rampart/policy";
 import {
   type ComposeCheckResult,
   type ComposeAvailability,
@@ -26,6 +27,7 @@ import { writeAudit } from "../audit/service.ts";
 import type { ContainerService } from "../containers/service.ts";
 import type { DockerClients } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
+import type { PolicyService, ResolvedPolicy } from "../policies/service.ts";
 import { checkCompose } from "../posture/compose-check.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
 import { envScrubber } from "./env-scrub.ts";
@@ -81,6 +83,27 @@ export interface StackActor {
   name: string | null;
 }
 
+/** 409 policy_blocked: one issue per blocking item, with how to fix it. The route reads `gate` for the audit row. */
+export class PolicyBlockedError extends AppError {
+  readonly gate: GateResult;
+  constructor(gate: GateResult, message: string) {
+    super(
+      409,
+      "policy_blocked",
+      message,
+      gate.items
+        .filter((i) => i.status === "blocking")
+        .map((i) => ({
+          path: `${i.service ?? i.subject}/${i.ruleId ?? "image"}`,
+          message: `${i.title}: ${i.detail}${i.remediation?.text ? `. Fix: ${i.remediation.text}` : ""}`,
+        })),
+    );
+    this.gate = gate;
+  }
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 /**
  * Compose stacks: the file and its .env are stored; everything about what's
  * running is read live from Docker by the compose project label.
@@ -93,8 +116,11 @@ export class StackService {
   readonly #runner: ComposeRunner;
   readonly #jobs: StackJobs;
   readonly #stacksDir: string;
+  readonly #policies: PolicyService;
   readonly #now: () => Date;
   #compose: { value: ComposeAvailability; at: number } | undefined;
+  /** Image rules before deploy: facts from each image's latest scan (set by the scanner). */
+  imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
 
   constructor(deps: {
     db: Db;
@@ -104,6 +130,7 @@ export class StackService {
     runner: ComposeRunner;
     jobs: StackJobs;
     stacksDir: string;
+    policies: PolicyService;
     now?: () => Date;
   }) {
     this.#db = deps.db;
@@ -113,6 +140,7 @@ export class StackService {
     this.#runner = deps.runner;
     this.#jobs = deps.jobs;
     this.#stacksDir = deps.stacksDir;
+    this.#policies = deps.policies;
     this.#now = deps.now ?? (() => new Date());
   }
 
@@ -131,6 +159,12 @@ export class StackService {
 
   #rows(envId: string): StackRow[] {
     return this.#db.select().from(schema.stacks).where(eq(schema.stacks.environmentId, envId)).all();
+  }
+
+  /** The managed stacks of an environment (stored rows only). */
+  rows(envId: string): StackRow[] {
+    this.#environments.require(envId);
+    return this.#rows(envId);
   }
 
   require(envId: string, id: string): StackRow {
@@ -161,6 +195,7 @@ export class StackService {
   }
 
   #summary(row: StackRow, containers: ContainerSummary[] | null): StackSummary {
+    const { state } = this.#policies.stackPolicy(row);
     return {
       id: row.id,
       name: row.name,
@@ -172,6 +207,8 @@ export class StackService {
       changedSinceDeploy: row.deployedHash !== null && row.deployedHash !== contentHash(row),
       containsSelf: containers?.some((c) => c.isSelf) ?? false,
       lastJob: this.#jobs.latest(row.id),
+      policy: state.effective.name,
+      overridden: state.deployOverride !== null || state.policyOverride !== null,
     };
   }
 
@@ -219,6 +256,7 @@ export class StackService {
       composeYaml: opts.canReadFile ? row.composeYaml : null,
       envNames: envFileNames(row.envFile ?? ""),
       serviceList,
+      policyState: this.#policies.stackPolicy(row).state,
     };
   }
 
@@ -254,10 +292,40 @@ export class StackService {
     }
   }
 
-  /** The posture rules on a compose file, before it runs (not stored). */
-  async check(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<ComposeCheckResult> {
+  /**
+   * The posture rules and the gate on a compose file, before it runs (not
+   * stored). The policy is the stack's effective one (`stack`), else
+   * `policy`, else the environment's (a new stack).
+   */
+  async check(
+    envId: string,
+    input: { name: string; composeYaml: string; env: string | null },
+    opts: { stack?: StackRow | null; policy?: ResolvedPolicy } = {},
+  ): Promise<ComposeCheckResult> {
     const env = this.#environments.require(envId);
-    return checkCompose({ client: this.#clients.get(env), project: input.name, composeYaml: input.composeYaml, envText: input.env });
+    const policy = opts.policy ?? (opts.stack ? this.#policies.stackPolicy(opts.stack).effective : this.#policies.environmentPolicy(envId));
+    const accepted = this.#acceptances(envId);
+    const imageFacts = this.imageFacts;
+    return checkCompose({
+      client: this.#clients.get(env),
+      project: input.name,
+      composeYaml: input.composeYaml,
+      envText: input.env,
+      policy,
+      imageFacts: imageFacts ? (images) => imageFacts(envId, images) : null,
+      accepted: (subject, ruleId) => accepted.has(`${subject}\n${ruleId}`),
+    });
+  }
+
+  /** Active risk acceptances in an environment, as `subject\nruleId`. */
+  #acceptances(envId: string): Set<string> {
+    const now = this.#now().getTime();
+    const rows = this.#db
+      .select({ ruleId: schema.findings.ruleId, targetRef: schema.findings.targetRef, acceptedUntil: schema.findings.acceptedUntil })
+      .from(schema.findings)
+      .where(and(eq(schema.findings.environmentId, envId), eq(schema.findings.status, "accepted")))
+      .all();
+    return new Set(rows.filter((r) => r.acceptedUntil && r.acceptedUntil.getTime() > now).map((r) => `${r.targetRef}\n${r.ruleId}`));
   }
 
   async #assertValid(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<void> {
@@ -290,6 +358,9 @@ export class StackService {
       gitRef: null,
       deployedAt: null,
       deployedHash: null,
+      policyId: null,
+      policyOverrideId: null,
+      deployOverrideId: null,
       createdBy: actor.id,
       createdAt: now,
       updatedAt: now,
@@ -362,11 +433,15 @@ export class StackService {
       force?: boolean | undefined;
       removeVolumes?: boolean | undefined;
       confirmName?: string | undefined;
-      /** Deploy/redeploy: how many pre-deploy findings the user saw. */
+      /** Deploy/redeploy: how many gate items (warnings and blocking) the user saw. */
       acknowledgedFindings?: number | undefined;
+      /** Break-glass: past a blocking policy, with a reason and the blocking items as shown. */
+      override?: { reason: string; blockingKeys: string[] } | undefined;
+      /** The caller holds policies:override in this environment (the route checks it). */
+      canOverride?: boolean;
       actor: StackActor;
     },
-  ): Promise<{ row: StackRow; job: StackJob; check: ComposeCheckResult | null }> {
+  ): Promise<{ row: StackRow; job: StackJob; check: ComposeCheckResult | null; override: { id: string; items: GateItem[] } | null }> {
     const env = this.#environments.require(envId);
     const row = this.require(envId, id);
     if (kind === "down" && opts.confirmName !== row.name) throw errors.badRequest("Type the stack's name to confirm");
@@ -389,14 +464,37 @@ export class StackService {
       }
     }
 
-    // Warn-only pre-deploy check: any number of findings may proceed, but the
-    // user must have seen the current ones (block mode arrives with policies).
+    // The gate: the stack's effective policy on what this deploy would run.
+    // Blocking items stop it unless an admin overrides with a reason (and the
+    // exact blocking items they were shown); warnings must have been seen.
     let check: ComposeCheckResult | null = null;
+    let override: { id: string; items: GateItem[] } | null = null;
+    let policy: ResolvedPolicy | null = null;
     if (kind === "deploy" || kind === "redeploy") {
-      check = await this.check(envId, { name: row.name, composeYaml: row.composeYaml, env: row.envFile });
-      const total = check.findings.length;
-      if (total > 0 && opts.acknowledgedFindings !== total) {
-        throw errors.conflict(`The pre-deploy check found ${total} finding${total === 1 ? "" : "s"}: review them before deploying`);
+      policy = this.#policies.stackPolicy(row).effective;
+      check = await this.check(envId, { name: row.name, composeYaml: row.composeYaml, env: row.envFile }, { policy });
+      const gate = check.gate;
+      if (gate.blocked) {
+        const keys = blockingKeys(gate);
+        const what = `Blocked by policy ${gate.policy}: ${plural(keys.length, "blocking finding")}`;
+        if (!opts.override) {
+          throw new PolicyBlockedError(gate, `${what}. ${opts.canOverride ? "Fix them, accept the risk, or override with a reason." : "Fix them, or ask an admin to accept the risk or override."}`);
+        }
+        if (!opts.canOverride) throw errors.forbidden("Only an admin can deploy past a blocking policy");
+        const shown = new Set(opts.override.blockingKeys);
+        if (shown.size !== keys.length || keys.some((k) => !shown.has(k))) {
+          throw new PolicyBlockedError(gate, `${what}, and they changed since you reviewed them: review them again`);
+        }
+      } else if (opts.override) {
+        throw errors.conflict("Nothing blocks this deploy any more: deploy without an override");
+      }
+      const toAcknowledge = gate.counts.blocking + gate.counts.warning;
+      if (toAcknowledge > 0 && opts.acknowledgedFindings !== toAcknowledge) {
+        throw errors.conflict(`The pre-deploy check found ${plural(toAcknowledge, "finding")}: review them before deploying`);
+      }
+      if (gate.blocked && opts.override && policy) {
+        const items = gate.items.filter((i) => i.status === "blocking");
+        override = { id: this.#policies.recordDeployOverride(row, policy, opts.override.reason, items, { id: opts.actor.id }), items };
       }
     }
 
@@ -434,6 +532,8 @@ export class StackService {
             .set({ deployedAt: this.#now(), deployedHash: hash })
             .where(eq(schema.stacks.id, id))
             .run();
+          // What's running now went past the policy (banner), or didn't: a clean deploy ends the previous override.
+          this.#policies.setDeployOverride(id, override?.id ?? null);
         }
         writeAudit(this.#db, {
           action: "stacks.job_finished",
@@ -455,7 +555,7 @@ export class StackService {
         });
       },
     );
-    return { row, job, check };
+    return { row, job, check, override };
   }
 }
 

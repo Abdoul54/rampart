@@ -16,6 +16,8 @@ export const environments = sqliteTable(
     endpoint: text("endpoint").notNull(),
     status: text("status").$type<EnvironmentStatus>().notNull().default("unknown"),
     lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+    /** The policy deploys here are gated by: a built-in's name or a policies.id. */
+    policyId: text("policy_id").notNull().default("baseline"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
