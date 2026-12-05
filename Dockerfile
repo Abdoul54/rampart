@@ -132,5 +132,7 @@ VOLUME ["/data"]
 EXPOSE 9443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["/usr/local/bin/drop-privileges", "-q", "1000:1000", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint -- drop-privileges switches to 1000:1000 before exec; the dogfood gate checks the running uid, groups and capabilities
 ENTRYPOINT ["/usr/local/bin/drop-privileges", "1000:1000", "/sbin/tini", "--"]
+# nosemgrep: dockerfile.security.missing-user.missing-user -- drop-privileges switches to 1000:1000 before exec; the dogfood gate checks the running uid, groups and capabilities
 CMD ["node", "dist/index.mjs"]

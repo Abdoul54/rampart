@@ -41,6 +41,8 @@ LABEL rampart.self="true" \
 # entrypoint (and HAProxy) as 65534 with that group, without capabilities.
 # compose.yml: read-only, /tmp and /run as tmpfs, cap_drop ALL + SETUID/SETGID.
 # Setting ENTRYPOINT resets the base image's CMD: repeat it.
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint -- drop-privileges switches to 65534:65534 before exec; the dogfood gate checks the running uid, groups and capabilities
 ENTRYPOINT ["/usr/local/bin/drop-privileges", "65534:65534", "docker-entrypoint.sh"]
+# nosemgrep: dockerfile.security.missing-user.missing-user -- drop-privileges switches to 65534:65534 before exec; the dogfood gate checks the running uid, groups and capabilities
 CMD ["haproxy", "-f", "/tmp/haproxy.cfg"]
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["/usr/local/bin/drop-privileges", "-q", "65534:65534", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
