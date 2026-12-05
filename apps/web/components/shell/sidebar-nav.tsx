@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldCheckIcon, ShieldIcon, UsersIcon } from "lucide-react";
+import { BellIcon, BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldCheckIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useCan } from "@/lib/permissions";
+import { notificationSettingsQuery } from "@/lib/notifications";
 import { postureQuery } from "@/lib/posture";
 import { vulnSummaryQuery } from "@/lib/vulnerabilities";
 import { NavLink } from "./nav-link";
@@ -38,11 +39,34 @@ function VulnerabilitiesLink({ envId }: { envId: string }) {
   );
 }
 
+/** Badge: channels paused after repeated failures. */
+function NotificationsLink() {
+  const { data } = useQuery(notificationSettingsQuery());
+  const paused = data?.pausedChannels ?? 0;
+  return (
+    <NavLink
+      href="/settings/notifications"
+      icon={<BellIcon />}
+      badge={
+        paused ? (
+          <span aria-label={`${paused} paused`} className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-status-restarting" />
+            {paused} paused
+          </span>
+        ) : null
+      }
+    >
+      Notifications
+    </NavLink>
+  );
+}
+
 export function SidebarNav({
   canManageEnvironments,
   canReadAudit,
   canReadScanner,
   canReadUsers,
+  canManageNotifications,
   fallbackEnvId,
 }: {
   canManageEnvironments: boolean;
@@ -51,6 +75,8 @@ export function SidebarNav({
   canReadScanner?: boolean;
   /** Global users:read (admins). */
   canReadUsers?: boolean;
+  /** Global notifications:manage (admins). */
+  canManageNotifications?: boolean;
   fallbackEnvId?: string;
 }) {
   const params = useParams<{ envId?: string }>();
@@ -119,6 +145,7 @@ export function SidebarNav({
             Users
           </NavLink>
         )}
+        {canManageNotifications && <NotificationsLink />}
       </div>
     </nav>
   );

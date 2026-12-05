@@ -1,4 +1,5 @@
 import { Providers } from "@/components/providers";
+import { PausedChannelsBanner } from "@/components/shell/paused-channels-banner";
 import { QuickTryBanner } from "@/components/shell/quick-try-banner";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TwoFactorBanner, TwoFactorRequired } from "@/components/shell/two-factor-gate";
@@ -24,6 +25,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
         <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-panel">
           <QuickTryBanner />
           <TwoFactorBanner />
+          <PausedChannelsBanner />
           {children}
         </main>
       </div>

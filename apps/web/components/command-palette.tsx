@@ -13,6 +13,7 @@ import {
 } from "@rampart/ui/components/command";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BellIcon,
   BoxIcon,
   BugIcon,
   ScanSearchIcon,
@@ -25,6 +26,7 @@ import {
   PackageIcon,
   LayoutGridIcon,
   PlayIcon,
+  PlusIcon,
   RotateCwIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
@@ -452,6 +454,18 @@ export function CommandPalette() {
                     <SettingsIcon />
                     Settings: Environments
                   </CommandItem>
+                )}
+                {me.permissions.includes("notifications:manage") && (
+                  <>
+                    <CommandItem value="notifications settings alerts channels webhook slack discord ntfy gotify telegram email" onSelect={() => go("/settings/notifications")}>
+                      <BellIcon />
+                      Notifications
+                    </CommandItem>
+                    <CommandItem value="add notification channel alert webhook slack email" onSelect={() => go("/settings/notifications/new")}>
+                      <PlusIcon />
+                      Add notification channel
+                    </CommandItem>
+                  </>
                 )}
                 {me.permissions.includes("users:manage") && (
                   <CommandItem value="invite user teammate add" onSelect={() => go("/settings/users?invite=1")}>
