@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer, type Server as NetServer } from "node:net";
@@ -64,10 +64,11 @@ describe("webhook", () => {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
+    const key = `whsec_${randomBytes(18).toString("base64url")}`;
     try {
       const guard = new OutboundGuard({ allowlist: () => [], protectedTargets: () => [], testAllow: (a, p) => a === "127.0.0.1" && p === port });
       const outbound: Outbound = { request: (r) => guardedRequest(guard, r), sendMail: async () => ({ response: "" }) };
-      const result = await send(ch("webhook", {}, { url: `http://127.0.0.1:${port}/hook`, signingSecret: "whsec_test_secret_0123" }), msg(), outbound);
+      const result = await send(ch("webhook", {}, { url: `http://127.0.0.1:${port}/hook`, signingSecret: key }), msg(), outbound);
       expect(result.status).toBe(200);
       const { headers, body } = got as unknown as { headers: Record<string, string>; body: string };
       expect(headers["content-type"]).toBe("application/json");
@@ -76,7 +77,7 @@ describe("webhook", () => {
       const sig = headers["x-rampart-signature"] ?? "";
       const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sig) ?? [];
       expect(t).toBe("1796126400");
-      expect(v1).toBe(createHmac("sha256", "whsec_test_secret_0123").update(`${t}.${body}`).digest("hex"));
+      expect(v1).toBe(createHmac("sha256", key).update(`${t}.${body}`).digest("hex"));
       expect(JSON.parse(body)).toEqual({ schema: "rampart.notification/v1", kind: "event", id: "dlv-1", sentAt: "2026-12-01T12:00:00.000Z", events: [event()] });
     } finally {
       server.close();
@@ -94,11 +95,11 @@ describe("webhook", () => {
 describe("channel formats", () => {
   it("Slack: Block Kit with the severity label, escaped text and a link", async () => {
     const c = capture();
-    await send(ch("slack", {}, { webhookUrl: "https://hooks.slack.com/services/T0/B0/xyz" }), msg([event({ lines: ["<script> & co"] })]), c.outbound);
+    await send(ch("slack", {}, { webhookUrl: "https://hooks.slack.com/services/T0/B0/xyz" }), msg([event({ lines: ["<!channel> & co"] })]), c.outbound);
     expect(c.requests[0]?.url).toBe("https://hooks.slack.com/services/T0/B0/xyz");
     const body = c.body();
     expect(body.text).toBe("[CRITICAL] 2 new critical findings on prod");
-    expect(JSON.stringify(body.blocks)).toContain("&lt;script&gt; &amp; co");
+    expect(JSON.stringify(body.blocks)).toContain("&lt;!channel&gt; &amp; co");
     expect(JSON.stringify(body.blocks)).toContain("<https://rampart.example/env/env-1/posture?severity=critical&status=open|Open in Rampart>");
   });
 
