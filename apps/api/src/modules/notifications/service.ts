@@ -36,6 +36,7 @@ import {
 } from "@rampart/shared";
 import { AppError, errors } from "../../lib/errors.ts";
 import type { OutboundGuard } from "../../lib/outbound/guard.ts";
+import { allowlistEntryProblem } from "../../lib/outbound/ip.ts";
 import { type SecretBox, SecretBoxError } from "../../lib/secret-box.ts";
 import { writeAudit } from "../audit/service.ts";
 import type { SettingsService } from "../settings/service.ts";
@@ -381,6 +382,11 @@ export class NotificationService {
   updateSettings(privateHosts: string[], actor: Actor): { before: string[]; after: string[] } {
     const before = this.#settings.get("notifications.private_hosts");
     const after = [...new Set(privateHosts.map((h) => h.trim().toLowerCase()))];
+    const issues = after.flatMap((h, i) => {
+      const problem = allowlistEntryProblem(h);
+      return problem ? [{ path: `privateHosts.${i}`, message: problem }] : [];
+    });
+    if (issues.length) throw errors.validation(issues);
     this.#settings.update({ "notifications.private_hosts": after }, actor.id);
     return { before, after };
   }

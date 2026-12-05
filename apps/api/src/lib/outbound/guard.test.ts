@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { dockerEndpointTargets, OutboundBlockedError, OutboundGuard, type ProtectedTarget, selfTargets } from "./guard.ts";
 import { guardedRequest, OutboundError } from "./http.ts";
-import { classifyIp, parseIp } from "./ip.ts";
+import { allowlistEntryProblem, classifyIp, parseIp } from "./ip.ts";
 
 function guard(opts: { dns?: Record<string, string[]>; allow?: string[]; protect?: ProtectedTarget[]; testAllow?: (a: string, p: number) => boolean } = {}) {
   const lookups: string[] = [];
@@ -72,6 +72,16 @@ describe("IP classification", () => {
     const ip = parseIp(address);
     expect(ip).not.toBeNull();
     expect(classifyIp(ip!).kind).toBe(kind);
+  });
+});
+
+describe("allowlist entries", () => {
+  it("open private ranges only", () => {
+    for (const ok of ["10.0.0.0/8", "172.16.0.0/12", "192.168.1.20", "192.168.0.0/16", "fd00::/8", "ntfy.lan", "100.64.0.0/10"]) expect(allowlistEntryProblem(ok), ok).toBeNull();
+    for (const bad of ["127.0.0.1", "127.0.0.0/8", "169.254.169.254", "::1", "::ffff:127.0.0.1", "fe80::/10", "localhost", "api.localhost", "metadata.google.internal", "100.100.100.200"]) {
+      expect(allowlistEntryProblem(bad), bad).toMatch(/can't be opened/);
+    }
+    for (const bad of ["8.8.8.8", "0.0.0.0/0", "10.0.0.0/7", "172.0.0.0/8", "2001:4860::/32"]) expect(allowlistEntryProblem(bad), bad).toMatch(/can't be opened|isn't a private range/);
   });
 });
 

@@ -289,6 +289,20 @@ describe("outbound settings and the SSRF guard", () => {
   it("the allowlist is validated and audited; settings show the public URL and what's always blocked", async () => {
     const { h, api } = await setup({ dockerHost: "tcp://socket-proxy:2375" });
     expect((await api("admin", "/notifications/settings", { method: "PUT", json: { privateHosts: ["not a host!"] } })).status).toBe(400);
+    // Only private ranges can be opened: loopback, link-local, metadata and public entries are refused, with the reason.
+    for (const [entry, reason] of [
+      ["127.0.0.1", /loopback/],
+      ["169.254.169.254", /link-local/],
+      ["localhost", /loopback name/],
+      ["metadata.google.internal", /metadata/],
+      ["10.0.0.0/7", /isn't a private range/],
+      ["8.8.8.8", /isn't a private range/],
+      ["::1", /loopback/],
+    ] as const) {
+      const bad = await api("admin", "/notifications/settings", { method: "PUT", json: { privateHosts: ["10.0.0.0/8", entry] } });
+      expect(bad.status, entry).toBe(400);
+      expect(JSON.stringify(await bad.json()), entry).toMatch(reason);
+    }
     const res = await json(await api("admin", "/notifications/settings", { method: "PUT", json: { privateHosts: ["NTFY.lan", "10.0.0.0/8", "fd00::/8"] } }));
     expect(res.settings).toMatchObject({ privateHosts: ["ntfy.lan", "10.0.0.0/8", "fd00::/8"], publicUrl: "http://localhost:3000" });
     expect(res.settings.alwaysBlocked).toContain("socket-proxy:2375: the Docker endpoint Rampart uses (DOCKER_HOST)");

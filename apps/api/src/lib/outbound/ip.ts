@@ -190,3 +190,38 @@ export function blockedHostname(host: string): string | null {
   if (h === "metadata.google.internal" || h === "metadata" || h === "instance-data" || h.endsWith(".metadata.google.internal")) return "a cloud metadata name";
   return null;
 }
+
+/** First and last address of a CIDR. */
+function rangeEnds(cidr: Cidr): [Ip, Ip] {
+  const first = new Uint8Array(cidr.bytes.length);
+  const last = new Uint8Array(cidr.bytes.length);
+  let bits = cidr.prefix;
+  for (let i = 0; i < cidr.bytes.length; i++, bits -= 8) {
+    const mask = bits >= 8 ? 0xff : bits > 0 ? (0xff << (8 - bits)) & 0xff : 0;
+    first[i] = (cidr.bytes[i] ?? 0) & mask;
+    last[i] = first[i]! | (~mask & 0xff);
+  }
+  return [
+    { family: cidr.family, bytes: first },
+    { family: cidr.family, bytes: last },
+  ];
+}
+
+/**
+ * Why a private-hosts allowlist entry can't be saved, or null. The list only
+ * opens private ranges: an IP or CIDR must lie wholly inside one, and names
+ * that mean loopback or metadata are refused (they'd never open anyway).
+ */
+export function allowlistEntryProblem(entry: string): string | null {
+  const cidr = parseCidr(entry);
+  if (!cidr) {
+    const named = blockedHostname(entry);
+    return named ? `${entry} is ${named}: it can't be opened` : null;
+  }
+  const [first, last] = rangeEnds(cidr).map((ip) => classifyIp(ip)) as [IpClass, IpClass];
+  for (const c of [first, last]) if (c.kind === "never") return `${entry} is ${c.label}: it can't be opened`;
+  if (first.kind !== "private" || last.kind !== "private" || first.label !== last.label) {
+    return `${entry} isn't a private range: public addresses are already allowed, and only private ranges can be opened`;
+  }
+  return null;
+}
