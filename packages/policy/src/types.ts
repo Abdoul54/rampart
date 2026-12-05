@@ -30,7 +30,7 @@ export interface Rule {
     /** A compose snippet showing the fix. */
     compose: string;
   };
-  checkContainer?: (inspect: ContainerInspect) => Violation | null;
+  checkContainer?: (inspect: ContainerInspect, runtime: ContainerRuntime) => Violation | null;
   checkCompose?: (service: ComposeService, project: ComposeProject, ctx: ComposeContext) => Violation | null;
   /** Image rules (RP-I…): judged from the latest scan of the container's image. */
   checkImage?: (facts: ImageScanFacts) => Violation | null;
@@ -72,6 +72,21 @@ export interface ContainerInspect {
     PublishAllPorts?: boolean | null;
   };
   Mounts?: { Type?: string | null; Source?: string | null; Destination?: string | null; RW?: boolean | null }[] | null;
+}
+
+/**
+ * What the caller observed on a running container, beyond its inspect JSON.
+ * Every field is optional: unknown means "judge from the configuration".
+ */
+export interface ContainerRuntime {
+  /**
+   * User of the container's main process (PID 1) as `docker top` reports it:
+   * a name ("root", "nobody") or a numeric uid. Images that start as root and
+   * switch to another user before their workload runs (gosu, su-exec, setpriv)
+   * show that user here. Left unset when it can't be trusted (user namespace
+   * remapping, a container that just started) or wasn't observed.
+   */
+  mainProcessUser?: string | null;
 }
 
 export interface ComposeVolume {

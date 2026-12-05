@@ -11,8 +11,20 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  /**
+   * The API's plain-HTTP port. In production it listens on loopback only: Next
+   * and the healthcheck use it (127.0.0.1:3000). In development it is the API.
+   */
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  /** Interface for the public listeners (HTTPS, and plain HTTP if enabled). */
   HOST: z.string().min(1).optional(),
+  /** Public HTTPS port. Default 9443 in production; 0 turns it off (development default). */
+  RAMPART_HTTPS_PORT: optional(z.coerce.number().int().min(0).max(65_535)),
+  /** Public plain-HTTP port, for a TLS-terminating reverse proxy in front (with TRUST_PROXY). Off by default. */
+  RAMPART_HTTP_PORT: optional(z.coerce.number().int().min(1).max(65_535)),
+  /** Your certificate and key (PEM paths, both or neither). Else <data>/certs/cert.pem + key.pem, else a self-signed one. */
+  RAMPART_TLS_CERT: optional(z.string().min(1)),
+  RAMPART_TLS_KEY: optional(z.string().min(1)),
   RAMPART_DATA_DIR: z.string().min(1).default("./data"),
   DATABASE_PATH: z.string().min(1).optional(),
   /** Trust the right-most X-Forwarded-For entry (exactly one reverse proxy in front). */
@@ -26,7 +38,12 @@ const envSchema = z.object({
   RAMPART_WEB_SERVER: optional(z.string().min(1)),
   /** If unset, a secret is generated once and persisted in the data dir (mode 600). */
   BETTER_AUTH_SECRET: optional(z.string().min(32, "must be at least 32 characters")),
-  /** Public URL users reach Rampart on. Defaults to http://localhost:$PORT. */
+  /**
+   * Public URL users reach Rampart on. Optional: unset, Rampart accepts requests
+   * from whatever address it is reached on (same-origin checks), so it works on
+   * an IP, a hostname or localhost without configuration. Set, only that origin
+   * (and BETTER_AUTH_TRUSTED_ORIGINS) is accepted.
+   */
   BETTER_AUTH_URL: optional(z.url()),
   /** Comma-separated extra origins allowed to call the auth API (CSRF/origin check). */
   BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
@@ -68,11 +85,28 @@ export interface ScannerConfig {
   tmpDir: string;
 }
 
+export interface Listener {
+  name: "internal" | "https" | "http";
+  host: string;
+  port: number;
+  tls: boolean;
+}
+
 export interface Config {
   env: "development" | "production" | "test";
   isProduction: boolean;
+  /** The API's plain-HTTP port for Next and the healthcheck (loopback in production). */
   port: number;
+  /** Interface of the public listeners. */
   host: string;
+  /** Every listener, the internal one first. */
+  listeners: Listener[];
+  tls: {
+    /** <dataDir>/certs */
+    certsDir: string;
+    certFile: string | null;
+    keyFile: string | null;
+  };
   dataDir: string;
   databasePath: string;
   trustProxy: boolean;
@@ -88,8 +122,15 @@ export interface Config {
   auth: {
     /** From env; undefined means "use or create the persisted secret". */
     secret: string | undefined;
+    /** BETTER_AUTH_URL, else a placeholder on the first public listener (URLs Better Auth builds; none are user-facing). */
     baseUrl: string;
+    /** BETTER_AUTH_URL was set: only it (and trustedOrigins) may call in. */
+    pinned: boolean;
+    /** Not pinned: a request's own origin is trusted (same-origin), so no URL needs configuring. */
+    sameOrigin: boolean;
     trustedOrigins: string[];
+    /** Secure (__Secure-) session cookies: production, unless BETTER_AUTH_URL is plain http. */
+    secureCookies: boolean;
   };
 }
 
@@ -103,13 +144,33 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const env = parsed.data;
   const isProduction = env.NODE_ENV === "production";
   const dataDir = resolve(env.RAMPART_DATA_DIR);
+  // Loopback in dev; the container needs to listen on all interfaces.
+  const host = env.HOST ?? (isProduction ? "0.0.0.0" : "127.0.0.1");
+  const httpsPort = env.RAMPART_HTTPS_PORT ?? (isProduction ? 9443 : 0);
+  const httpPort = env.RAMPART_HTTP_PORT ?? null;
+  if (httpsPort !== 0 && (httpsPort === env.PORT || httpsPort === httpPort)) {
+    throw new Error("Invalid environment configuration:\nRAMPART_HTTPS_PORT must differ from PORT and RAMPART_HTTP_PORT");
+  }
+  if (isProduction && httpsPort === 0 && httpPort === null) {
+    throw new Error("Invalid environment configuration:\nRAMPART_HTTPS_PORT=0 turns HTTPS off: set RAMPART_HTTP_PORT, or Rampart is unreachable");
+  }
+  const listeners: Listener[] = [];
+  if (!isProduction) listeners.push({ name: "internal", host, port: env.PORT, tls: false });
+  // Production: the internal port stays on loopback, unless it is also the public HTTP port.
+  else if (httpPort === env.PORT) listeners.push({ name: "internal", host, port: env.PORT, tls: false });
+  else listeners.push({ name: "internal", host: "127.0.0.1", port: env.PORT, tls: false });
+  if (httpsPort !== 0) listeners.push({ name: "https", host, port: httpsPort, tls: true });
+  if (httpPort !== null && httpPort !== env.PORT) listeners.push({ name: "http", host, port: httpPort, tls: false });
+  const firstPublic = listeners.find((l) => l.name !== "internal") ?? listeners[0];
+  const placeholder = `${firstPublic?.tls ? "https" : "http"}://localhost:${firstPublic?.port ?? env.PORT}`;
 
   return {
     env: env.NODE_ENV,
     isProduction,
     port: env.PORT,
-    // Loopback in dev; the container needs to listen on all interfaces.
-    host: env.HOST ?? (isProduction ? "0.0.0.0" : "127.0.0.1"),
+    host,
+    listeners,
+    tls: { certsDir: join(dataDir, "certs"), certFile: env.RAMPART_TLS_CERT ?? null, keyFile: env.RAMPART_TLS_KEY ?? null },
     dataDir,
     databasePath: env.DATABASE_PATH ? resolve(env.DATABASE_PATH) : join(dataDir, "rampart.db"),
     trustProxy: env.TRUST_PROXY,
@@ -132,7 +193,10 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     },
     auth: {
       secret: env.BETTER_AUTH_SECRET,
-      baseUrl: env.BETTER_AUTH_URL ?? `http://localhost:${env.PORT}`,
+      baseUrl: env.BETTER_AUTH_URL ?? placeholder,
+      pinned: env.BETTER_AUTH_URL !== undefined,
+      sameOrigin: env.BETTER_AUTH_URL === undefined,
+      secureCookies: isProduction && !env.BETTER_AUTH_URL?.startsWith("http://"),
       trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS
         ? env.BETTER_AUTH_TRUSTED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)
         : // The dev UI runs on Next's port; production is same-origin with baseUrl.

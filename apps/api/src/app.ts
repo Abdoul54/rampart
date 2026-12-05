@@ -70,6 +70,8 @@ export interface AppDeps {
   settings: SettingsService;
   access: UserAccess;
   users: UsersService;
+  /** Quick-try mode (Docker socket mounted into Rampart's own container): the UI shows a banner. */
+  dockerAccess?: "proxy" | "direct-socket";
   /** The UI server this process supervises (the image); absent in development. */
   ui?: ChildSupervisor | null;
   /** Injected in tests. */
@@ -107,7 +109,7 @@ function buildApi(deps: AppDeps) {
     .basePath("/api")
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
-    .route("/me", meRoutes())
+    .route("/me", meRoutes({ dockerAccess: deps.dockerAccess ?? "proxy" }))
     .route(
       "/me",
       accountRoutes({
@@ -238,7 +240,11 @@ export function createApp(deps: AppDeps) {
     images: deps.images,
     sockets: deps.sockets,
     upgradeWebSocket: ws.upgradeWebSocket,
-    origins: [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins],
+    origins: {
+      origins: deps.config.auth.pinned ? [deps.config.auth.baseUrl, ...deps.config.auth.trustedOrigins] : deps.config.auth.trustedOrigins,
+      sameOrigin: deps.config.auth.sameOrigin,
+      trustProxy: deps.config.trustProxy,
+    },
     ...(deps.execTimeouts ? { execTimeouts: deps.execTimeouts } : {}),
     ...(deps.wsConnectLimit ? { connectRateLimit: deps.wsConnectLimit } : {}),
   });

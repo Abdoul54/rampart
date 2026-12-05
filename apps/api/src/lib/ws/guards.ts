@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../context.ts";
 import { AppError, errors } from "../errors.ts";
+import { isAllowedOrigin, type OriginPolicy } from "../origin.ts";
 import { GLOBAL_SOCKET_CAP, SOCKET_CAPS, type SocketKind, type SocketRegistry } from "./registry.ts";
 
 /**
@@ -9,17 +10,9 @@ import { GLOBAL_SOCKET_CAP, SOCKET_CAPS, type SocketKind, type SocketRegistry } 
  * Origin must be one we trust. A missing Origin is refused too: every browser
  * sends one, and we have no non-browser WebSocket clients.
  */
-export function requireTrustedOrigin(allowed: readonly string[]) {
-  const origins = new Set(allowed.map((o) => new URL(o).origin));
+export function requireTrustedOrigin(policy: OriginPolicy) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const origin = c.req.header("origin");
-    let normalized: string | null = null;
-    try {
-      normalized = origin ? new URL(origin).origin : null;
-    } catch {
-      normalized = null;
-    }
-    if (!normalized || !origins.has(normalized)) throw errors.forbidden("Origin not allowed");
+    if (!isAllowedOrigin(c.req.header("origin"), c.req.raw, policy)) throw errors.forbidden("Origin not allowed");
     await next();
   });
 }

@@ -2,6 +2,7 @@ import {
   countSeverities,
   documentedException,
   evaluateCompose,
+  exceptionFields,
   type ImageFacts,
   normalizeCompose,
   RULES_BY_ID,
@@ -63,7 +64,7 @@ export async function checkCompose(input: {
       severity: r.severity,
       service: svc.service,
       detail: r.detail,
-      exception: documentedException(r.ruleId, svc.labels),
+      ...exceptionFields(documentedException(r.ruleId, svc.labels, { directSocket: svc.results.some((x) => x.ruleId === "RP-C002") })),
     })),
   );
   findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.service.localeCompare(b.service) || a.ruleId.localeCompare(b.ruleId));

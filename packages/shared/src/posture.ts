@@ -91,6 +91,8 @@ export interface Finding {
   containers: AffectedContainer[];
   /** Set when this is a documented exception on Rampart's own containers. */
   exception: string | null;
+  /** With some exceptions: where the setup without this finding is documented. */
+  exceptionLink: string | null;
   /**
    * An image rule (RP-I…) whose subject now runs an image that isn't scanned
    * yet: the status is held until the scan finishes, then re-evaluated.
@@ -163,6 +165,7 @@ export interface ComposeFinding {
   service: string;
   detail: string;
   exception: string | null;
+  exceptionLink: string | null;
 }
 
 export interface ComposeCheckResult {

@@ -17,13 +17,38 @@ import {
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api/client";
 import { authClient } from "@/lib/auth-client";
 import { type FieldErrors, toFieldErrors } from "@/lib/form";
 
+/**
+ * The setup link printed in the logs is /setup#token=<token>: the fragment
+ * never reaches a server, proxy or access log. Read it, prefill the field and
+ * remove it from the address bar (and history). Pasting the bare token works too.
+ */
+function tokenFromFragment(hash: string): string | null {
+  const raw = hash.replace(/^#/, "");
+  if (!raw) return null;
+  const value = new URLSearchParams(raw).get("token") ?? (raw.includes("=") ? null : raw);
+  return value?.trim() || null;
+}
+
 export function SetupForm() {
   const router = useRouter();
+  const [token, setToken] = useState("");
+  const [fromLink, setFromLink] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const fromHash = tokenFromFragment(window.location.hash);
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+    if (fromHash) {
+      setToken(fromHash);
+      setFromLink(true);
+      nameRef.current?.focus();
+    }
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -56,7 +81,7 @@ export function SetupForm() {
         if (apiError?.error.issues) setFieldErrors(toFieldErrors(apiError.error.issues));
         setError(
           res.status === 403
-            ? "That setup token isn't valid. Copy it again from the API logs: it changes every time the API restarts."
+            ? "That setup token isn't valid. Open the setup link again from Rampart's logs: the token changes every time Rampart restarts."
             : (apiError?.error.message ?? "Setup failed. Check the API logs, then try again."),
         );
         setPending(false);
@@ -93,20 +118,27 @@ export function SetupForm() {
             name="token"
             autoComplete="off"
             spellCheck={false}
-            autoFocus
+            autoFocus={!fromLink}
             required
             className="font-mono"
+            value={token}
+            onChange={(e) => {
+              setToken(e.target.value);
+              setFromLink(false);
+            }}
             aria-invalid={invalid("token")}
           />
           {fieldErrors.token ? (
             <FieldError>{fieldErrors.token}</FieldError>
           ) : (
-            <FieldDescription>Printed in the API logs when no admin exists.</FieldDescription>
+            <FieldDescription>
+              {fromLink ? "Filled in from your setup link." : "Printed in Rampart's logs, with a ready-to-open setup link, while no admin exists."}
+            </FieldDescription>
           )}
         </Field>
         <Field data-invalid={invalid("name")}>
           <FieldLabel htmlFor="name">Name</FieldLabel>
-          <Input id="name" name="name" autoComplete="name" required aria-invalid={invalid("name")} />
+          <Input ref={nameRef} id="name" name="name" autoComplete="name" required aria-invalid={invalid("name")} />
           <FieldError>{fieldErrors.name}</FieldError>
         </Field>
         <Field data-invalid={invalid("email")}>

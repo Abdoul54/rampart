@@ -2,14 +2,17 @@ import { randomUUID } from "node:crypto";
 import { and, type Db, eq, type FindingRow, schema } from "@rampart/db";
 import {
   type ContainerInspect,
+  type ContainerRuntime,
   evaluateCompose,
   evaluateContainer,
   evaluateImage,
   type ImageScanFacts,
   normalizeCompose,
   RULES_BY_ID,
+  type SelfComponent,
   SELF_LABEL,
   SEVERITIES,
+  selfComponent,
   type Severity,
   type Subject,
   subjectOf,
@@ -22,6 +25,7 @@ import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
 import { Debouncer, EventWatcher } from "./events.ts";
+import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
 
 /**
  * Evaluates every container of an environment against the policy and turns
@@ -41,6 +45,8 @@ export interface LiveContainer {
   name: string;
   state: string;
   isSelf: boolean;
+  /** Which part of Rampart it is, when isSelf. */
+  component: SelfComponent | null;
 }
 
 export interface LiveViolation {
@@ -54,6 +60,8 @@ export interface SubjectState {
   containers: LiveContainer[];
   /** Labels of the first container (exceptions are matched on them). */
   isSelf: boolean;
+  /** Which part of Rampart, when isSelf (from its first Rampart container). */
+  component: SelfComponent | null;
   violations: Map<string, LiveViolation>;
   /**
    * A container of this subject runs an image with no finished scan yet: its
@@ -108,6 +116,7 @@ export class PostureEvaluator {
   readonly #running = new Map<string, Promise<void>>();
   readonly #rerun = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
+  readonly #runtimeUsers: MainProcessUsers;
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
   /**
@@ -136,6 +145,7 @@ export class PostureEvaluator {
     this.#log = deps.log ?? ((m) => console.log(m));
     this.#intervalMs = deps.intervalMs ?? EVALUATE_INTERVAL_MS;
     this.#debounce = deps.debounce ?? { quietMs: 2_000, maxWaitMs: 10_000 };
+    this.#runtimeUsers = new MainProcessUsers({ now: () => this.#now().getTime() });
   }
 
   state(envId: string): EnvironmentState | undefined {
@@ -199,7 +209,10 @@ export class PostureEvaluator {
     const list = (await withTimeout(client.listContainers({ all: true }))) as unknown as Summary[];
     const results = await mapLimit(list, INSPECT_CONCURRENCY, async (summary) => {
       try {
-        return { summary, inspect: (await withTimeout(client.getContainer(summary.Id).inspect())) as unknown as ContainerInspect };
+        const inspect = (await withTimeout(client.getContainer(summary.Id).inspect())) as unknown as ContainerInspect;
+        // RP-C008 judges the user PID 1 runs as, when it can be observed (never throws).
+        const runtime: ContainerRuntime = await this.#runtimeUsers.observe(env.id, client, inspect as unknown as RuntimeInspect);
+        return { summary, inspect, runtime };
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;
         return { summary, inspect: null, gone: status === 404 };
@@ -219,20 +232,25 @@ export class PostureEvaluator {
       }
       const inspect = r.inspect;
       const subject = subjectOf(inspect);
+      // This very process: the app, whatever its labels say.
+      const isThisProcess = this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId);
+      const component = isThisProcess ? "app" : selfComponent(inspect.Config.Labels);
       const container: LiveContainer = {
         id: inspect.Id,
         name: inspect.Name.replace(/^\//, ""),
         state: r.summary.State ?? "unknown",
-        isSelf: inspect.Config.Labels?.[SELF_LABEL] === "true" || (this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId)),
+        isSelf: inspect.Config.Labels?.[SELF_LABEL] === "true" || isThisProcess,
+        component,
       };
       let entry = subjects.get(subject.ref);
       if (!entry) {
-        entry = { subject, containers: [], isSelf: false, violations: new Map(), awaitingScan: false };
+        entry = { subject, containers: [], isSelf: false, component: null, violations: new Map(), awaitingScan: false };
         subjects.set(subject.ref, entry);
       }
       entry.containers.push(container);
       entry.isSelf ||= container.isSelf;
-      for (const result of evaluateContainer(inspect)) addViolation(entry, result.ruleId, result.severity, result.detail, [container]);
+      entry.component ??= component;
+      for (const result of evaluateContainer(inspect, undefined, "runtime" in r ? r.runtime : {})) addViolation(entry, result.ruleId, result.severity, result.detail, [container]);
       if (inspect.Image) byImage.push({ imageId: inspect.Image, repositories: imageRepositories(inspect.Config.Image ? [inspect.Config.Image] : []), entry, container });
     }
 

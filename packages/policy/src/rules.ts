@@ -251,13 +251,18 @@ export const RULES: readonly Rule[] = [
     severity: "medium",
     category: "privileges",
     description:
-      "The main process runs as root. Any code execution bug then runs as root inside the container, one step away from the host if another control fails.",
+      "The main process runs as root. Any code execution bug then runs as root inside the container, one step away from the host if another control fails. An image that starts as root and switches to another user before its workload runs (gosu, su-exec, setpriv) passes: on running containers, Rampart checks the user the main process actually runs as.",
     remediation: {
       text: "Run as an unprivileged user, set in the image (USER) or in compose. Give it ownership of the paths it writes.",
       compose: 'services:\n  app:\n    user: "1000:1000"',
     },
-    checkContainer: (c) => {
-      if (!isRootUser(c.Config.User)) return null;
+    checkContainer: (c, runtime) => {
+      const configured = isRootUser(c.Config.User);
+      // What runs wins over what's configured, when it was observed.
+      const observed = runtime.mainProcessUser?.trim();
+      const root = observed ? isRootUser(observed) : configured;
+      if (!root) return null;
+      if (!configured) return hit(`user: ${c.Config.User}, but the main process runs as root`);
       return hit(c.Config.User ? `user: ${c.Config.User}` : "No user set: the image runs as root");
     },
     checkCompose: (s, _p, ctx) => {

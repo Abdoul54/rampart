@@ -45,6 +45,9 @@ export function bootstrap() {
     secret: secret.secret,
     baseUrl: config.auth.baseUrl,
     trustedOrigins: config.auth.trustedOrigins,
+    sameOrigin: config.auth.sameOrigin,
+    trustProxy: config.trustProxy,
+    secureCookies: config.auth.secureCookies,
   });
 
   return { config, db, auth, schema };

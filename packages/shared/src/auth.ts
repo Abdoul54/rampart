@@ -52,6 +52,12 @@ export const meSchema = z.object({
     enrolBy: z.string().nullable(),
     blocked: z.boolean(),
   }),
+  /**
+   * How this Rampart reaches Docker. `direct-socket`: it runs in a container
+   * with the Docker socket mounted, the quick-try `docker run` (no socket
+   * proxy). `proxy`: anything else (the compose install, or development).
+   */
+  dockerAccess: z.enum(["proxy", "direct-socket"]),
 });
 
 export type Me = z.infer<typeof meSchema>;

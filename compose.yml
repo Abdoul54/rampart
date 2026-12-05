@@ -1,44 +1,22 @@
-# Rampart: recommended deployment.
-#
-# Rampart never opens the Docker socket itself. It talks to a socket proxy that
-# allows only the Docker API sections Rampart uses, on an internal network.
-# Rampart evaluates this file with its own policy in CI (packages/policy,
-# dogfood.test.ts): the only finding allowed is RP-C002 on socket-proxy, a
-# documented exception.
-#
-#   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
-#
-# Images come from Docker Hub and use the floating minor tag (0.1): it moves to
-# each patch release and to the weekly rebuilds that pick up Alpine fixes, so
-# `docker compose pull` keeps you patched. Pin an immutable tag (0.1.3, 0.1.3-r1)
-# or a digest to freeze it; never :latest (Rampart's own posture flags it).
-# GHCR serves identical images (same digests and signatures): hit a Docker Hub
-# rate limit? Set RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.1 and
-# RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.1. Those two
-# variables also override the images for local builds.
+# Rampart with its Docker socket proxy. `docker compose up -d`, then open
+# https://<your-server>:9443 (the setup link is in `docker compose logs rampart`).
+# Docs: https://github.com/Abdoul54/rampart#install
 name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.1}
+    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.2}
     user: "1000:1000"
     read_only: true
-    tmpfs:
-      - /tmp
+    tmpfs: [/tmp]
     cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
-    # Image scans run Trivy in this container: allow for it.
-    mem_limit: 2g
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g # image scans run Trivy in this container
     cpus: "2"
     environment:
       DOCKER_HOST: tcp://socket-proxy:2375
-      RAMPART_DATA_DIR: /data
-      # Public URL users reach Rampart on (https in production: cookies become Secure).
-      BETTER_AUTH_URL: ${RAMPART_URL:-http://localhost:3000}
-      # The auth secret is generated on first run into /data (back it up with the database).
     ports:
-      - "3000:3000"
+      - "9443:9443"
     volumes:
       - rampart-data:/data
     networks: [default, docker-api]
@@ -55,25 +33,19 @@ services:
       rampart.self: "true"
     restart: unless-stopped
 
+  # The only container that touches the Docker socket. It starts as root just to
+  # read the socket's group, then runs as nobody with that group and no capabilities.
   socket-proxy:
-    # tecnativa/docker-socket-proxy rebuilt with current Alpine fixes on every
-    # Rampart release (docker/socket-proxy/Dockerfile); same configuration.
-    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.1}
-    # Unprivileged, with the socket's group: it can reach Docker and nothing else.
-    user: "65534:65534"
-    group_add:
-      - "${DOCKER_GID:?set DOCKER_GID to the group of /var/run/docker.sock}"
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.2}
     read_only: true
-    tmpfs:
-      - /tmp
-      - /run:uid=65534,gid=65534
+    tmpfs: [/tmp, "/run:uid=65534,gid=65534"]
     cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    cap_add: [SETUID, SETGID] # only to drop root at start
+    security_opt: [no-new-privileges:true]
     mem_limit: 64m
     cpus: "0.5"
     environment:
-      # Read sections Rampart uses.
+      # Docker API sections Rampart uses; everything else is refused.
       CONTAINERS: 1
       IMAGES: 1
       NETWORKS: 1
@@ -81,12 +53,10 @@ services:
       INFO: 1
       VERSION: 1
       EVENTS: 1
-      SYSTEM: 1        # volume sizes (/system/df)
-      DISTRIBUTION: 1  # docker compose pull
-      # Writes: container actions, exec, pull, remove, prune, compose.
+      SYSTEM: 1
+      DISTRIBUTION: 1
       EXEC: 1
       POST: 1
-      # Never needed: swarm, secrets, configs, plugins, builds, auth.
       BUILD: 0
       SWARM: 0
       SECRETS: 0
@@ -97,7 +67,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [docker-api]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      test: ["CMD", "drop-privileges", "-q", "65534:65534", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -106,9 +76,8 @@ services:
     restart: unless-stopped
 
 networks:
-  # No route outside: only Rampart can reach the proxy.
   docker-api:
-    internal: true
+    internal: true # only Rampart can reach the proxy
 
 volumes:
   rampart-data:

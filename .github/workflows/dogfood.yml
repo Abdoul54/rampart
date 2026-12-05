@@ -12,6 +12,8 @@ on:
       - docker/**
       - scripts/**
       - compose.yml
+      - README.md
+      - DOCKERHUB.md
       - .nvmrc
       - "**/package.json"
       - pnpm-lock.yaml

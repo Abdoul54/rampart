@@ -34,6 +34,14 @@ describe("first-run setup", () => {
     expect(res.status).toBe(200);
     const me = await (await h.request(h.app, "/api/me", { cookie })).json();
     expect(me.roles).toEqual([{ role: "admin", environmentId: null }]);
+    expect(me.dockerAccess).toBe("proxy");
+  });
+
+  it("tells the UI when Rampart runs in quick-try mode (socket mounted, no proxy)", async () => {
+    const h = createHarness({ dockerAccess: "direct-socket" });
+    await h.createUser("viewer@example.com", [{ role: "viewer" }]);
+    const { cookie } = await h.login("viewer@example.com");
+    expect((await (await h.request(h.app, "/api/me", { cookie })).json()).dockerAccess).toBe("direct-socket");
   });
 
   it("requires the setup token from the logs", async () => {
