@@ -46,12 +46,13 @@ packages/
 ## Data model (MVP)
 
 - `users`, `roles`, `user_roles` (with optional `environmentId` scope)
-- `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt
-- `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt
+- `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt, policyId (default `baseline`)
+- `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt, policyId? (overrides the environment's), policyOverrideId?, deployOverrideId?
 - `scans`: id, environmentId, imageRef, imageDigest, scanner, status, startedAt, finishedAt, summary (json)
 - `vulnerabilities`: id, scanId, cveId, pkg, installedVersion, fixedVersion, severity
 - `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed | removed), acceptedBy?, reason?, acceptedUntil? (history in `finding_events`)
-- `policies`: id, name, rules (json), mode (warn | block)
+- `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
+- `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
 
 ## Modules and build order

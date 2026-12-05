@@ -444,11 +444,64 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
   - Automatic transitions are written as one `posture.transitions` audit row per evaluation, by the system actor ("Rampart"), capped at 200 entries plus a count. `posture.accept` and `posture.revoke` get their own rows.
 - **Score:** each container or compose service starts at 100 and loses 25 per critical, 10 per high, 4 per medium and 1 per low open finding, with a floor of 0. Accepted, fixed and removed findings don't count. A stack's score counts all its services' findings together. The environment score is the **average** of its subjects, and while any critical finding is open its grade can't be better than **D**. Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F below 60. The UI explains this under "How is this calculated?".
 - **Where:** the Posture page (filters for severity, status, rule and stack; click a row for evidence, remediation with a compose snippet, affected containers, history and Accept risk), a **Findings** tab on containers and stacks, and the score and top 4 findings on the Overview.
-- **Pre-deploy check:** Deploy and Redeploy run the compose rules on the stored file first, with its `.env`. Images that are already on the host are inspected (never pulled) to judge their user and healthcheck. If anything is found, a dialog lists it, and **Deploy anyway** sends the count you saw. The API refuses a deploy whose acknowledged count doesn't match the current check, and the `stacks.deploy` audit row records `acknowledgedFindings`. This is warn-only for now; blocking policies come in Phase 2. **Check compose** in the editor runs the same rules on an unsaved draft.
+- **Pre-deploy check:** Deploy and Redeploy run the compose rules on the stored file first, with its `.env`, then the stack's [policy](#policies). Images that are already on the host are inspected (never pulled) to judge their user and healthcheck. If anything blocks or warns, a dialog lists it, and deploying sends the count you saw. The API refuses a deploy whose acknowledged count doesn't match the current check, and the `stacks.deploy` audit row records `acknowledgedFindings`. **Check compose** in the editor runs the same rules on an unsaved draft and says what the policy would do.
 - **Permissions:** `posture:read` for every role, `posture:accept` (accept, extend, revoke) for admins.
-- **Rampart's own containers** are labelled `rampart.self=true` (and `rampart.component=app` or `socket-proxy`). `RP-C002` on the socket proxy is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this. In [quick-try mode](#quick-try-with-docker-run), the findings that command produces on Rampart itself (`RP-C002`, `RP-C009`, `RP-C010`, `RP-C012`, `RP-C018`) carry the note "Quick-try mode: fine for testing. For real servers, use the compose install." and a link to it.
+- **Rampart's own containers** are labelled `rampart.self=true` (and `rampart.component=app` or `socket-proxy`). `RP-C002` on the socket proxy is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it for it to stop counting against the score. Once Rampart has [verified](#policies) that the container really is its own proxy, policies treat it as exempt. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this. In [quick-try mode](#quick-try-with-docker-run), the findings that command produces on Rampart itself (`RP-C002`, `RP-C009`, `RP-C010`, `RP-C012`, `RP-C018`) carry the note "Quick-try mode: fine for testing. For real servers, use the compose install." and a link to it.
 - **Runs as root (`RP-C008`)** judges the user a running container's main process actually runs as (`docker top`), so images that start as root and switch user before their workload runs (Rampart's own, gosu-style database images) pass. When that can't be seen (stopped container, user-namespace remapping, a root answer in the first 10 seconds), the configured user decides.
 - **Limitations:** the daemon-wide `no-new-privileges` setting and user-namespace remapping aren't visible per container, so `RP-C018` doesn't account for it, and `RP-C008` falls back to the configured user under remapping. Findings and their history live in SQLite; containers themselves are always read live from Docker.
+
+### Policies
+
+**Settings → Policies** in the sidebar (⌘K → "Policies", "Import policy YAML"). A policy decides what a deploy may ship, and which running containers are flagged.
+
+- **Built-in policies**, read-only (they change only with a Rampart release; duplicate one to make your own):
+  - `baseline` (warn): reports every finding and blocks nothing. Every environment starts with it, including environments that existed before 0.3, so upgrading changes nothing.
+  - `strict` (block): blocks critical and high findings. Images not scanned yet produce a warning.
+- **Custom policies** (admins with a global grant) set:
+  - the mode (`warn` reports, `block` stops deploys);
+  - the severities that block (everything else warns);
+  - a per-rule action (`block`, `warn` or `off`), which wins over the severity;
+  - what to do with images not scanned yet (`allow`, `warn` or `block`).
+- **Where a policy applies:** one per environment, and a stack can choose its own on its page. A deleted or missing policy counts as `strict`.
+- **A weaker policy needs a reason.** If any rule at any severity would go from block to warn or off, or unscanned images get looser, the change needs a typed reason (at least 20 characters):
+  - for an environment, the reason goes into the `policies.assign` audit row;
+  - for a stack, it is also recorded as an override and shown as a banner on the stack until the stack follows a policy at least as strict. The reason only holds while both policies stay unchanged. If either one changes, the environment's policy applies again until an admin gives a new reason.
+- **The gate.** Deploy and Redeploy apply the stack's policy to the compose findings and, for images already on the host, to the image rules from the scan of their digest. The gate never pulls or scans: an image that isn't on the host or has no scan counts as *unscanned*. In block mode, anything blocking stops the deploy with `409 policy_blocked`, and the dialog lists each item with how to fix it. You can then:
+  - **fix it** and deploy again;
+  - **accept the risk** (`posture:accept`) from the dialog. This creates an accepted finding on `stack/service` that counts before and after the deploy and expires like any other;
+  - **override** (break-glass, admins with `policies:override`). You type a reason of at least 20 characters, and the override must name exactly the blocking items you were shown: if the gate changed in the meantime, it is refused and the dialog shows the new list. The override is recorded in the `stacks.deploy` audit row and in an append-only table, and it shows on the stack and in the stacks list until a deploy passes the policy.
+  
+  Operators are told to ask an admin. **Accepted findings never block**, and accepted CVEs don't count toward the image rules.
+- **Running containers** that violate a block policy (their stack's, or the environment's) are flagged "blocks under *policy*" on Posture, the Overview and the finding panel, and counted there. **They are never stopped or restarted.**
+- **Dry run:** before you switch, the environment dialog shows what would be blocked right now. It covers every managed stack as if it were deployed now, plus the running containers that would be flagged, judged as if the policy were in block mode. The policy editor runs the same check on an unsaved draft. It only reads, and it is audited as `policies.dry_run`.
+- **Policies as code:** **Export YAML** and **Import YAML** use the `rampart/v1` format below, and the CI gate (`rampart deploy --policy`, Phase 2) will read the same file through the same package (`packages/policy`). Validation is strict: unknown keys and rule ids, YAML anchors and aliases, and duplicate keys are refused, and files are limited to 64 KiB.
+
+  ```yaml
+  apiVersion: rampart/v1
+  kind: Policy
+  name: strict-plus
+  description: Strict, and no unpinned tags.
+  mode: block
+  block:
+    severities:
+      - critical
+      - high
+  rules:
+    RP-C011: off
+    RP-C013: block
+  images:
+    unscanned: warn
+  ```
+
+- **Rampart's own socket proxy.** Its `RP-C002` (Docker socket mounted) is exempt, so it never blocks or gets flagged, but only once Rampart has verified that the container is its proxy. All of these must hold:
+  - the labels `rampart.self=true` and `rampart.component=socket-proxy`;
+  - the image was pulled from `docker.io/lo119/rampart-socket-proxy` or `ghcr.io/abdoul54/rampart-socket-proxy` (a registry digest; a local tag doesn't count);
+  - no published ports;
+  - Rampart reaches Docker through it (`DOCKER_HOST` resolves to that container on a network they share).
+
+  Labels or a service name alone never exempt anything, and an unverified claim is logged. Quick-try findings are never exempt, so `strict` flags `RP-C002` on Rampart in quick-try mode. Compose files checked before deploy get no exceptions.
+- **Permissions:** `policies:read` for everyone, `policies:manage` (create, edit, import, delete) for admins with a global grant, and `policies:assign` and `policies:override` for admins of the environment.
+- **Audit:** `policies.create`, `policies.import`, `policies.update`, `policies.delete`, `policies.assign`, `policies.dry_run`, `stacks.policy`, `posture.accept` (with `planned: true` when accepted from the gate), and `stacks.deploy` / `stacks.redeploy` with the gate's result and any override.
 
 ### Scanner
 

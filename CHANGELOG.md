@@ -4,6 +4,32 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+Policies & Gates: decide what a deploy may ship. Targets 0.3.0.
+
+### Upgrading from 0.2
+
+- Nothing to do. Every environment starts on the built-in `baseline` policy (warn), so deploys behave as before. Switch an environment to `strict` (or your own policy) in **Settings → Policies**, after a dry run.
+
+### Added
+
+- Policies: the built-ins `baseline` (warn) and `strict` (block on critical and high, unscanned images warn), read-only. Admins can add custom policies with a mode, the severities that block, per-rule actions (`block`, `warn`, `off`) and what to do with images not scanned yet.
+- A policy per environment, and optionally per stack. A policy weaker than the one it replaces needs a typed reason. For a stack, the reason is also recorded and shown on the stack, and it holds only while both policies stay unchanged.
+- The deploy gate: in block mode, Deploy and Redeploy stop on blocking items (`409 policy_blocked`), and the dialog lists each one with how to fix it. Admins can accept the risk from the dialog, or override (break-glass) with a reason that names exactly the blocking items. The override is audited, recorded in an append-only table, and shown on the stack until a deploy passes the policy. Accepted findings never block.
+- Dry run: what a policy would block right now (every managed stack as if deployed, and the running containers it would flag), for an environment before switching, and for an unsaved draft in the editor.
+- Policies as code: export and import YAML in the `rampart/v1` format that the CLI gate will read. Validation is strict: unknown keys and rules, aliases and duplicate keys are refused.
+- Running containers that violate a block policy are flagged ("blocks under strict") on Posture, the Overview and the finding panel. They are never stopped.
+- Permissions `policies:read` (everyone), `policies:manage` (global admins), and `policies:assign` and `policies:override` (admins, per environment).
+
+### Changed
+
+- The pre-deploy dialog is now the policy gate. The acknowledged count is the gate's blocking and warning items, which include unscanned images when the policy warns about them.
+- Rampart's socket proxy is exempt from `RP-C002` under policies only once verified: the labels, an image pulled from the official repository (registry digest), no published ports, and Rampart reaching Docker through it. Labels or names alone exempt nothing. Quick-try findings are never exempt.
+- Dogfood delivers the locally built proxy image through a registry mirror inside the throwaway daemon, so the real verification runs. It also checks that a fresh install gates with `baseline`, that `strict` flags nothing on the compose install, and that `strict` flags only `RP-C002` in quick-try mode.
+
+### Fixed
+
+- A deploy request with an invalid body now gets `400` with the issues, instead of `500`.
+
 ## 0.2.0 (2026-12-05)
 
 Installing Rampart takes one command, with nothing to configure.

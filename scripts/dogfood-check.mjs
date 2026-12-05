@@ -224,5 +224,26 @@ for (const a of ALLOWED) {
   if (!findings.some((f) => f.ruleId === a.ruleId && service(f) === a.service)) fail(`${a.ruleId} on ${a.service} not reported: is posture evaluating Rampart at all?`);
 }
 
+// 5. Policies -----------------------------------------------------------------
+// A fresh install gates with baseline (warn). The built-in strict, as a dry run:
+// with compose it flags nothing (the socket proxy's RP-C002 is exempt only because
+// Rampart verified it: labels, the official image's digest, Rampart connects
+// through it); quick-try findings are never exempt, so strict flags RP-C002.
+console.log("[dogfood] policies");
+const { policy: envPolicy } = await api(`${E}/policy`);
+envPolicy.id === "baseline" ? pass("a fresh install gates with baseline (warn)") : fail(`the environment's policy is ${envPolicy.id}, expected baseline`);
+const { dryRun } = await api(`${E}/policy/dry-run`, { method: "POST", body: { policyId: "strict" } });
+const flagged = dryRun.subjects.map((s) => `${s.subject}: ${s.items.map((i) => i.ruleId).join(", ")}`);
+if (MODE === "compose") {
+  const pf = findings.find((f) => f.ruleId === "RP-C002" && service(f) === "socket-proxy");
+  pf?.exempt ? pass("RP-C002 on socket-proxy is exempt: Rampart verified its own proxy") : fail("RP-C002 on socket-proxy isn't exempt: proxy verification failed (see the API log)");
+  dryRun.counts.subjectsFlagged === 0 ? pass("strict (dry run) flags nothing") : fail(`strict (dry run) flags ${flagged.join("; ")}`);
+} else {
+  for (const f of findings) if (f.exempt) fail(`${f.ruleId} on ${f.subject} is exempt in quick-try mode`);
+  flagged.length === 1 && flagged[0] === `${self.name}: RP-C002`
+    ? pass(`strict (dry run) flags only ${flagged[0]}: quick-try isn't exempt`)
+    : fail(`strict (dry run) flags ${flagged.join("; ") || "nothing"}, expected ${self.name}: RP-C002`);
+}
+
 console.log(failures.length ? `[dogfood] FAILED: ${failures.length} problem(s)` : "[dogfood] passed");
 process.exit(failures.length ? 1 : 0);

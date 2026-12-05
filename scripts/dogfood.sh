@@ -9,18 +9,24 @@
 # 2. Starts a throwaway Docker daemon (docker:dind pinned by digest, label rampart.e2e=1).
 #    The host's daemon only builds the images and runs the dind container; nothing
 #    else on it is touched.
+#    The proxy image reaches that daemon the way a release does: through a registry.
+#    A registry inside dind is its Docker Hub mirror; the image is pushed there and
+#    pulled as lo119/rampart-socket-proxy, so it carries the official repository's
+#    RepoDigest that Rampart's proxy verification requires (a local tag can't).
 # 3. Compose mode: the recommended compose.yml, exactly as shipped (socket proxy,
 #    read-only root filesystem, non-root, cap_drop ALL…). Checks both containers'
 #    privileges (the proxy drops root at start), HTTPS with the generated certificate
 #    from a non-Node client (curl, openssl), then scripts/dogfood-check.mjs uses
 #    Rampart's own API to scan both images and evaluate posture: fails on any fixable
 #    critical/high CVE (unless accepted, with an expiry, in scripts/dogfood-allow.json),
-#    any secret, or any finding but RP-C002 on socket-proxy. Then backup and a graceful
+#    any secret, or any finding but RP-C002 on socket-proxy, which must be exempt
+#    (verified) so the built-in strict policy flags nothing. Then backup and a graceful
 #    shutdown in under 10 s.
 # 4. Quick-try mode: the README's one-line `docker run` with the Docker socket, on a
 #    fresh data volume. Same privilege, HTTPS and image checks; posture must report
 #    exactly RP-C002, RP-C009, RP-C010, RP-C012 and RP-C018 on rampart, each with the
-#    quick-try note: any other finding, or a missing one, fails.
+#    quick-try note: any other finding, or a missing one, fails. Under strict, only
+#    RP-C002 on rampart is flagged (quick-try findings are never exempt).
 #
 # --seed-trivy-db <dir>  copy an existing Trivy cache (containing db/) into the
 #                        data volume instead of downloading it (~1 GB). Rampart
@@ -52,6 +58,13 @@ DIND_NAME=rp-dogfood-dind
 # Runs privileged: pinned by digest (Renovate keeps it current).
 # renovate: image
 DIND_IMAGE=docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
+# The throwaway daemon's Docker Hub mirror, inside dind (see step 2).
+# renovate: image
+REGISTRY_IMAGE=registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+PROXY_REPO=lo119/rampart-socket-proxy
+# A tag that is never published: if the mirror missed, the pull would fail instead
+# of fetching something else from Docker Hub.
+PROXY_PUBLISHED=$PROXY_REPO:0.0.0-dogfood
 DIND=tcp://127.0.0.1:$DIND_PORT
 URL=https://localhost:$PORT
 PROJECT=rampart
@@ -106,12 +119,28 @@ check "image exposes 9443 only" '[ "$(docker image inspect -f "{{range \$p, \$_ 
 step "starting a throwaway Docker daemon ($DIND_NAME)"
 docker rm -f -v "$DIND_NAME" > /dev/null 2>&1 || true
 docker run -d --privileged --name "$DIND_NAME" --label rampart.e2e=1 -e DOCKER_TLS_CERTDIR= \
-  -p "127.0.0.1:$DIND_PORT:2375" -p "127.0.0.1:$PORT:9443" "$DIND_IMAGE" > /dev/null
+  -p "127.0.0.1:$DIND_PORT:2375" -p "127.0.0.1:$PORT:9443" "$DIND_IMAGE" --registry-mirror=http://127.0.0.1:5000 > /dev/null
 for _ in $(seq 1 60); do DH info > /dev/null 2>&1 && break; sleep 1; done
 DH info > /dev/null
 docker save "$IMAGE" "$PROXY_IMAGE" | DH load -q > /dev/null
 SOCK_GID=$(docker exec "$DIND_NAME" stat -c %g /var/run/docker.sock)
 echo "  daemon up, images loaded, docker.sock group $SOCK_GID (nobody passes it to Rampart)"
+
+# The proxy image through a registry, as users get it (Rampart verifies its RepoDigest).
+DH pull -q "$REGISTRY_IMAGE" > /dev/null
+DH run -d --name rp-dogfood-registry --label rampart.e2e=1 -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
+for _ in $(seq 1 30); do docker exec "$DIND_NAME" wget -q -O /dev/null http://127.0.0.1:5000/v2/ 2> /dev/null && break; sleep 1; done
+DH tag "$PROXY_IMAGE" "127.0.0.1:5000/$PROXY_PUBLISHED"
+DH push -q "127.0.0.1:5000/$PROXY_PUBLISHED" > /dev/null
+PROXY_ID=$(DH image inspect -f '{{.Id}}' "$PROXY_IMAGE")
+DH rmi -f "127.0.0.1:5000/$PROXY_PUBLISHED" "$PROXY_IMAGE" > /dev/null
+DH pull -q "$PROXY_PUBLISHED" > /dev/null
+check "socket-proxy image pulled through the mirror as $PROXY_PUBLISHED (same image, RepoDigest $PROXY_REPO@sha256:…)" \
+  '[ "$(DH image inspect -f "{{.Id}}" "$PROXY_PUBLISHED")" = "$PROXY_ID" ] && DH image inspect -f "{{range .RepoDigests}}{{println .}}{{end}}" "$PROXY_PUBLISHED" | grep -E "^(docker.io/)?$PROXY_REPO@sha256:[a-f0-9]{64}\$" > /dev/null'
+PROXY_IMAGE=$PROXY_PUBLISHED
+# Gone before Rampart starts: posture judges every container on the daemon.
+DH rm -f -v rp-dogfood-registry > /dev/null
+DH rmi -f "$REGISTRY_IMAGE" > /dev/null
 
 # Shared checks -------------------------------------------------------------------
 status() { DH exec "$1" cat "/proc/$2/status"; } # <container> <pid>
