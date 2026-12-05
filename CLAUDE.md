@@ -69,7 +69,17 @@ packages/
 10. **Dashboard**: overview of hosts, containers, open findings, criticals, recent activity
 
 ### Phase 2: DevSecOps depth
-Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting · Terminal session recording (opt-in setting, off by default) · `-slim` image tag without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
+Build in this order:
+1. **Policies & Gates**: warn/block, accept risk with a reason, break-glass override
+2. **Notifications**: webhook, Slack/Discord, email
+3. **Agent**: multi-host
+4. **CLI / CI Gate**: reads the same policy YAML as the API
+5. **Audit**: anchor the chain head externally (syslog/webhook) and a retention setting
+6. **Secrets**: detect + encrypted store
+7. **SSO** (OIDC)
+8. **Git Sync**
+9. **Terminal session recording**: opt-in setting, off by default
+10. **`-slim` image tag** without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
 
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
