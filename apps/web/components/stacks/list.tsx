@@ -6,7 +6,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -36,6 +36,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
   const { stacks, unmanaged, dockerAvailable, compose } = data;
   const running = stacks.filter((s) => s.status === "running").length;
   const changed = stacks.filter((s) => s.changedSinceDeploy).length;
+  const overridden = stacks.filter((s) => s.overridden).length;
 
   // n: new stack.
   useEffect(() => {
@@ -71,6 +72,11 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         {changed > 0 && (
           <span>
             <span className="font-medium text-severity-medium tabular-nums">{changed}</span> changed since deploy
+          </span>
+        )}
+        {overridden > 0 && (
+          <span>
+            <span className="font-medium text-foreground tabular-nums">{overridden}</span> past their policy
           </span>
         )}
         <span>
@@ -140,6 +146,12 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
                 <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
                 {s.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
                 {s.changedSinceDeploy && <span className="shrink-0 text-xs text-severity-medium">changed</span>}
+                {s.overridden && (
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-foreground" title={`Past policy ${s.policy}: see the stack for the reason`}>
+                    <ShieldAlertIcon aria-hidden="true" className="size-3" />
+                    policy overridden
+                  </span>
+                )}
               </div>
               <div role="gridcell">
                 <StackStatusLabel status={s.status} />

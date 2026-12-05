@@ -68,8 +68,8 @@ async function setup(users: Record<string, Grant[]> = ROLES) {
         }
       })();
       if (row) {
-        const check = await h.stacks.check(a.id, { name: row.name, composeYaml: row.composeYaml, env: row.envFile });
-        init = { ...init, json: { ...body, acknowledgedFindings: check.findings.length } };
+        const check = await h.stacks.check(a.id, { name: row.name, composeYaml: row.composeYaml, env: row.envFile }, { stack: row });
+        init = { ...init, json: { ...body, acknowledgedFindings: check.gate.counts.blocking + check.gate.counts.warning } };
       }
     }
     return h.request(h.app, `${base}${path}`, { ...init, cookie: cookie[who] });

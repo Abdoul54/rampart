@@ -16,6 +16,7 @@ export const ERROR_CODES = [
   "docker_unavailable",
   "two_factor_required",
   "link_invalid",
+  "policy_blocked",
   "internal",
 ] as const;
 

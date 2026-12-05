@@ -91,7 +91,8 @@ export function ConfirmDestructiveDialog({
               autoFocus
               className="font-mono"
             />
-            {error && <FieldError>{error}</FieldError>}
+            {/* Docker errors carry 64-character ids: let them wrap inside the dialog. */}
+            {error && <FieldError className="wrap-anywhere">{error}</FieldError>}
           </Field>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

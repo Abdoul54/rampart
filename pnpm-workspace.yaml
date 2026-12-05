@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "e2e"
 
 allowBuilds:
   # Ships N-API prebuilds (incl. linuxmusl x64/arm64); never compile it (pnpm infers node-gyp from binding.gyp).

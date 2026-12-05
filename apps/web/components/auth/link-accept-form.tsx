@@ -8,7 +8,7 @@ import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { linkApi } from "@/lib/users";
 import { AuthHeading } from "./auth-heading";
@@ -28,10 +28,16 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Read the fragment once: the effect can run twice (Strict Mode in dev), and the
+  // first run has already removed it from the address bar.
+  const fragment = useRef<string | null>(null);
 
   useEffect(() => {
-    const t = window.location.hash.slice(1);
-    window.history.replaceState(null, "", window.location.pathname);
+    if (fragment.current === null) {
+      fragment.current = window.location.hash.slice(1);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const t = fragment.current;
     if (!t) {
       setInvalid("This link is incomplete. Copy the whole link, including the part after #.");
       return;

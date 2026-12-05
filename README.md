@@ -36,7 +36,7 @@ name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.2}
+    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.3}
     user: "1000:1000"
     read_only: true
     tmpfs: [/tmp]
@@ -67,7 +67,7 @@ services:
   # The only container that touches the Docker socket. It starts as root just to
   # read the socket's group, then runs as nobody with that group and no capabilities.
   socket-proxy:
-    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.2}
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.3}
     read_only: true
     tmpfs: [/tmp, "/run:uid=65534,gid=65534"]
     cap_drop: [ALL]
@@ -114,19 +114,19 @@ volumes:
   rampart-data:
 ```
 
-Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.2.0/compose.yml`. Then:
+Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.3.0/compose.yml`. Then:
 
 ```sh
 docker compose up -d
 docker compose logs rampart    # the setup link
 ```
 
-Hit a Docker Hub rate limit? The GHCR mirror has the same images, digests and signatures: `export RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.2 RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.2` before `docker compose up -d`.
+Hit a Docker Hub rate limit? The GHCR mirror has the same images, digests and signatures: `export RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.3 RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.3` before `docker compose up -d`.
 
 ### Quick try with docker run
 
 ```sh
-docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.2
+docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.3
 docker logs rampart    # the setup link
 ```
 
@@ -157,21 +157,23 @@ Everything Rampart keeps is in `/data`: the SQLite database, the generated auth 
 
 ### Update
 
-[Back up](#backup-and-restore) first. The `0.2` tag follows 0.2.x patch releases and the weekly rebuilds that pick up Alpine security fixes, so updating is pulling it again:
+[Back up](#backup-and-restore) first. The `0.3` tag follows 0.3.x patch releases and the weekly rebuilds that pick up Alpine security fixes, so updating is pulling it again:
 
 ```sh
 # Docker Compose
 docker compose pull && docker compose up -d
 
 # docker run: pull, then recreate the container with the same command (the volume keeps the data)
-docker pull lo119/rampart:0.2
+docker pull lo119/rampart:0.3
 docker rm -f rampart
-docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.2
+docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.3
 ```
 
 `docker logs rampart` (or `docker compose logs rampart`) shows `[db] schema <tag> (N of N migrations, M applied now)`. Migrations run at startup; going back to an older version after one isn't supported, restore the backup instead. Stopping is graceful: open terminals end with "Rampart is restarting", running scans go back to the queue, and the database is closed within Docker's 10-second stop timeout.
 
-**From 0.1.** A `0.1` tag never moves to 0.2: if your `compose.yml` says `:0.1`, you stay on 0.1.x until you change the tags. 0.2 changes the install, so take the new `compose.yml` above rather than editing the tag in the old one:
+**From 0.2.** A `0.2` tag never moves to 0.3. Change both images' tags from `0.2` to `0.3` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. Every environment starts on the `baseline` policy, so deploys behave as before until you choose another in **Settings → Policies**.
+
+**From 0.1.** A `0.1` tag never moves to 0.2 or 0.3: if your `compose.yml` says `:0.1`, you stay on 0.1.x until you change the tags. 0.2 changes the install, so take the new `compose.yml` above rather than editing the tag in the old one:
 
 - Rampart now listens on **https://…:9443** (self-signed certificate) instead of http://…:3000. To keep plain HTTP on 3000 behind your proxy, set `RAMPART_HTTP_PORT=3000` and publish `3000:3000`.
 - `DOCKER_GID` and the proxy's `user`/`group_add` are gone: the proxy finds the socket's group itself.
@@ -189,7 +191,7 @@ docker compose down
 docker rm -f rampart
 ```
 
-That keeps `/data`. Deleting it deletes the database, the audit log, the auth secret and the certificates, for good: back up first if you might come back. Then `docker volume rm rampart_rampart-data` (compose) or `docker volume rm rampart_data` (docker run). The images go with `docker image rm lo119/rampart:0.2 lo119/rampart-socket-proxy:0.2`.
+That keeps `/data`. Deleting it deletes the database, the audit log, the auth secret and the certificates, for good: back up first if you might come back. Then `docker volume rm rampart_rampart-data` (compose) or `docker volume rm rampart_data` (docker run). The images go with `docker image rm lo119/rampart:0.3 lo119/rampart-socket-proxy:0.3`.
 
 ### Backup and restore
 
@@ -206,7 +208,7 @@ docker cp rampart:/data/backups/<UTC time> ./rampart-backup
 
 Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
 
-Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.2 -c '…'` with the same commands, then `docker start rampart`):
+Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.3 -c '…'` with the same commands, then `docker start rampart`):
 
 ```sh
 docker compose stop rampart
@@ -225,19 +227,19 @@ With cosign v3, for one release, from Docker Hub or from GHCR:
 
 ```sh
 for image in docker.io/lo119/rampart ghcr.io/abdoul54/rampart; do
-  cosign verify "$image:0.2.0" \
-    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.2.0 \
+  cosign verify "$image:0.3.0" \
+    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.3.0 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
 
-For the floating `0.2` tag (signed by whichever 0.2.x release it points to), both images:
+For the floating `0.3` tag (signed by whichever 0.3.x release it points to), both images:
 
 ```sh
 for image in docker.io/lo119/rampart docker.io/lo119/rampart-socket-proxy \
              ghcr.io/abdoul54/rampart ghcr.io/abdoul54/rampart-socket-proxy; do
-  cosign verify "$image:0.2" \
-    --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.2\.[0-9]+$' \
+  cosign verify "$image:0.3" \
+    --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.3\.[0-9]+$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
@@ -247,9 +249,9 @@ Verifying a tag checks the digest it points to right now. To be sure that what y
 Provenance and SBOMs, with the GitHub CLI. Attestations are stored by digest, so they cover both registries:
 
 ```sh
-gh attestation verify oci://docker.io/lo119/rampart:0.2 --repo Abdoul54/rampart \
+gh attestation verify oci://docker.io/lo119/rampart:0.3 --repo Abdoul54/rampart \
   --signer-workflow Abdoul54/rampart/.github/workflows/release.yml
-docker buildx imagetools inspect docker.io/lo119/rampart:0.2   # the platform digests
+docker buildx imagetools inspect docker.io/lo119/rampart:0.3   # the platform digests
 gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --repo Abdoul54/rampart \
   --predicate-type https://spdx.dev/Document/v2.3
 ```
@@ -258,9 +260,9 @@ gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --r
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.2.0` | never | the release, as built at its tag |
-| `0.2.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
-| `0.2` | yes | the newest of the above for the newest 0.2.x patch: what `compose.yml` and the quick-try command use |
+| `0.3.0` | never | the release, as built at its tag |
+| `0.3.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
+| `0.3` | yes | the newest of the above for the newest 0.3.x patch: what `compose.yml` and the quick-try command use |
 
 There is no `:latest`. See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
 
@@ -278,8 +280,8 @@ Official images come from the release workflow. To build your own:
 ```sh
 docker buildx create --name rampart-builder --driver docker-container --bootstrap   # once
 docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.2.0 --build-arg REVISION=$(git rev-parse HEAD) \
-  -t <your-registry>/rampart:0.2.0 --push .
+  --build-arg VERSION=0.3.0 --build-arg REVISION=$(git rev-parse HEAD) \
+  -t <your-registry>/rampart:0.3.0 --push .
 ```
 
 Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), setpriv (the entrypoint drops root with it when started as root), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).
@@ -444,11 +446,64 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
   - Automatic transitions are written as one `posture.transitions` audit row per evaluation, by the system actor ("Rampart"), capped at 200 entries plus a count. `posture.accept` and `posture.revoke` get their own rows.
 - **Score:** each container or compose service starts at 100 and loses 25 per critical, 10 per high, 4 per medium and 1 per low open finding, with a floor of 0. Accepted, fixed and removed findings don't count. A stack's score counts all its services' findings together. The environment score is the **average** of its subjects, and while any critical finding is open its grade can't be better than **D**. Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F below 60. The UI explains this under "How is this calculated?".
 - **Where:** the Posture page (filters for severity, status, rule and stack; click a row for evidence, remediation with a compose snippet, affected containers, history and Accept risk), a **Findings** tab on containers and stacks, and the score and top 4 findings on the Overview.
-- **Pre-deploy check:** Deploy and Redeploy run the compose rules on the stored file first, with its `.env`. Images that are already on the host are inspected (never pulled) to judge their user and healthcheck. If anything is found, a dialog lists it, and **Deploy anyway** sends the count you saw. The API refuses a deploy whose acknowledged count doesn't match the current check, and the `stacks.deploy` audit row records `acknowledgedFindings`. This is warn-only for now; blocking policies come in Phase 2. **Check compose** in the editor runs the same rules on an unsaved draft.
+- **Pre-deploy check:** Deploy and Redeploy run the compose rules on the stored file first, with its `.env`, then the stack's [policy](#policies). Images that are already on the host are inspected (never pulled) to judge their user and healthcheck. If anything blocks or warns, a dialog lists it, and deploying sends the count you saw. The API refuses a deploy whose acknowledged count doesn't match the current check, and the `stacks.deploy` audit row records `acknowledgedFindings`. **Check compose** in the editor runs the same rules on an unsaved draft and says what the policy would do.
 - **Permissions:** `posture:read` for every role, `posture:accept` (accept, extend, revoke) for admins.
-- **Rampart's own containers** are labelled `rampart.self=true` (and `rampart.component=app` or `socket-proxy`). `RP-C002` on the socket proxy is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this. In [quick-try mode](#quick-try-with-docker-run), the findings that command produces on Rampart itself (`RP-C002`, `RP-C009`, `RP-C010`, `RP-C012`, `RP-C018`) carry the note "Quick-try mode: fine for testing. For real servers, use the compose install." and a link to it.
+- **Rampart's own containers** are labelled `rampart.self=true` (and `rampart.component=app` or `socket-proxy`). `RP-C002` on the socket proxy is a **documented exception**: the panel explains why and prefills the reason, but an admin still has to accept it for it to stop counting against the score. Once Rampart has [verified](#policies) that the container really is its own proxy, policies treat it as exempt. The repository's [compose.yml](compose.yml) passes every other rule, and a test enforces this. In [quick-try mode](#quick-try-with-docker-run), the findings that command produces on Rampart itself (`RP-C002`, `RP-C009`, `RP-C010`, `RP-C012`, `RP-C018`) carry the note "Quick-try mode: fine for testing. For real servers, use the compose install." and a link to it.
 - **Runs as root (`RP-C008`)** judges the user a running container's main process actually runs as (`docker top`), so images that start as root and switch user before their workload runs (Rampart's own, gosu-style database images) pass. When that can't be seen (stopped container, user-namespace remapping, a root answer in the first 10 seconds), the configured user decides.
 - **Limitations:** the daemon-wide `no-new-privileges` setting and user-namespace remapping aren't visible per container, so `RP-C018` doesn't account for it, and `RP-C008` falls back to the configured user under remapping. Findings and their history live in SQLite; containers themselves are always read live from Docker.
+
+### Policies
+
+**Settings → Policies** in the sidebar (⌘K → "Policies", "Import policy YAML"). A policy decides what a deploy may ship, and which running containers are flagged.
+
+- **Built-in policies**, read-only (they change only with a Rampart release; duplicate one to make your own):
+  - `baseline` (warn): reports every finding and blocks nothing. Every environment starts with it, including environments that existed before 0.3, so upgrading changes nothing.
+  - `strict` (block): blocks critical and high findings. Images not scanned yet produce a warning.
+- **Custom policies** (admins with a global grant) set:
+  - the mode (`warn` reports, `block` stops deploys);
+  - the severities that block (everything else warns);
+  - a per-rule action (`block`, `warn` or `off`), which wins over the severity;
+  - what to do with images not scanned yet (`allow`, `warn` or `block`).
+- **Where a policy applies:** one per environment, and a stack can choose its own on its page. A deleted or missing policy counts as `strict`.
+- **A weaker policy needs a reason.** If any rule at any severity would go from block to warn or off, or unscanned images get looser, the change needs a typed reason (at least 20 characters):
+  - for an environment, the reason goes into the `policies.assign` audit row;
+  - for a stack, it is also recorded as an override and shown as a banner on the stack until the stack follows a policy at least as strict. The reason only holds while both policies stay unchanged. If either one changes, the environment's policy applies again until an admin gives a new reason.
+- **The gate.** Deploy and Redeploy apply the stack's policy to the compose findings and, for images already on the host, to the image rules from the scan of their digest. The gate never pulls or scans: an image that isn't on the host or has no scan counts as *unscanned*. In block mode, anything blocking stops the deploy with `409 policy_blocked`, and the dialog lists each item with how to fix it. You can then:
+  - **fix it** and deploy again;
+  - **accept the risk** (`posture:accept`) from the dialog. This creates an accepted finding on `stack/service` that counts before and after the deploy and expires like any other;
+  - **override** (break-glass, admins with `policies:override`). You type a reason of at least 20 characters, and the override must name exactly the blocking items you were shown: if the gate changed in the meantime, it is refused and the dialog shows the new list. The override is recorded in the `stacks.deploy` audit row and in an append-only table, and it shows on the stack and in the stacks list until a deploy passes the policy.
+  
+  Operators are told to ask an admin. **Accepted findings never block**, and accepted CVEs don't count toward the image rules.
+- **Running containers** that violate a block policy (their stack's, or the environment's) are flagged "blocks under *policy*" on Posture, the Overview and the finding panel, and counted there. **They are never stopped or restarted.**
+- **Dry run:** before you switch, the environment dialog shows what would be blocked right now. It covers every managed stack as if it were deployed now, plus the running containers that would be flagged, judged as if the policy were in block mode. The policy editor runs the same check on an unsaved draft. It only reads, and it is audited as `policies.dry_run`.
+- **Policies as code:** **Export YAML** and **Import YAML** use the `rampart/v1` format below, and the CI gate (`rampart deploy --policy`, Phase 2) will read the same file through the same package (`packages/policy`). Validation is strict: unknown keys and rule ids, YAML anchors and aliases, and duplicate keys are refused, and files are limited to 64 KiB.
+
+  ```yaml
+  apiVersion: rampart/v1
+  kind: Policy
+  name: strict-plus
+  description: Strict, and no unpinned tags.
+  mode: block
+  block:
+    severities:
+      - critical
+      - high
+  rules:
+    RP-C011: off
+    RP-C013: block
+  images:
+    unscanned: warn
+  ```
+
+- **Rampart's own socket proxy.** Its `RP-C002` (Docker socket mounted) is exempt, so it never blocks or gets flagged, but only once Rampart has verified that the container is its proxy. All of these must hold:
+  - the labels `rampart.self=true` and `rampart.component=socket-proxy`;
+  - the image was pulled from `docker.io/lo119/rampart-socket-proxy` or `ghcr.io/abdoul54/rampart-socket-proxy` (a registry digest; a local tag doesn't count);
+  - no published ports;
+  - Rampart reaches Docker through it (`DOCKER_HOST` resolves to that container on a network they share).
+
+  Labels or a service name alone never exempt anything, and an unverified claim is logged. Quick-try findings are never exempt, so `strict` flags `RP-C002` on Rampart in quick-try mode. Compose files checked before deploy get no exceptions.
+- **Permissions:** `policies:read` for everyone, `policies:manage` (create, edit, import, delete) for admins with a global grant, and `policies:assign` and `policies:override` for admins of the environment.
+- **Audit:** `policies.create`, `policies.import`, `policies.update`, `policies.delete`, `policies.assign`, `policies.dry_run`, `stacks.policy`, `posture.accept` (with `planned: true` when accepted from the gate), and `stacks.deploy` / `stacks.redeploy` with the gate's result and any override.
 
 ### Scanner
 

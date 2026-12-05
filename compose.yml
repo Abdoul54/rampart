@@ -5,7 +5,7 @@ name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.2}
+    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.3}
     user: "1000:1000"
     read_only: true
     tmpfs: [/tmp]
@@ -36,7 +36,7 @@ services:
   # The only container that touches the Docker socket. It starts as root just to
   # read the socket's group, then runs as nobody with that group and no capabilities.
   socket-proxy:
-    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.2}
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.3}
     read_only: true
     tmpfs: [/tmp, "/run:uid=65534,gid=65534"]
     cap_drop: [ALL]

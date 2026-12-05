@@ -188,8 +188,16 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
         )}
       </SheetHeader>
 
+      {finding.violatesPolicy && (
+        <Section title="Policy">
+          <p className="text-sm text-foreground">
+            Policy <span className="font-mono">{finding.violatesPolicy}</span> blocks this on deploy. The running container is flagged, never stopped: fix it and
+            redeploy, or accept the risk.
+          </p>
+        </Section>
+      )}
       {finding.exception && (
-        <Section title="Documented exception">
+        <Section title={finding.exempt ? "Documented exception · exempt from block policies (verified)" : "Documented exception"}>
           <p className="text-sm text-foreground">
             {finding.exception}
             {finding.exceptionLink && (

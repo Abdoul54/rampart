@@ -1144,7 +1144,7 @@ export class ScannerService {
    * Facts for the image rules (RP-I…), per image id, from each image's latest
    * finished scan with accepted CVEs left out. Unscanned images get no facts.
    */
-  imageFacts(envId: string, images: { imageId: string; repositories: string[] }[]): Map<string, ImageScanFacts> {
+  imageFacts(envId: string, images: { imageId: string; repositories: string[] }[], opts: { markSeen?: boolean } = {}): Map<string, ImageScanFacts> {
     const out = new Map<string, ImageScanFacts>();
     const ids = [...new Set(images.map((i) => i.imageId).filter(Boolean))];
     const latest = this.#latestDoneByImage(ids);
@@ -1157,8 +1157,8 @@ export class ScannerService {
       repos.set(i.imageId, set);
     }
     const scanIds = [...latest.values()].map((s) => s.id);
-    // Evaluating is when an environment starts running an image scanned elsewhere.
-    this.#markSeen(this.#db, envId, scanIds, this.#now());
+    // Evaluating is when an environment starts running an image scanned elsewhere (a pre-deploy check isn't).
+    if (opts.markSeen !== false) this.#markSeen(this.#db, envId, scanIds, this.#now());
     const vulns = this.#vulnRows(scanIds, ["critical", "high"]);
     const secrets = scanIds.length ? this.#db.select().from(schema.imageSecrets).where(inArray(schema.imageSecrets.scanId, scanIds)).all() : [];
     for (const [imageId, scan] of latest) {

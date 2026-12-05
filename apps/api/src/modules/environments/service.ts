@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEFAULT_POLICY_ID } from "@rampart/policy";
 import { type Db, type EnvironmentRow, eq, schema, sql } from "@rampart/db";
 import { DEFAULT_DOCKER_SOCKET, normalizeEndpoint } from "@rampart/shared";
 import { errors } from "../../lib/errors.ts";
@@ -67,6 +68,7 @@ export class EnvironmentService {
       endpoint: input.endpoint,
       status: "unknown",
       lastSeenAt: null,
+      policyId: DEFAULT_POLICY_ID,
       createdAt: now,
       updatedAt: now,
     };

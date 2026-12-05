@@ -1,3 +1,4 @@
+import type { GateResult } from "@rampart/policy";
 import { z } from "zod";
 
 /** Mirrors @rampart/policy (the engine) for the API contract. */
@@ -98,6 +99,14 @@ export interface Finding {
    * yet: the status is held until the scan finishes, then re-evaluated.
    */
   awaitingScan: boolean;
+  /** A verified documented exception policies don't count (Rampart's own socket proxy). */
+  exempt: boolean;
+  /**
+   * The block-mode policy this open finding violates (the subject's effective
+   * policy: its stack's, else the environment's), else null. Flagged only:
+   * running containers are never stopped.
+   */
+  violatesPolicy: string | null;
 }
 
 export interface FindingEvent {
@@ -142,6 +151,10 @@ export interface PostureSummary {
   subjects: SubjectScore[];
   /** Highest-severity open findings, oldest first. */
   top: Finding[];
+  /** The environment's policy. */
+  policy: { id: string; name: string; mode: "warn" | "block" };
+  /** Open findings that violate a block-mode policy (flagged, never stopped). */
+  policyViolations: number;
 }
 
 export interface ScoreSummary {
@@ -166,6 +179,8 @@ export interface ComposeFinding {
   detail: string;
   exception: string | null;
   exceptionLink: string | null;
+  /** An active risk acceptance on `stack/service` covers it: it doesn't block. */
+  accepted: boolean;
 }
 
 export interface ComposeCheckResult {
@@ -173,4 +188,7 @@ export interface ComposeCheckResult {
   counts: SeverityCounts;
   /** Services whose image isn't on the host yet: user and healthcheck are judged after deploy. */
   imagesUnknown: string[];
+  /** The stack's effective policy applied to these findings (and to unscanned images). */
+  gate: GateResult;
+  policy: { id: string; name: string; mode: "warn" | "block"; builtIn: boolean };
 }

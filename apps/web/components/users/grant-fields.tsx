@@ -14,16 +14,24 @@ export function GrantFields({
   onChange,
   disabled,
   label,
+  environmentName,
 }: {
   value: GrantInput;
   onChange: (next: GrantInput) => void;
   disabled?: boolean;
   /** Accessible name prefix, e.g. "Grant 1". */
   label: string;
+  /**
+   * The saved grant's environment name: the label until the environments list
+   * loads, so the server render and the first client render show the same text.
+   */
+  environmentName?: string | null;
 }) {
   const { data: environments = [] } = useQuery(environmentsQuery());
   const roleItems = ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
   const scopeItems = [{ value: ALL, label: "All environments" }, ...environments.map((e) => ({ value: e.id, label: e.name }))];
+  if (value.environmentId && environmentName && !scopeItems.some((i) => i.value === value.environmentId))
+    scopeItems.push({ value: value.environmentId, label: environmentName });
   return (
     <div className="flex min-w-0 flex-1 gap-2">
       <Select items={roleItems} value={value.role} disabled={disabled ?? false} onValueChange={(v) => onChange({ ...value, role: v as Role })}>

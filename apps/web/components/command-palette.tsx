@@ -37,6 +37,7 @@ import {
   ShieldIcon,
   ShieldAlertIcon,
   TerminalSquareIcon,
+  UploadIcon,
   UserCogIcon,
   UserPlusIcon,
   UsersIcon,
@@ -426,6 +427,16 @@ export function CommandPalette() {
                       Verify audit integrity
                     </CommandItem>
                   </>
+                )}
+                <CommandItem value="policies settings gate block warn strict baseline yaml" onSelect={() => go("/settings/policies")}>
+                  <ShieldCheckIcon />
+                  Policies
+                </CommandItem>
+                {me.permissions.includes("policies:manage") && (
+                  <CommandItem value="import policy yaml" onSelect={() => go("/settings/policies?import=1")}>
+                    <UploadIcon />
+                    Import policy YAML
+                  </CommandItem>
                 )}
                 {me.permissions.includes("scans:read") && (
                   <CommandItem value="settings scanner trivy database" onSelect={() => go("/settings/scanner")}>

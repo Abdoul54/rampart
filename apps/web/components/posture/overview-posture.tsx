@@ -40,6 +40,15 @@ export function OverviewPosture({ envId }: { envId: string }) {
               <ScoreBar score={data.score} className="w-28" />
             </span>
             <CountsText counts={data.counts} />
+            <span>
+              policy <span className="font-mono text-foreground">{data.policy.name}</span>
+              {(data.policy.mode === "block" || data.policyViolations > 0) && (
+                <>
+                  {" "}
+                  · <span className="font-medium text-foreground tabular-nums">{data.policyViolations}</span> violating, flagged only
+                </>
+              )}
+            </span>
             {data.statusCounts.accepted > 0 && (
               <span>
                 <span className="font-medium text-foreground tabular-nums">{data.statusCounts.accepted}</span> accepted

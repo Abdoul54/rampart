@@ -28,11 +28,12 @@
   },
   "customManagers": [
     {
-      "description": "Images pinned by tag and digest outside Dockerfiles (workflows, scripts), marked with '# renovate: image' on the line above. Dockerfile ARG images are handled by the built-in dockerfile manager.",
+      "description": "Images pinned by tag and digest outside Dockerfiles (workflows, scripts, e2e), marked with '# renovate: image' on the line above. Dockerfile ARG images are handled by the built-in dockerfile manager.",
       "customType": "regex",
       "managerFilePatterns": [
         "/^\\.github/workflows/[^/]+\\.ya?ml$/",
-        "/^scripts/[^/]+\\.sh$/"
+        "/^scripts/[^/]+\\.sh$/",
+        "/^e2e/[^/]+\\.sh$/"
       ],
       "matchStrings": [
         "# renovate: image\\s*\\n\\s*[-\\w]+(?:=|:\\s*)(?:[-\\w]+=)?(?<depName>[a-z0-9][a-z0-9./_-]*):(?<currentValue>[\\w][\\w.-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"

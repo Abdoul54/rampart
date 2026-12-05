@@ -43,3 +43,7 @@ apps/web/CLAUDE.md
 
 # Pinned tools installed by scripts/install-trivy.sh
 .tools/
+
+# Browser e2e: the throwaway stack and screenshots (e2e/README.md)
+e2e/.stack/
+e2e/.shots/

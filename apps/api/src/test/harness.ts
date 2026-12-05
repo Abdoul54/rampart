@@ -37,6 +37,7 @@ import { ImageService } from "../modules/images/service.ts";
 import { NetworkService } from "../modules/networks/service.ts";
 import { PostureEvaluator } from "../modules/posture/evaluator.ts";
 import { PostureService } from "../modules/posture/service.ts";
+import { PolicyService } from "../modules/policies/service.ts";
 import { VolumeService } from "../modules/volumes/service.ts";
 
 /**
@@ -119,6 +120,8 @@ export interface FakeContainerSpec {
   mounts?: string[];
   /** Networks it's attached to, by name (default ["bridge"]). */
   networks?: string[];
+  /** DNS aliases on each of its networks (compose adds the service name). */
+  aliases?: string[];
   /** Merged into the inspect's HostConfig (posture rules). */
   hostConfig?: Record<string, unknown>;
   /** Replaces the inspect's Mounts. */
@@ -258,7 +261,21 @@ export class FakeEngine {
         LogConfig: { Type: "splunk", Config: { "splunk-token": "log-driver-secret-value" } },
         ...spec.hostConfig,
       },
-      NetworkSettings: { Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] }, Networks: { bridge: { IPAddress: "172.17.0.2", Gateway: "172.17.0.1", Aliases: null } } },
+      NetworkSettings: {
+        Ports: { "80/tcp": [{ HostIp: "0.0.0.0", HostPort: "8080" }] },
+        Networks: Object.fromEntries(
+          (spec.networks ?? ["bridge"]).map((n) => [
+            n,
+            {
+              NetworkID: this.resources.networkId(n),
+              IPAddress: "172.17.0.2",
+              Gateway: "172.17.0.1",
+              Aliases: spec.aliases ?? null,
+              DNSNames: n === "bridge" ? null : [spec.name, spec.id.slice(0, 12), ...(spec.aliases ?? [])],
+            },
+          ]),
+        ),
+      },
       Mounts: spec.inspectMounts ?? [{ Type: "volume", Name: "data", Source: "/var/lib/docker/volumes/data/_data", Destination: "/data", RW: true }],
     };
   }
@@ -494,6 +511,7 @@ export function createHarness(
   const clients = new DockerClients(docker.factory);
   const monitor = new HealthMonitor({ db, clients, now: () => new Date(clock.now), log: () => {} });
   const environments = new EnvironmentService({ db, monitor, clients, now: () => new Date(clock.now) });
+  const policies = new PolicyService({ db, environments, now: () => new Date(clock.now) });
   const sampler = new StatsSampler({ now: () => clock.now });
   const containers = new ContainerService({
     environments,
@@ -512,6 +530,7 @@ export function createHarness(
     runner: compose,
     jobs: new StackJobs({ now: () => new Date(clock.now) }),
     stacksDir,
+    policies,
     now: () => new Date(clock.now),
   });
   const selfContainerId = opts.selfContainerId ?? null;
@@ -538,6 +557,8 @@ export function createHarness(
     log: () => {},
   });
   evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
+  stacks.imageFacts = (envId, items) => scanner.imageFacts(envId, items, { markSeen: false });
+  posture.policyFor = (envId, project) => policies.policyForProject(envId, project);
   images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
   const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, now: () => new Date(clock.now) });
   const sockets = new SocketRegistry({ db, now: () => new Date(clock.now) });
@@ -557,6 +578,7 @@ export function createHarness(
     volumes,
     networks,
     posture,
+    policies,
     scanner,
     snapshots,
     dashboard,
@@ -733,6 +755,7 @@ export function createHarness(
     networks,
     evaluator,
     posture,
+    policies,
     scanner,
     snapshots,
     dashboard,

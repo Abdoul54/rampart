@@ -9,7 +9,9 @@
     "test": "turbo run test",
     "check-types": "turbo run check-types",
     "db:generate": "turbo run db:generate --filter=@rampart/db",
-    "format": "prettier --write \"**/*.{ts,tsx,md}\""
+    "format": "prettier --write \"**/*.{ts,tsx,md}\"",
+    "e2e": "node e2e/run.mjs",
+    "e2e:stack": "e2e/stack.sh"
   },
   "devDependencies": {
     "prettier": "3.9.6",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deployOverrideSchema, type StackPolicyState } from "./policies.ts";
 import type { JobInfo, JobMessage, JobStatus } from "./jobs.ts";
 
 /**
@@ -53,6 +54,8 @@ export const stackActionSchema = z.object({ force: z.boolean().optional() });
  */
 export const deployStackSchema = stackActionSchema.extend({
   acknowledgedFindings: z.number().int().min(0).optional(),
+  /** Break-glass past a blocking policy (admins with policies:override). */
+  override: deployOverrideSchema.optional(),
 });
 /** Pre-deploy check of an unsaved file (same inputs as validate). */
 export const checkStackSchema = validateStackSchema;
@@ -108,6 +111,10 @@ export interface StackSummary {
   /** One of its containers is Rampart itself: stop/down/redeploy need force. */
   containsSelf: boolean;
   lastJob: StackJob | null;
+  /** The effective policy's name. */
+  policy: string;
+  /** Running past a policy: a break-glass deploy, or a weaker stack policy with a reason. */
+  overridden: boolean;
 }
 
 /** A compose project on the host that Rampart didn't create. Read-only. */
@@ -124,6 +131,7 @@ export interface StackDetail extends StackSummary {
   /** Variable names in the stored .env. Values are never returned. */
   envNames: string[];
   serviceList: StackServiceView[];
+  policyState: StackPolicyState;
 }
 
 export interface ComposeAvailability {

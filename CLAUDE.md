@@ -46,12 +46,13 @@ packages/
 ## Data model (MVP)
 
 - `users`, `roles`, `user_roles` (with optional `environmentId` scope)
-- `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt
-- `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt
+- `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt, policyId (default `baseline`)
+- `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt, policyId? (overrides the environment's), policyOverrideId?, deployOverrideId?
 - `scans`: id, environmentId, imageRef, imageDigest, scanner, status, startedAt, finishedAt, summary (json)
 - `vulnerabilities`: id, scanId, cveId, pkg, installedVersion, fixedVersion, severity
 - `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed | removed), acceptedBy?, reason?, acceptedUntil? (history in `finding_events`)
-- `policies`: id, name, rules (json), mode (warn | block)
+- `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
+- `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
 
 ## Modules and build order
@@ -69,7 +70,17 @@ packages/
 10. **Dashboard**: overview of hosts, containers, open findings, criticals, recent activity
 
 ### Phase 2: DevSecOps depth
-Secrets (detect + encrypted store) · Policies & Gates (warn/block, accept risk with a reason) · Git Sync · Agent (multi-host) · CLI / CI Gate · Notifications (webhook, Slack/Discord, email) · SSO (OIDC) · Audit: anchor the chain head externally (syslog/webhook) and a retention setting · Terminal session recording (opt-in setting, off by default) · `-slim` image tag without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
+Build in this order:
+1. **Policies & Gates**: warn/block, accept risk with a reason, break-glass override
+2. **Notifications**: webhook, Slack/Discord, email
+3. **Agent**: multi-host
+4. **CLI / CI Gate**: reads the same policy YAML as the API
+5. **Audit**: anchor the chain head externally (syslog/webhook) and a retention setting
+6. **Secrets**: detect + encrypted store
+7. **SSO** (OIDC)
+8. **Git Sync**
+9. **Terminal session recording**: opt-in setting, off by default
+10. **`-slim` image tag** without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
 
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
