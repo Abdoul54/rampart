@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { backupDatabase } from "@rampart/db";
 import { AUTH_SECRET_FILE } from "../../lib/secret.ts";
+import { SECRET_KEY_FILE } from "../../lib/secret-box.ts";
 
 export interface BackupResult {
   dir: string;
@@ -13,7 +14,9 @@ export interface BackupResult {
  * - the database, through SQLite's online backup API (no torn copy of a
  *   database in WAL mode, which a plain `cp` can produce);
  * - the auth secret file, if the secret isn't set through the environment
- *   (without it, sessions end and 2FA enrolments can't be read).
+ *   (without it, sessions end and 2FA enrolments can't be read);
+ * - the secret key file, likewise (without it, notification channel secrets
+ *   can't be decrypted and must be entered again).
  * Not included: the Trivy DB (downloaded again) and stack working folders
  * (rebuilt from the database on the next deploy).
  *
@@ -32,9 +35,10 @@ export async function createBackup(opts: { databasePath: string; dataDir: string
   chmodSync(db, 0o600);
   files.push(db);
 
-  const secret = join(opts.dataDir, AUTH_SECRET_FILE);
-  if (existsSync(secret)) {
-    const target = join(dir, AUTH_SECRET_FILE);
+  for (const file of [AUTH_SECRET_FILE, SECRET_KEY_FILE]) {
+    const secret = join(opts.dataDir, file);
+    if (!existsSync(secret)) continue;
+    const target = join(dir, file);
     copyFileSync(secret, target);
     chmodSync(target, 0o600);
     files.push(target);

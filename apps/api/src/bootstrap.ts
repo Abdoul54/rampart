@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDb, migrationsFolder, runMigrations, schemaVersion, seedRoles } from "@rampart/db";
 import { loadConfig } from "./env.ts";
-import { createAuth } from "./lib/auth.ts";
+import { createAuth, createAuthEvents } from "./lib/auth.ts";
 import { adoptLegacyDatabase } from "./lib/legacy-db.ts";
-import { resolveAuthSecret } from "./lib/secret.ts";
+import { resolveAuthSecret, resolvePersistedSecret } from "./lib/secret.ts";
+import { SECRET_KEY_FILE, SecretBox } from "./lib/secret-box.ts";
 
 /**
  * Shared startup for the server and the CLI: config, DB (migrated + seeded),
@@ -40,6 +41,13 @@ export function bootstrap() {
     );
   }
 
+  const secretKey = resolvePersistedSecret({ envSecret: config.secretKey, envName: "RAMPART_SECRET_KEY", dataDir: config.dataDir, file: SECRET_KEY_FILE });
+  if (secretKey.source === "generated") {
+    console.log(`[secrets] Generated a secret key at ${secretKey.path} (mode 600). Back it up with the database: without it, stored notification secrets must be entered again.`);
+  }
+  const secretBox = new SecretBox(secretKey.secret);
+
+  const authEvents = createAuthEvents();
   const auth = createAuth({
     db,
     secret: secret.secret,
@@ -48,7 +56,8 @@ export function bootstrap() {
     sameOrigin: config.auth.sameOrigin,
     trustProxy: config.trustProxy,
     secureCookies: config.auth.secureCookies,
+    events: authEvents,
   });
 
-  return { config, db, auth, schema };
+  return { config, db, auth, authEvents, secretBox, schema };
 }

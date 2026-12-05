@@ -45,6 +45,11 @@ const envSchema = z.object({
    * (and BETTER_AUTH_TRUSTED_ORIGINS) is accepted.
    */
   BETTER_AUTH_URL: optional(z.url()),
+  /**
+   * Key for secrets stored in the database (notification channel URLs, tokens,
+   * passwords). If unset, one is generated once in <data>/secret-key (mode 600).
+   */
+  RAMPART_SECRET_KEY: optional(z.string().min(32, "must be at least 32 characters")),
   /** Comma-separated extra origins allowed to call the auth API (CSRF/origin check). */
   BETTER_AUTH_TRUSTED_ORIGINS: optional(z.string()),
   /** Docker endpoint for first-run detection (e.g. tcp://socket-proxy:2375). */
@@ -118,6 +123,8 @@ export interface Config {
   dockerCli: string;
   /** Working folders for stacks: <dataDir>/stacks/<id>. */
   stacksDir: string;
+  /** RAMPART_SECRET_KEY; undefined means "use or create <data>/secret-key". */
+  secretKey: string | undefined;
   scanner: ScannerConfig;
   auth: {
     /** From env; undefined means "use or create the persisted secret". */
@@ -179,6 +186,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     dockerHost: env.DOCKER_HOST,
     dockerCli: env.DOCKER_CLI,
     stacksDir: join(dataDir, "stacks"),
+    secretKey: env.RAMPART_SECRET_KEY,
     scanner: {
       trivyBin: env.TRIVY_BIN ?? null,
       concurrency: env.SCAN_CONCURRENCY,
