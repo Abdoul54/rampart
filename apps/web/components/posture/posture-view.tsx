@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
 import { useRecordPostureVisit } from "@/components/dashboard/checklist";
+import { EnvironmentPolicyControl } from "@/components/policies/environment-policy";
 import { FindingSheet } from "./finding-sheet";
 import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
 
@@ -36,7 +37,8 @@ const columns = col.columns([
           <SeverityLabel severity={f.severity} className="sr-only" />
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{f.ruleId}</span>
           <span className="truncate text-foreground">{f.title}</span>
-          {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· documented exception</span>}
+          {f.violatesPolicy && <span className="shrink-0 text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
+          {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
           {f.awaitingScan && <span className="shrink-0 text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
         </span>
       );
@@ -134,6 +136,7 @@ export function PostureView({ envId }: { envId: string }) {
   return (
     <>
       <PageHeader title="Posture">
+        <EnvironmentPolicyControl envId={envId} />
         {summary?.evaluatedAt && (
           <span className="text-xs text-muted-foreground">
             evaluated <RelativeTime iso={summary.evaluatedAt} />
@@ -155,6 +158,11 @@ export function PostureView({ envId }: { envId: string }) {
               <ScoreBar score={summary.score} className="w-28" />
             </span>
             <CountsText counts={summary.counts} />
+            {(summary.policy.mode === "block" || summary.policyViolations > 0) && (
+              <span title="Open findings the environment's or their stack's block policy would stop on deploy. Flagged only: nothing is stopped.">
+                <span className="font-medium text-foreground tabular-nums">{summary.policyViolations}</span> violate the policy
+              </span>
+            )}
             <span>
               <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.accepted}</span> accepted
             </span>

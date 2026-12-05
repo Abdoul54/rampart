@@ -137,6 +137,13 @@ export class PolicyService {
     return { name: spec.name, yaml: policyToYaml(spec) };
   }
 
+  /** An unsaved policy from the editor, for a dry run: validated like a save, never stored. */
+  draft(input: unknown): ResolvedPolicy {
+    const result = validatePolicy({ apiVersion: "rampart/v1", kind: "Policy", ...(input as object) });
+    if (!result.ok) throw errors.validation(result.errors.map((message) => ({ path: "policy", message })));
+    return { ref: { id: "draft", name: result.policy.name, mode: result.policy.mode, builtIn: false }, spec: result.policy };
+  }
+
   /** validatePolicy plus what only the server knows (names in use, built-ins). */
   #checked(input: unknown, opts: { exceptId?: string } = {}): PolicySpec {
     const result = validatePolicy({ apiVersion: "rampart/v1", kind: "Policy", ...(input as object) });

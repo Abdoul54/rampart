@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuditPanel } from "@/components/audit/audit-panel";
+import { StackPolicyBanners, StackPolicyControl } from "@/components/policies/stack-policy";
 import { SubjectFindings } from "@/components/posture/subject-findings";
 import { RelativeTime } from "@/components/relative-time";
 import { useCan } from "@/lib/permissions";
@@ -152,6 +153,7 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
       </header>
 
       <div className="flex-1 overflow-y-auto">
+        <StackPolicyBanners state={stack.policyState} />
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-xs text-muted-foreground">
           <span className="tabular-nums">
             <span className="text-foreground">{stack.containers.running}</span>/{stack.containers.total} containers running
@@ -165,6 +167,7 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
           <span>
             saved <RelativeTime iso={stack.updatedAt} />
           </span>
+          <StackPolicyControl envId={envId} stack={stack} />
           {stack.changedSinceDeploy && stack.deployedAt && <span className="text-severity-medium">changed since the last deploy</span>}
           {stack.lastJob && (
             <span>

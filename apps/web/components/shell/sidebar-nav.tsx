@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldIcon, UsersIcon } from "lucide-react";
+import { BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldCheckIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useCan } from "@/lib/permissions";
 import { postureQuery } from "@/lib/posture";
@@ -98,26 +98,28 @@ export function SidebarNav({
           )}
         </div>
       )}
-      {(canManageEnvironments || canReadScanner || canReadUsers) && (
-        <div className="flex flex-col gap-px">
-          <span className="px-2 pb-1 text-xs text-muted-foreground">Settings</span>
-          {canManageEnvironments && (
-            <NavLink href="/settings/environments" icon={<ServerIcon />}>
-              Environments
-            </NavLink>
-          )}
-          {canReadScanner && (
-            <NavLink href="/settings/scanner" icon={<ScanSearchIcon />}>
-              Scanner
-            </NavLink>
-          )}
-          {canReadUsers && (
-            <NavLink href="/settings/users" icon={<UsersIcon />}>
-              Users
-            </NavLink>
-          )}
-        </div>
-      )}
+      {/* Always shown: everyone signed in reads policies. */}
+      <div className="flex flex-col gap-px">
+        <span className="px-2 pb-1 text-xs text-muted-foreground">Settings</span>
+        <NavLink href="/settings/policies" icon={<ShieldCheckIcon />}>
+          Policies
+        </NavLink>
+        {canManageEnvironments && (
+          <NavLink href="/settings/environments" icon={<ServerIcon />}>
+            Environments
+          </NavLink>
+        )}
+        {canReadScanner && (
+          <NavLink href="/settings/scanner" icon={<ScanSearchIcon />}>
+            Scanner
+          </NavLink>
+        )}
+        {canReadUsers && (
+          <NavLink href="/settings/users" icon={<UsersIcon />}>
+            Users
+          </NavLink>
+        )}
+      </div>
     </nav>
   );
 }

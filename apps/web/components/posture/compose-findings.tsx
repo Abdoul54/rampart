@@ -6,6 +6,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { useState } from "react";
+import { gateSummary } from "@/components/policies/gate-dialog";
 import { CountsText, SeverityLabel } from "./parts";
 
 const rank = (s: string) => FINDING_SEVERITIES.indexOf(s as (typeof FINDING_SEVERITIES)[number]);
@@ -36,6 +37,7 @@ export function ComposeFindingList({ result }: { result: ComposeCheckResult }) {
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="shrink-0 font-mono text-muted-foreground">{f.ruleId}</span>
                       <span className="truncate text-foreground">{f.title}</span>
+                      {f.accepted && <span className="shrink-0 text-muted-foreground">· accepted</span>}
                     </span>
                     <span className="break-words font-mono text-muted-foreground">{f.detail}</span>
                     {f.exception && (
@@ -75,71 +77,6 @@ export function ComposeFindingList({ result }: { result: ComposeCheckResult }) {
   );
 }
 
-/** Pre-deploy check: warn-only. Deploying acknowledges the findings shown, and the audit row records how many. */
-export function PreDeployDialog({
-  title,
-  result,
-  error,
-  onCancel,
-  onDeploy,
-  actionLabel,
-}: {
-  title: string;
-  /** null while the check runs. */
-  result: ComposeCheckResult | null;
-  error: string | null;
-  onCancel: () => void;
-  onDeploy: (acknowledged: number) => Promise<void> | void;
-  actionLabel: string;
-}) {
-  const [pending, setPending] = useState(false);
-  const n = result?.findings.length ?? 0;
-  return (
-    <Dialog open onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {result
-              ? `The policy found ${n} finding${n === 1 ? "" : "s"} in this compose file. Deploying is allowed; the audit log records that you saw ${n === 1 ? "it" : "them"}.`
-              : error
-                ? "The pre-deploy check failed."
-                : "Checking the compose file against the policy…"}
-          </DialogDescription>
-        </DialogHeader>
-        {result ? (
-          <ComposeFindingList result={result} />
-        ) : error ? (
-          <p className="text-sm text-severity-critical">{error}</p>
-        ) : (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> Checking…
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!result || pending}
-            onClick={async () => {
-              setPending(true);
-              try {
-                await onDeploy(n);
-              } finally {
-                setPending(false);
-              }
-            }}
-          >
-            {pending && <Spinner data-icon="inline-start" />}
-            {actionLabel} anyway ({n} finding{n === 1 ? "" : "s"})
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /** "Check compose" in the editor: the same rules, on the draft, without deploying. */
 export function ComposeCheckDialog({ result, error, onClose }: { result: ComposeCheckResult | null; error: string | null; onClose: () => void }) {
   return (
@@ -151,6 +88,7 @@ export function ComposeCheckDialog({ result, error, onClose }: { result: Compose
             The posture rules, run on this draft with its .env. Nothing is saved or deployed. Fix what you can; the rest shows again before you deploy.
           </DialogDescription>
         </DialogHeader>
+        {result && <p className="text-sm text-foreground">{gateSummary(result)}</p>}
         {result ? (
           result.findings.length ? (
             <ComposeFindingList result={result} />

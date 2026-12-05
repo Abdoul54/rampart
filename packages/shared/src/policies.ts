@@ -47,11 +47,18 @@ export const assignStackPolicySchema = z.object({
   reason: policyReasonSchema.optional(),
 });
 
-/** What a policy would block or flag right now, in one environment. `asBlock`: as if its mode were block. */
-export const policyDryRunSchema = z.object({
-  policyId: policyIdSchema,
-  asBlock: z.boolean().default(true),
-});
+/**
+ * What a policy would block or flag right now, in one environment: a saved
+ * one (`policyId`) or a draft from the editor (`spec`, not saved). `asBlock`:
+ * as if its mode were block.
+ */
+export const policyDryRunSchema = z
+  .object({
+    policyId: policyIdSchema.optional(),
+    spec: policySpecSchema.optional(),
+    asBlock: z.boolean().default(true),
+  })
+  .refine((v) => (v.policyId === undefined) !== (v.spec === undefined), { message: "Give either policyId or spec", path: ["policyId"] });
 
 /**
  * Break-glass on deploy/redeploy (admins with policies:override): a reason,

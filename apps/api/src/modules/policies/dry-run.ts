@@ -16,11 +16,12 @@ export async function dryRun(deps: {
   stacks: StackService;
   posture: PostureService;
   envId: string;
-  policyId: string;
+  /** A saved policy, or a draft (validated like an import, never stored). */
+  policy: { id: string } | { spec: unknown };
   asBlock: boolean;
 }): Promise<PolicyDryRun> {
   const env = deps.environments.require(deps.envId);
-  const base = deps.policies.require(deps.policyId);
+  const base = "id" in deps.policy ? deps.policies.require(deps.policy.id) : deps.policies.draft(deps.policy.spec);
   const mode = deps.asBlock ? "block" : base.spec.mode;
   const policy: ResolvedPolicy = { ref: { ...base.ref, mode }, spec: { ...base.spec, mode } };
 

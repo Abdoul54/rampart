@@ -98,9 +98,9 @@ export function environmentPolicyRoutes(deps: { environments: EnvironmentService
     })
     .post("/dry-run", auditAction("policies.dry_run"), requirePermission("posture:read", ENV), validate("param", envParams), validate("json", policyDryRunSchema), async (c) => {
       const { envId } = c.req.valid("param");
-      const { policyId, asBlock } = c.req.valid("json");
-      annotateAudit(c, { targetType: "environment", targetRef: envId, envId, metadata: { policyId, asBlock } });
-      const result = await dryRun({ ...deps, envId, policyId, asBlock });
+      const { policyId, spec, asBlock } = c.req.valid("json");
+      annotateAudit(c, { targetType: "environment", targetRef: envId, envId, metadata: { policyId: policyId ?? null, draft: spec ? spec.name : null, asBlock } });
+      const result = await dryRun({ ...deps, envId, policy: policyId !== undefined ? { id: policyId } : { spec }, asBlock });
       annotateAudit(c, { metadata: { policy: result.policy.name, ...result.counts } });
       c.header("Cache-Control", "no-store");
       return c.json({ dryRun: result });

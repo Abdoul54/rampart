@@ -392,4 +392,19 @@ describe("dry run", () => {
     expect(last(h.auditRows(), (r) => r.action === "policies.dry_run")?.metadata).toMatchObject({ policy: "strict", stacksBlocked: 1 });
     expect((await api("bAdmin", `/environments/${a.id}/policy/dry-run`, { json: { policyId: "strict" } })).status).toBe(403);
   });
+
+  it("runs an unsaved draft from the editor too, without storing it", async () => {
+    const { h, engine, a, api } = await setup();
+    engine.add({ name: "legacy", ...HARDENED, user: undefined });
+    await h.evaluator.evaluate(a.id);
+    const draft = { ...STRICT, name: "draft-one", mode: "warn", rules: { "RP-C008": "block" } };
+    const res = await api("viewer", `/environments/${a.id}/policy/dry-run`, { json: { spec: draft } });
+    expect(res.status).toBe(200);
+    const { dryRun } = await json(res);
+    expect(dryRun).toMatchObject({ policy: { id: "draft", name: "draft-one", mode: "block" }, counts: { subjectsFlagged: 1 } });
+    expect(dryRun.subjects[0].items.map((i: { ruleId: string }) => i.ruleId)).toEqual(["RP-C008"]);
+    expect((await json(await api("viewer", "/policies"))).policies).toHaveLength(2);
+    expect((await api("viewer", `/environments/${a.id}/policy/dry-run`, { json: { spec: { ...draft, rules: { "RP-C999": "block" } } } })).status).toBe(400);
+    expect((await api("viewer", `/environments/${a.id}/policy/dry-run`, { json: { policyId: "strict", spec: draft } })).status).toBe(400);
+  });
 });

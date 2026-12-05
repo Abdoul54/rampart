@@ -20,20 +20,21 @@ import { ArrowDownToLineIcon, ChevronDownIcon, PlayIcon, RocketIcon, RotateCwIco
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
-import { PreDeployDialog } from "@/components/posture/compose-findings";
+import { type DeployOverride, GateDialog } from "@/components/policies/gate-dialog";
 import { useCan } from "@/lib/permissions";
+import { policyKeys } from "@/lib/policies";
 import { postureApi } from "@/lib/posture";
 import { JOB_LABEL, stackApi, stackKeys, type StackJobAction } from "@/lib/stacks";
 
 /** Operations that stop or recreate Rampart when its own container is in the stack. */
 const SELF_GUARDED: ReadonlySet<StackJobKind> = new Set(["deploy", "redeploy", "stop", "down"]);
 
-/** Deploy and redeploy run the compose rules first (warn-only). */
+/** Deploy and redeploy run the policy gate first. */
 const CHECKED: ReadonlySet<StackJobKind> = new Set(["deploy", "redeploy"]);
 
 type Dialog =
-  | { kind: "check"; action: StackJobAction; result: ComposeCheckResult | null; error: string | null }
-  | { kind: "self"; action: StackJobAction; acknowledged: number | undefined }
+  | { kind: "check"; action: StackJobAction; result: ComposeCheckResult | null; error: string | null; notice: string | null }
+  | { kind: "self"; action: StackJobAction; acknowledged: number | undefined; override: DeployOverride | undefined }
   | { kind: "down" }
   | { kind: "delete" }
   | null;
@@ -70,45 +71,51 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
     onStarted(job);
   }
 
-  async function run(action: StackJobAction, force: boolean, acknowledged?: number) {
+  async function run(action: StackJobAction, force: boolean, acknowledged?: number, override?: DeployOverride) {
     setRequesting(true);
     try {
-      started(await stackApi.run(envId, stack.id, action, force, acknowledged));
+      started(await stackApi.run(envId, stack.id, action, { force, acknowledgedFindings: acknowledged, override }));
     } finally {
       setRequesting(false);
     }
   }
 
   function failed(action: StackJobAction, error: unknown) {
-    // The file or the images changed between the check and the deploy: show the new findings.
-    if (CHECKED.has(action) && error instanceof ApiRequestError && error.status === 409 && error.message.includes("pre-deploy check")) {
-      void check(action);
+    // The file, the images, the policy or an acceptance changed since the check: show the gate again.
+    if (CHECKED.has(action) && error instanceof ApiRequestError && error.status === 409 && (error.code === "policy_blocked" || error.message.includes("pre-deploy check"))) {
+      void check(action, { notice: error.message, show: true });
       return;
     }
     toast.add({ type: "error", title: `${JOB_LABEL[action]} didn't start`, description: errorMessage(error) });
   }
 
   /** After the check: the self guard, then the job. */
-  function proceed(action: StackJobAction, acknowledged: number | undefined) {
+  function proceed(action: StackJobAction, acknowledged: number | undefined, override?: DeployOverride) {
     if (stack.containsSelf && SELF_GUARDED.has(action)) {
-      setDialog({ kind: "self", action, acknowledged });
+      setDialog({ kind: "self", action, acknowledged, override });
       return;
     }
     setDialog(null);
-    run(action, false, acknowledged).catch((error: unknown) => failed(action, error));
+    run(action, false, acknowledged, override)
+      .then(() => {
+        if (override) void queryClient.invalidateQueries({ queryKey: policyKeys.stack(envId, stack.id) });
+      })
+      .catch((error: unknown) => failed(action, error));
   }
 
-  async function check(action: StackJobAction) {
+  /** Run the gate. Nothing to show (no blocking or warning item): go straight on, unless `show`. */
+  async function check(action: StackJobAction, opts: { notice?: string; show?: boolean } = {}) {
     setRequesting(true);
     try {
       const result = await postureApi.checkStack(envId, stack.id);
-      if (result.findings.length === 0) {
+      const { counts } = result.gate;
+      if (!opts.show && counts.blocking + counts.warning === 0) {
         proceed(action, 0);
         return;
       }
-      setDialog({ kind: "check", action, result, error: null });
+      setDialog({ kind: "check", action, result, error: null, notice: opts.notice ?? null });
     } catch (error) {
-      setDialog({ kind: "check", action, result: null, error: errorMessage(error) });
+      setDialog({ kind: "check", action, result: null, error: errorMessage(error), notice: null });
     } finally {
       setRequesting(false);
     }
@@ -125,13 +132,19 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
   const element = (
     <>
       {dialog?.kind === "check" && (
-        <PreDeployDialog
-          title={`${JOB_LABEL[dialog.action]} ${stack.name}: pre-deploy check`}
+        <GateDialog
+          // A fresh check (after an acceptance) resets the override form.
+          key={dialog.result ? dialog.result.gate.items.map((i) => `${i.key}=${i.status}`).join() : "pending"}
+          envId={envId}
+          stackId={stack.id}
+          title={`${JOB_LABEL[dialog.action]} ${stack.name}: policy check`}
           result={dialog.result}
           error={dialog.error}
+          notice={dialog.notice}
           actionLabel={JOB_LABEL[dialog.action]}
           onCancel={() => setDialog(null)}
-          onDeploy={(acknowledged) => proceed(dialog.action, acknowledged)}
+          onDeploy={(acknowledged, override) => proceed(dialog.action, acknowledged, override)}
+          onRecheck={() => check(dialog.action, { show: true })}
         />
       )}
       {dialog?.kind === "self" && (
@@ -142,7 +155,7 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
           description="This stack contains the container running this dashboard. It will be stopped or recreated, and you will lose access until it comes back, or for good if it doesn't."
           confirmName={stack.name}
           actionLabel={`${JOB_LABEL[dialog.action]} anyway`}
-          onConfirm={() => run(dialog.action, true, dialog.acknowledged)}
+          onConfirm={() => run(dialog.action, true, dialog.acknowledged, dialog.override)}
         />
       )}
       {dialog?.kind === "down" && (
