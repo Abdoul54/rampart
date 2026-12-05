@@ -12,6 +12,7 @@ They are run by hand before a release or after UI work. **They are not part of C
 | `users-2fa` | Admin 2FA grace and enrolment, sign-in with a code and a backup code, ⌘K invite, accepting a link, a live demotion and session revocation, last-admin protection, disabling a user      |
 | `palette`   | Containers list (filters, search, grouping, j/k), secret masking and Reveal, Stop, ⌘K start, the Rampart-itself and typed-name confirmations, a viewer's disabled actions               |
 | `policies`  | Built-in and custom policies, dry runs, a deploy blocked by `strict`, break-glass, a weaker stack policy, accepting the risk from the gate                                               |
+| `notifications` | Settings → Notifications, the BETTER_AUTH_URL notice, allowing a private host (loopback refused), a webhook channel with its signing secret shown once, Send test to a receiver on the LAN that checks the signature, write-only secrets after a reload, the metadata address blocked, ⌘K, audit rows, typed-name delete |
 
 ## Prerequisites
 
@@ -33,7 +34,7 @@ fresh stack:
 
 ```sh
 pnpm e2e:stack up        # dind + API + web on a new data dir; prints the setup token
-pnpm e2e policies        # or: setup, users-2fa, palette
+pnpm e2e policies        # or: setup, users-2fa, palette, notifications
 pnpm e2e:stack down      # stops everything, removes the dind container and the data
 ```
 

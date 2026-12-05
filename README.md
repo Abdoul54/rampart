@@ -195,7 +195,7 @@ That keeps `/data`. Deleting it deletes the database, the audit log, the auth se
 
 ### Backup and restore
 
-The backup command copies the database (SQLite's online backup, safe while Rampart runs) and the auth secret into `/data/backups/<UTC time>/`. Copy it off the volume: a backup that sits next to the original isn't one.
+The backup command copies the database (SQLite's online backup, safe while Rampart runs), the auth secret and the secret key (it encrypts notification credentials) into `/data/backups/<UTC time>/`. Copy it off the volume: a backup that sits next to the original isn't one.
 
 ```sh
 # Docker Compose
@@ -206,7 +206,7 @@ docker exec rampart drop-privileges 1000:1000 node dist/backup.mjs
 docker cp rampart:/data/backups/<UTC time> ./rampart-backup
 ```
 
-Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
+Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Without the secret key, notification channels need their credentials entered again; the same goes for `RAMPART_SECRET_KEY` if you set it. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
 
 Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.3 -c '…'` with the same commands, then `docker start rampart`):
 
@@ -216,6 +216,8 @@ docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
   'umask 077 && rm -f /data/rampart.db-wal /data/rampart.db-shm && cat > /data/rampart.db' < rampart-backup/rampart.db
 docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
   'umask 077 && cat > /data/auth-secret' < rampart-backup/auth-secret
+docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
+  'umask 077 && cat > /data/secret-key' < rampart-backup/secret-key
 docker compose start rampart
 ```
 
@@ -563,6 +565,36 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
 - **Require 2FA for admins** (on by default, a checkbox on `/settings/users`): applies to anyone with an admin grant, global or scoped. They get 72 hours from the first time the rule applies to them, with a banner. After that, they can only set up 2FA until they do. Admins who are required to have 2FA can't turn it off. Losing the admin grant lifts the requirement; regaining it starts a new grace period.
 - **Audited:** `users.invite`, `users.invite_create`, `users.invite_accept`, `users.invite_expired`, `users.reset_link_create`, `users.reset_link_use`, `users.reset_link_expired`, `users.grant_add` / `_change` (before and after) / `_remove`, `users.disable`, `users.enable`, `users.session_revoke`, `users.sessions_revoke`, `users.2fa_reset`, `account.password_change`, `account.2fa_setup` / `_enrol` / `_disable` / `_backup_codes`, `auth.2fa_verify`, `settings.update`. Tokens, codes and secrets are never logged.
 
+### Notifications
+
+**Settings → Notifications** in the sidebar, for admins with a global grant (`notifications:manage`). ⌘K → "Notifications", "Add notification channel".
+
+- **Channels:** a generic webhook (signed JSON), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each one picks its events, optionally only some environments and a minimum severity, and whether to send each event at once or as a digest (every 5 minutes up to once a day).
+- **Events**, each sent with a severity and a link to the page that explains it:
+
+  | Group | Events |
+  | ----- | ------ |
+  | Findings and vulnerabilities | new critical or high finding, new fixable critical CVE, secret found in an image |
+  | Policies and deploys | deploy blocked by policy, break-glass override used, stack or environment policy weakened |
+  | Audit integrity | audit chain verification failed |
+  | Operations | environment offline / back online, scanner DB update failing, notification channel paused |
+  | Access and accounts | new admin grant, 2FA reset, user disabled, repeated failed sign-ins (5 for one account in 15 minutes) or a 2FA lockout |
+
+  The environment filter applies to events that belong to one environment; audit, scanner and account events are always sent. Repeats of the same event (same finding, same image, same account) are sent once within a window. Critical events and account security events skip the digest and go at once.
+- **Links** use `BETTER_AUTH_URL`. When it isn't set, messages are sent without links, and the page says so.
+- **Delivery:** a queue in the database. A failed delivery is retried after 30 s, 2 min, 10 min, 30 min and 2 h (a `Retry-After` up to an hour is honoured). A channel whose deliveries fail for good 5 times in a row is **paused**: nothing more is queued for it, the other channels get a "channel paused" event, and every page shows a strip to admins until someone resumes it. Each channel keeps a delivery log (status, HTTP response, error, tries) of its last 200 deliveries, for 30 days. **Send test** sends a test message right away and shows the result.
+- **Credentials** (webhook URLs, tokens, the ntfy topic, the SMTP password, the signing secret) are encrypted at rest (AES-256-GCM, with a key in `/data/secret-key` or `RAMPART_SECRET_KEY`) and write-only: the API and UI only ever show their last 4 characters. Messages carry names, ids, counts and links, never env values, compose content or secrets.
+- **Webhook format:** `POST` with a JSON body `{ "schema": "rampart.notification/v1", "kind": "event" | "digest" | "test", "id", "sentAt", "events": [...] }` and the headers `X-Rampart-Event`, `X-Rampart-Delivery` and `X-Rampart-Signature: t=<unix time>,v1=<hex HMAC-SHA256 of "<t>.<body>" with the signing secret>`. Rampart generates a signing secret when you leave it empty and shows it once. Check the signature and reject old timestamps:
+
+  ```js
+  const [t, v1] = header.split(",").map((p) => p.split("=")[1]);
+  const ok = crypto.timingSafeEqual(Buffer.from(v1, "hex"), crypto.createHmac("sha256", secret).update(`${t}.${rawBody}`).digest())
+    && Math.abs(Date.now() / 1000 - Number(t)) < 300;
+  ```
+
+- **Outbound requests (SSRF):** notifications go to public addresses only. Private, loopback, link-local, cloud metadata and other reserved addresses are refused, including IPv4 inside IPv6 forms, after DNS (the connection then goes to the checked address) and on every redirect. Only `307`/`308` redirects are followed (at most 3); others fail. **Private hosts** (on the same page) opens a host name, IP or private range, for a self-hosted ntfy, Gotify, SMTP server or webhook on your network; loopback, link-local and metadata addresses can't be opened. Whatever the list says, the Docker endpoints Rampart talks to (`DOCKER_HOST` or the socket proxy, and every environment's endpoint) and Rampart's own addresses are always blocked; the page lists them. Plain SMTP (no TLS) is only allowed to private hosts on the list.
+- **Audit:** `notifications.channel_create`, `.channel_update` (which fields changed; for credentials only their names), `.channel_delete`, `.channel_resume`, `.channel_test`, `.channel_pause` (by Rampart), `.settings_update`.
+
 ### Deploying with the socket proxy
 
 The recommended [compose.yml](compose.yml) runs Rampart next to its socket proxy ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy), rebuilt with current Alpine fixes as `docker.io/lo119/rampart-socket-proxy`). Only the proxy mounts the socket, and Rampart reaches it through `DOCKER_HOST=tcp://socket-proxy:2375` on an internal network. The proxy starts as root just long enough to read the group that owns the mounted socket, then runs HAProxy as `nobody` with that group, no capabilities and no-new-privileges (`docker/socket-proxy/drop-privileges.sh`, also the app image's entrypoint), so nobody has to look up `DOCKER_GID`. Posture checks the user each container's main process really runs as, so this passes RP-C008. The proxy allows `CONTAINERS`, `IMAGES`, `NETWORKS`, `VOLUMES`, `INFO`, `VERSION`, `EVENTS` (posture, new images), `SYSTEM` (volume sizes), `DISTRIBUTION`, `EXEC` (terminal) and `POST`, and refuses build, swarm, secrets, configs, plugins and auth.
@@ -595,6 +627,7 @@ pnpm --filter api reset-password <email> --reset-2fa --keep-password   # 2FA rem
 - **Sessions:** last 8 hours and slide while you're active. No cookie cache, so revoking a session, changing roles or disabling a user takes effect immediately.
 - **Sign-in:** 5 attempts a minute per IP. Wrong password, unknown email and disabled account all get the same answer. Admins need TOTP 2FA by default (see [Users and access](#users-and-access)).
 - **HTTPS:** on by default (9443), with a self-signed certificate until you add yours; session cookies are `Secure` (`__Secure-` prefix). Cookie-carrying requests and WebSocket handshakes must come from the origin they were sent to (or `BETTER_AUTH_URL`, when set).
+- **Outbound requests:** notifications only reach public addresses and the private hosts an admin allows; Docker endpoints and Rampart's own addresses are never reachable (see [Notifications](#notifications)).
 - **Client IP:** taken from the socket. Set `TRUST_PROXY=true` only behind exactly one reverse proxy.
 
 ## Workspace

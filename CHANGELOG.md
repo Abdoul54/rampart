@@ -4,6 +4,29 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.4.0 (2026-12-05)
+
+Notifications: hear about what matters without watching the dashboard.
+
+### Upgrading from 0.3
+
+- **Tags `0.3` and `0.3.x` stay on 0.3.** Switch `0.3` to `0.4` in `compose.yml` (both images) or in your `docker run` command. On first start Rampart creates `/data/secret-key`, which encrypts notification credentials: back it up with the database (the backup command now includes it), or set `RAMPART_SECRET_KEY` (at least 32 characters) yourself. Set `BETTER_AUTH_URL` if you want messages to link back to Rampart.
+
+### Added
+
+- Notification channels: generic webhook (JSON signed with `X-Rampart-Signature`), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each picks its events, environments, a minimum severity and an optional digest. Settings → Notifications, admins with a global grant (`notifications:manage`).
+- Events: new critical or high finding, new fixable critical CVE, image secret found, deploy blocked by policy, break-glass override, policy weakened, audit chain verification failed, environment offline / back online, scanner DB update failing, new admin grant, 2FA reset, user disabled, repeated failed sign-ins or a 2FA lockout, and channel paused. Each carries a severity and a link to the right page.
+- Delivery queue with retries and backoff, repeats sent once, digests (critical and account security events always go at once), a delivery log per channel, Send test, and channels paused after 5 failed deliveries in a row, with a strip on every page for admins until resumed.
+- Channel credentials encrypted at rest (AES-256-GCM) and write-only: only their last 4 characters are ever shown. Messages never include env values or secrets.
+- Outbound request guard (SSRF): only public addresses, checked after DNS and on every redirect (only 307/308, at most 3), with IPv4-in-IPv6 forms covered. Admins can open private hosts or ranges, never loopback, link-local or metadata. Docker endpoints (`DOCKER_HOST`, the socket proxy, every environment's endpoint) and Rampart's own addresses are always blocked.
+- ⌘K: "Notifications", "Add notification channel".
+- Every channel change, test send, resume and allowlist change is audited, plus `notifications.channel_pause` by Rampart.
+
+### Changed
+
+- The backup command also copies `secret-key`.
+- The generic settings route no longer returns the private-hosts allowlist; it lives under `/api/notifications/settings`.
+
 ## 0.3.0 (2026-12-05)
 
 Policies & Gates: decide what a deploy may ship.
