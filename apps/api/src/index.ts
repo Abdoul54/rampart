@@ -29,13 +29,14 @@ import { VolumeService } from "./modules/volumes/service.ts";
 import { ScannerService } from "./modules/scanner/service.ts";
 import { createDashboard } from "./modules/dashboard/wire.ts";
 import { createUserManagement } from "./modules/users/wire.ts";
+import { connectNotificationSources, createNotifications } from "./modules/notifications/wire.ts";
 import { defaultTrivyBin, Trivy } from "./modules/scanner/trivy.ts";
 import { createShutdown } from "./lib/shutdown.ts";
 import { ChildSupervisor, httpReady } from "./lib/supervisor.ts";
 import { detectPublicAddress, setupBanner } from "./lib/public-address.ts";
 import { describeTls, resolveTls, type TlsCredentials, TlsConfigError, watchTls } from "./lib/tls.ts";
 
-const { config, db, auth, schema } = bootstrap();
+const { config, db, auth, authEvents, secretBox, schema } = bootstrap();
 console.log(
   `[db] schema ${schema.tag ?? "(empty)"} (${schema.applied} of ${schema.total} migrations${schema.appliedNow ? `, ${schema.appliedNow} applied now` : ""})`,
 );
@@ -133,6 +134,19 @@ const { snapshots, dashboard } = createDashboard({ db, environments, posture, ev
 const sockets = new SocketRegistry({ db });
 const { settings, access, users } = createUserManagement({ db, auth, sockets });
 users.startSweeper();
+
+// Notifications: channels, the outbound (SSRF) guard, and every event source.
+const notify = createNotifications({
+  db,
+  box: secretBox,
+  settings,
+  environments,
+  publicUrl: config.auth.pinned ? config.auth.baseUrl : null,
+  dockerHost: config.dockerHost,
+  inContainer: selfContainerId !== null,
+  listenPorts: config.listeners.map((l) => l.port),
+});
+connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
 // In the image, this process runs the Next.js UI server and keeps it running
 // (CLAUDE.md rule 8). In development `next dev` runs on its own.
 const nextUrl = new URL(config.nextInternalUrl);
@@ -163,9 +177,11 @@ const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "d
 if (dockerAccess === "direct-socket") {
   console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
 }
-const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
 monitor.start();
 sockets.start();
+notify.notifications.start();
+notify.auditWatch.start();
 // Findings: every 5 minutes and on container events, per online environment.
 evaluator.start();
 // Trivy DB updates, the initial scan of unscanned in-use images, image events, the daily sweep.
@@ -211,7 +227,8 @@ const shutdown = createShutdown({
     monitor.stop();
     sockets.stop();
     users.stopSweeper();
-    await evaluator.stop();
+    notify.auditWatch.stop();
+    await Promise.all([evaluator.stop(), notify.notifications.stop(2_000)]);
   },
   sockets,
   scanner,

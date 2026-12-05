@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { contextStorage } from "hono/context-storage";
 import { secureHeaders } from "hono/secure-headers";
 import type { Config } from "./env.ts";
-import { type Auth, authHandler } from "./lib/auth.ts";
+import { type Auth, type AuthEvents, authHandler } from "./lib/auth.ts";
 import { type ClientIpResolver, createClientIpResolver } from "./lib/client-ip.ts";
 import type { AppEnv } from "./lib/context.ts";
 import { errors, onError, onNotFound } from "./lib/errors.ts";
@@ -30,6 +30,8 @@ import { stackRoutes } from "./modules/stacks/routes.ts";
 import { imageRoutes } from "./modules/images/routes.ts";
 import type { ImageService } from "./modules/images/service.ts";
 import { networkRoutes } from "./modules/networks/routes.ts";
+import { notificationRoutes } from "./modules/notifications/routes.ts";
+import type { NotificationService } from "./modules/notifications/service.ts";
 import { environmentPolicyRoutes, policyRoutes } from "./modules/policies/routes.ts";
 import type { PolicyService } from "./modules/policies/service.ts";
 import { postureRoutes } from "./modules/posture/routes.ts";
@@ -56,6 +58,8 @@ export interface AppDeps {
   config: Config;
   version: string;
   auth: Auth;
+  /** Failed sign-ins and rate-limit hits (security notifications). */
+  authEvents?: AuthEvents;
   setup: SetupService;
   environments: EnvironmentService;
   monitor: HealthMonitor;
@@ -73,6 +77,9 @@ export interface AppDeps {
   settings: SettingsService;
   access: UserAccess;
   users: UsersService;
+  notifications: NotificationService;
+  /** Injected in tests. */
+  notificationTestLimit?: { max: number; windowMs: number; now?: () => number };
   /** Quick-try mode (Docker socket mounted into Rampart's own container): the UI shows a banner. */
   dockerAccess?: "proxy" | "direct-socket";
   /** The UI server this process supervises (the image); absent in development. */
@@ -127,12 +134,17 @@ function buildApi(deps: AppDeps) {
     .route("/links", linkRoutes({ users: deps.users, ...(deps.linkLimit ? { limit: deps.linkLimit } : {}) }))
     .route("/settings", settingsRoutes({ settings: deps.settings }))
     .route(
+      "/notifications",
+      notificationRoutes({ notifications: deps.notifications, ...(deps.notificationTestLimit ? { testLimit: deps.notificationTestLimit } : {}) }),
+    )
+    .route(
       "/audit",
       auditRoutes({
         audit: new AuditService({
           db: deps.db,
           ...(deps.auditExportCap ? { exportCap: deps.auditExportCap } : {}),
         }),
+        notify: (fact) => deps.notifications.emit(fact),
       }),
     )
     .route(
@@ -223,7 +235,7 @@ export function mountCore(app: Hono<AppEnv>, deps: AppDeps): void {
   app.use("/api/*", sessionMiddleware(deps));
   app.use("/ws/*", sessionMiddleware(deps));
 
-  const handleAuth = authHandler(deps.auth);
+  const handleAuth = authHandler(deps.auth, deps.authEvents);
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const res = await handleAuth(c);
     // Sign-out, session revocation, password change...: re-check this user's

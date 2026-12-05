@@ -35,6 +35,7 @@ import type { ScannerConfig } from "../../env.ts";
 import { dockerMessage } from "../../lib/docker-call.ts";
 import { AppError, errors } from "../../lib/errors.ts";
 import { writeAudit } from "../audit/service.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import { DOCKER_TIMEOUT_MS, type DockerClient, type DockerClients, withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { Debouncer, EventWatcher } from "../posture/events.ts";
@@ -107,6 +108,8 @@ export class ScannerService {
   #stopped = false;
   /** Called with the environments whose image findings may have changed (posture re-evaluates). */
   onFindingsChanged: (envIds: string[]) => void = () => {};
+  /** New fixable critical CVEs, new secrets, failing DB updates (notifications). */
+  notify: (fact: NotificationFact) => void = () => {};
 
   constructor(deps: {
     db: Db;
@@ -508,6 +511,33 @@ export class ScannerService {
     }
     const summary: ScanSummary = { counts, fixable, secrets: report.secrets.length, os: report.os, eosl: report.eosl };
     const now = this.#now();
+    // What the previous scan of this image already reported isn't news.
+    const previous = this.#db
+      .select({ id: schema.scans.id })
+      .from(schema.scans)
+      .where(and(eq(schema.scans.environmentId, row.environmentId), eq(schema.scans.imageId, row.imageId), eq(schema.scans.status, "done")))
+      .orderBy(desc(schema.scans.finishedAt), desc(sql`rowid`))
+      .get();
+    const knownCves = new Set(
+      previous
+        ? this.#db
+            .select({ cveId: schema.vulnerabilities.cveId, pkg: schema.vulnerabilities.pkgName })
+            .from(schema.vulnerabilities)
+            .where(and(eq(schema.vulnerabilities.scanId, previous.id), eq(schema.vulnerabilities.severity, "critical")))
+            .all()
+            .map((v) => `${v.cveId}\n${v.pkg}`)
+        : [],
+    );
+    const knownSecrets = new Set(
+      previous
+        ? this.#db
+            .select({ path: schema.imageSecrets.path, ruleId: schema.imageSecrets.ruleId })
+            .from(schema.imageSecrets)
+            .where(eq(schema.imageSecrets.scanId, previous.id))
+            .all()
+            .map((v) => `${v.path}\n${v.ruleId}`)
+        : [],
+    );
     this.#db.transaction(
       (tx) => {
         const chunk = 200;
@@ -552,6 +582,33 @@ export class ScannerService {
       },
       { behavior: "immediate" },
     );
+    try {
+      this.#notifyScan(row, report, image, knownCves, knownSecrets);
+    } catch (error) {
+      this.#log(`[scanner] notifying failed: ${(error as Error).message}`);
+    }
+  }
+
+  #notifyScan(row: ScanRow, report: ParsedReport, image: { tags: string[]; digests: string[] }, knownCves: Set<string>, knownSecrets: Set<string>): void {
+    const imageRef = row.imageRef ?? image.tags[0] ?? null;
+    const repositories = imageRepositories([...image.tags, ...image.digests]);
+    const accepted = this.#activeAcceptances(row.environmentId);
+    const seen = new Set<string>();
+    const cves = report.vulnerabilities
+      .filter((v) => v.severity === "critical" && v.fixedVersion && !knownCves.has(`${v.cveId}\n${v.pkgName}`))
+      .filter((v) => !this.#acceptanceFor(accepted, repositories, v.cveId))
+      .filter((v) => {
+        const key = `${v.cveId}\n${v.pkgName}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((v) => ({ cveId: v.cveId, pkg: v.pkgName, installed: v.installedVersion, fixed: v.fixedVersion ?? "" }));
+    if (cves.length) this.notify({ type: "cve.fixable_critical", envId: row.environmentId, imageId: row.imageId, imageRef, cves });
+    const secrets = report.secrets
+      .filter((s) => !knownSecrets.has(`${s.path}\n${s.ruleId}`))
+      .map((s) => ({ path: s.path, title: s.title, category: s.category }));
+    if (secrets.length) this.notify({ type: "image.secret", envId: row.environmentId, imageId: row.imageId, imageRef, secrets });
   }
 
   #notify(): void {
@@ -609,7 +666,10 @@ export class ScannerService {
           state.error = error instanceof TrivyError ? error.message : (error as Error).message;
           state.state = "error";
           this.#log(`[scanner] ${kind === "db" ? "vulnerability" : "Java"} DB update failed: ${state.error}`);
-          if (!opts.manual && !wasError) this.#auditDb(kind, "error", { error: state.error.slice(0, 300) });
+          if (!opts.manual && !wasError) {
+            this.#auditDb(kind, "error", { error: state.error.slice(0, 300) });
+            this.notify({ type: "scanner.db_update_failed", kind, error: state.error });
+          }
           if (opts.manual) throw new AppError(502, "internal", `The ${kind === "db" ? "vulnerability" : "Java"} DB update failed: ${state.error}`);
         }
       }

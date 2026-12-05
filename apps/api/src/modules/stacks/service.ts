@@ -27,6 +27,7 @@ import { writeAudit } from "../audit/service.ts";
 import type { ContainerService } from "../containers/service.ts";
 import type { DockerClients } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import type { PolicyService, ResolvedPolicy } from "../policies/service.ts";
 import { checkCompose } from "../posture/compose-check.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
@@ -83,6 +84,11 @@ export interface StackActor {
   name: string | null;
 }
 
+/** Blocking items as message lines: rule, title and subject only (never the detail). */
+function gateLines(items: GateItem[]): string[] {
+  return items.filter((i) => i.status === "blocking").map((i) => `${i.ruleId ? `${i.ruleId} ` : ""}${i.title} (${i.subject})`);
+}
+
 /** 409 policy_blocked: one issue per blocking item, with how to fix it. The route reads `gate` for the audit row. */
 export class PolicyBlockedError extends AppError {
   readonly gate: GateResult;
@@ -121,6 +127,8 @@ export class StackService {
   #compose: { value: ComposeAvailability; at: number } | undefined;
   /** Image rules before deploy: facts from each image's latest scan (set by the scanner). */
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
+  /** Blocked deploys and break-glass overrides (notifications). */
+  notify: (fact: NotificationFact) => void = () => {};
 
   constructor(deps: {
     db: Db;
@@ -478,6 +486,7 @@ export class StackService {
         const keys = blockingKeys(gate);
         const what = `Blocked by policy ${gate.policy}: ${plural(keys.length, "blocking finding")}`;
         if (!opts.override) {
+          this.notify({ type: "deploy.blocked", envId, stackId: row.id, stackName: row.name, policy: gate.policy, blocking: gateLines(gate.items), actorId: opts.actor.id || null });
           throw new PolicyBlockedError(gate, `${what}. ${opts.canOverride ? "Fix them, accept the risk, or override with a reason." : "Fix them, or ask an admin to accept the risk or override."}`);
         }
         if (!opts.canOverride) throw errors.forbidden("Only an admin can deploy past a blocking policy");
@@ -495,6 +504,7 @@ export class StackService {
       if (gate.blocked && opts.override && policy) {
         const items = gate.items.filter((i) => i.status === "blocking");
         override = { id: this.#policies.recordDeployOverride(row, policy, opts.override.reason, items, { id: opts.actor.id }), items };
+        this.notify({ type: "policy.break_glass", envId, stackId: row.id, stackName: row.name, policy: gate.policy, blocking: gateLines(items), reason: opts.override.reason, actorId: opts.actor.id || null });
       }
     }
 

@@ -75,6 +75,8 @@ export class HealthMonitor {
   readonly #snapshots = new Map<string, { endpoint: string; snapshot: HealthSnapshot }>();
   readonly #inFlight = new Map<string, Promise<HealthSnapshot>>();
   #timer: NodeJS.Timeout | undefined;
+  /** Every recorded check (notifications watch for offline/online). */
+  onChecked: (env: EnvRef, snapshot: HealthSnapshot) => void = () => {};
 
   constructor(deps: {
     db: Db;
@@ -156,6 +158,11 @@ export class HealthMonitor {
     if (previous.status !== snapshot.status) {
       const reason = snapshot.error ? ` (${snapshot.error.code})` : "";
       this.#log(`[environments] ${JSON.stringify(env.name)} is ${snapshot.status}${reason}`);
+    }
+    try {
+      this.onChecked(env, snapshot);
+    } catch (error) {
+      this.#log(`[environments] notifying failed: ${(error as Error).message}`);
     }
     return snapshot;
   }

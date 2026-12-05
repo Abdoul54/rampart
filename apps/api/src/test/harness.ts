@@ -39,6 +39,35 @@ import { PostureEvaluator } from "../modules/posture/evaluator.ts";
 import { PostureService } from "../modules/posture/service.ts";
 import { PolicyService } from "../modules/policies/service.ts";
 import { VolumeService } from "../modules/volumes/service.ts";
+import { createAuthEvents } from "../lib/auth.ts";
+import { SecretBox } from "../lib/secret-box.ts";
+import type { OutboundRequest, OutboundResponse } from "../lib/outbound/http.ts";
+import type { SmtpMessage } from "../lib/outbound/smtp.ts";
+import type { Outbound } from "../modules/notifications/senders.ts";
+import { connectNotificationSources, createNotifications } from "../modules/notifications/wire.ts";
+
+export const TEST_SECRET_KEY = "test-secret-key-that-is-long-enough-0123456789";
+
+/**
+ * Stands in for the network: records every request and email, and answers
+ * with `handler` (default: 200 "ok").
+ */
+export class FakeOutbound implements Outbound {
+  readonly requests: OutboundRequest[] = [];
+  readonly mails: SmtpMessage[] = [];
+  handler: (req: OutboundRequest) => Promise<OutboundResponse> | OutboundResponse = () => ({ status: 200, headers: {}, body: "ok" });
+  mailHandler: (msg: SmtpMessage) => Promise<{ response: string }> | { response: string } = () => ({ response: "250 OK" });
+
+  request = async (req: OutboundRequest): Promise<OutboundResponse> => {
+    this.requests.push(req);
+    return this.handler(req);
+  };
+
+  sendMail = async (msg: SmtpMessage): Promise<{ response: string }> => {
+    this.mails.push(msg);
+    return this.mailHandler(msg);
+  };
+}
 
 /**
  * Stands in for the docker compose CLI. Records every run; `handler` decides
@@ -487,6 +516,12 @@ export function createHarness(
     secureCookies?: boolean;
     /** Quick-try mode (socket mounted into Rampart's own container). */
     dockerAccess?: "proxy" | "direct-socket";
+    /** DOCKER_HOST (protected from outbound requests). */
+    dockerHost?: string;
+    /** Use the real guarded network client instead of FakeOutbound. */
+    realOutbound?: boolean;
+    /** With realOutbound: addresses the guard lets through (a mock server on loopback). */
+    testAllow?: (address: string, port: number) => boolean;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -495,8 +530,10 @@ export function createHarness(
 
   // Pinned to ORIGIN, like before 0.2; the same-origin mode has its own tests (origin.test.ts).
   const config = loadConfig({ NODE_ENV: "test", RAMPART_DATA_DIR: "/nonexistent", ...(opts.sameOrigin ? {} : { BETTER_AUTH_URL: ORIGIN }) });
+  const authEvents = createAuthEvents();
   const auth = createAuth({
     db,
+    events: authEvents,
     secret: "test-secret-that-is-long-enough-for-better-auth-0123456789",
     baseUrl: config.auth.baseUrl,
     trustedOrigins: [],
@@ -564,6 +601,30 @@ export function createHarness(
   const sockets = new SocketRegistry({ db, now: () => new Date(clock.now) });
   const { settings, access, users } = createUserManagement({ db, auth, sockets, now: () => new Date(clock.now) });
   if (!opts.require2fa) settings.update({ "security.require_2fa_admins": false }, null);
+  // Fake DNS for the outbound guard: host -> addresses (unknown names don't resolve).
+  const dns = new Map<string, string[]>();
+  const outbound = new FakeOutbound();
+  const box = new SecretBox(TEST_SECRET_KEY);
+  const notify = createNotifications({
+    db,
+    box,
+    settings,
+    environments,
+    publicUrl: config.auth.pinned ? config.auth.baseUrl : null,
+    dockerHost: opts.dockerHost,
+    inContainer: false,
+    listenPorts: [],
+    resolve: async (host) => {
+      const list = dns.get(host);
+      if (!list) throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: "ENOTFOUND" });
+      return list.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    },
+    ...(opts.realOutbound ? {} : { outbound }),
+    ...(opts.testAllow ? { testAllow: opts.testAllow } : {}),
+    now: () => new Date(clock.now),
+    log: () => {},
+  });
+  connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
   const deps = {
     db,
     config,
@@ -590,6 +651,9 @@ export function createHarness(
     settings,
     access,
     users,
+    authEvents,
+    notifications: notify.notifications,
+    notificationTestLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     linkLimit: { ...(opts.linkLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     passwordLimit: { ...(opts.passwordLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     ...(opts.execTimeouts ? { execTimeouts: opts.execTimeouts } : {}),
@@ -765,6 +829,11 @@ export function createHarness(
     settings,
     access,
     users,
+    notify,
+    notifications: notify.notifications,
+    outbound,
+    dns,
+    box,
     listen,
     openSocket,
     createUser,
