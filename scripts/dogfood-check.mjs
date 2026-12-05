@@ -1,18 +1,24 @@
 // Dogfood gate, API half (scripts/dogfood.sh runs the Docker half).
 //
-// Talks to a running Rampart (the recommended compose.yml, on a throwaway
-// daemon) through its own public API, as an admin created with the setup token:
+// Talks to a running Rampart (on a throwaway daemon) through its own public API,
+// as an admin created with the setup token:
 //   1. health: the API and the supervised UI are up;
-//   2. scans the two images Rampart ships (the app, flagged isSelf, and its
-//      socket proxy) and waits for the scans;
+//   2. scans the images Rampart ships (the app, flagged isSelf, and in compose
+//      mode its socket proxy) and waits for the scans;
 //   3. evaluates posture.
-// Fails (exit 1) on: a fixable critical or high CVE in either image, any secret
-// found in them, or any open posture finding other than RP-C002 on socket-proxy
-// (CLAUDE.md rule 7). A CVE with no fixed upstream release yet can be accepted,
-// with a reason and an expiry, in scripts/dogfood-allow.json: the gate records it
-// through Rampart's own risk acceptance, exactly as an admin would.
+// DOGFOOD_MODE says which install it is:
+//   compose    the recommended compose.yml: the only finding allowed is RP-C002 on
+//              socket-proxy, as a documented exception (CLAUDE.md rule 7);
+//   quick-try  the README's one-line docker run with the Docker socket: exactly
+//              RP-C002, RP-C009, RP-C010, RP-C012 and RP-C018 on rampart, each with
+//              the quick-try note and the compose link; another finding, or a
+//              missing one, fails. The UI must be told to show its banner.
+// Both fail on a fixable critical or high CVE, or any secret, in an image. A CVE
+// with no fixed upstream release yet can be accepted, with a reason and an
+// expiry, in scripts/dogfood-allow.json: the gate records it through Rampart's
+// own risk acceptance, exactly as an admin would.
 //
-//   DOGFOOD_SETUP_TOKEN=… node scripts/dogfood-check.mjs http://localhost:3102
+//   DOGFOOD_MODE=compose DOGFOOD_SETUP_TOKEN=… NODE_EXTRA_CA_CERTS=ca.pem node scripts/dogfood-check.mjs https://localhost:3102
 const base = process.argv[2];
 const token = process.env.DOGFOOD_SETUP_TOKEN;
 if (!base || !token) {
@@ -23,7 +29,18 @@ import { readFileSync } from "node:fs";
 
 const ALLOWLIST = JSON.parse(readFileSync(new URL("./dogfood-allow.json", import.meta.url), "utf8")).accept;
 const SCAN_TIMEOUT_MS = Number(process.env.DOGFOOD_SCAN_TIMEOUT_MS ?? 20 * 60_000);
-const ALLOWED = [{ ruleId: "RP-C002", service: "socket-proxy" }];
+const MODE = process.env.DOGFOOD_MODE ?? "compose";
+if (MODE !== "compose" && MODE !== "quick-try") {
+  console.error(`DOGFOOD_MODE must be compose or quick-try, not ${MODE}`);
+  process.exit(2);
+}
+// Pinned here, not imported: the code under test can't loosen its own gate.
+const QUICK_TRY_NOTE = "Quick-try mode: fine for testing. For real servers, use the compose install.";
+const COMPOSE_INSTALL_URL = "https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended";
+const ALLOWED =
+  MODE === "compose"
+    ? [{ ruleId: "RP-C002", service: "socket-proxy" }]
+    : ["RP-C002", "RP-C009", "RP-C010", "RP-C012", "RP-C018"].map((ruleId) => ({ ruleId, service: "rampart", note: QUICK_TRY_NOTE, link: COMPOSE_INSTALL_URL }));
 const admin = { name: "Dogfood Admin", email: "dogfood@example.com", password: `dogfood-${crypto.randomUUID()}` };
 
 let cookie = "";
@@ -75,6 +92,11 @@ console.log("[dogfood] setup");
 await api("/api/setup", { method: "POST", body: { token, ...admin } });
 await api("/api/auth/sign-in/email", { method: "POST", body: { email: admin.email, password: admin.password } });
 pass("admin created with the setup token and signed in");
+const me = await api("/api/me");
+const wantAccess = MODE === "quick-try" ? "direct-socket" : "proxy";
+me.dockerAccess === wantAccess
+  ? pass(`the UI is told dockerAccess=${me.dockerAccess}${MODE === "quick-try" ? " (quick-try banner)" : ""}`)
+  : fail(`dockerAccess is ${me.dockerAccess}, expected ${wantAccess}`);
 const loginStatus = await page("/login");
 loginStatus === 200 ? pass("after setup, GET /login renders (200)") : fail(`after setup, GET /login → ${loginStatus}`);
 
@@ -88,7 +110,8 @@ const { containers } = await api(`${E}/containers`);
 const self = containers.find((c) => c.isSelf);
 const proxy = containers.find((c) => c.service === "socket-proxy");
 if (!self) throw new Error(`Rampart didn't recognise its own container among: ${containers.map((c) => c.name).join(", ")}`);
-if (!proxy) throw new Error("no socket-proxy container: is compose.yml the recommended one?");
+if (MODE === "compose" && !proxy) throw new Error("no socket-proxy container: is compose.yml the recommended one?");
+if (MODE === "quick-try" && proxy) throw new Error("a socket-proxy container is running: quick-try mode runs Rampart alone");
 pass(`own container detected: ${self.name} (${self.image})`);
 
 // 3. Scan the images we ship --------------------------------------------------
@@ -178,7 +201,7 @@ async function gateImage(c) {
 }
 await waitForScanner();
 await gateImage(self);
-await gateImage(proxy);
+if (proxy) await gateImage(proxy);
 
 // 4. Posture ------------------------------------------------------------------
 console.log("[dogfood] posture");
@@ -187,13 +210,17 @@ await api(`${E}/posture/evaluate`, { method: "POST" });
 const { findings } = await api(`${E}/posture/findings?status=open,accepted`);
 const service = (f) => (f.subject.includes("/") ? f.subject.split("/").pop() : (containers.find((c) => c.name === f.subject)?.service ?? f.subject));
 for (const f of findings) {
-  const allowed = ALLOWED.some((a) => a.ruleId === f.ruleId && a.service === service(f));
+  const allowed = ALLOWED.find((a) => a.ruleId === f.ruleId && a.service === service(f));
   const text = `${f.ruleId} ${f.severity} on ${f.subject}: ${f.title}${f.exception ? ` (documented exception: ${f.exception})` : ""}`;
-  if (allowed && f.exception) pass(`allowed: ${text}`);
-  else if (allowed) fail(`${text}: allowed rule, but not shown as a documented exception`);
-  else fail(text);
+  if (!allowed) fail(text);
+  else if (!f.exception) fail(`${text}: allowed rule, but not shown as a documented exception`);
+  else if (allowed.note && (f.exception !== allowed.note || f.exceptionLink !== allowed.link)) fail(`${text}: expected the note "${allowed.note}" with ${allowed.link}, got ${f.exceptionLink}`);
+  else pass(`expected: ${text}${f.exceptionLink ? ` → ${f.exceptionLink}` : ""}`);
 }
-if (!findings.some((f) => f.ruleId === "RP-C002")) fail("RP-C002 on socket-proxy not reported: is posture evaluating the stack at all?");
+// Exact in both modes: an expected finding that's missing means posture isn't judging what it should.
+for (const a of ALLOWED) {
+  if (!findings.some((f) => f.ruleId === a.ruleId && service(f) === a.service)) fail(`${a.ruleId} on ${a.service} not reported: is posture evaluating Rampart at all?`);
+}
 
 console.log(failures.length ? `[dogfood] FAILED: ${failures.length} problem(s)` : "[dogfood] passed");
 process.exit(failures.length ? 1 : 0);

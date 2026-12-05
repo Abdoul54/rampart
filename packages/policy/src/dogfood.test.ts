@@ -73,10 +73,37 @@ describe("dogfood: quick-try mode (docker run with the socket)", () => {
     expect(QUICK_TRY_NOTE).toBe("Quick-try mode: fine for testing. For real servers, use the compose install.");
   });
 
+  it("is pinned to exactly the five rules scripts/dogfood-check.mjs expects", () => {
+    expect([...QUICK_TRY_RULES]).toEqual(["RP-C002", "RP-C009", "RP-C010", "RP-C012", "RP-C018"]);
+  });
+
   it("notes nothing else, and nothing when the app doesn't mount the socket", () => {
     expect(documentedException("RP-C008", app, { directSocket: true })).toBeNull();
     expect(documentedException("RP-C009", app)).toBeNull();
     expect(documentedException("RP-C002", { ...app, "rampart.self": "false" }, { directSocket: true })).toBeNull();
     expect(documentedException("RP-C009", { "rampart.self": "true", "rampart.component": "socket-proxy" }, { directSocket: true })).toBeNull();
   });
+});
+
+describe("docs: the install blocks people paste are the ones that are tested", () => {
+  const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
+  const compose = read("compose.yml");
+  const { version } = JSON.parse(read("apps/api/package.json")) as { version: string };
+  const minor = version.split(".").slice(0, 2).join(".");
+  const quickTry = `docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:${minor}`;
+
+  for (const doc of ["README.md", "DOCKERHUB.md"]) {
+    it(`${doc}: the compose block is compose.yml, byte for byte`, () => {
+      const text = read(doc);
+      const section = text.slice(text.indexOf("Install with Docker Compose (recommended)"));
+      const block = /```yaml\n([\s\S]*?)```/.exec(section)?.[1];
+      expect(block).toBe(compose);
+    });
+    it(`${doc}: the quick-try command (scripts/dogfood.sh runs it) and the download pin this version`, () => {
+      const text = read(doc);
+      expect(text).toContain(quickTry);
+      expect(text).toContain(`https://raw.githubusercontent.com/Abdoul54/rampart/v${version}/compose.yml`);
+      expect(text).not.toMatch(/DOCKER_GID=|RAMPART_URL=/);
+    });
+  }
 });

@@ -73,6 +73,9 @@ export async function detectPublicAddress(input: PublicAddressInput): Promise<Pu
     } else if (info?.Name) {
       host = info.Name;
     }
+  } else if (!input.selfContainerId && listener && LOOPBACK.has(listener.host)) {
+    host = "localhost"; // development: only this machine can reach it
+    guessed = false;
   } else if (!input.selfContainerId && input.hostname) {
     host = input.hostname;
   }

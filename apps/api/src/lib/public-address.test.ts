@@ -49,9 +49,10 @@ describe("detectPublicAddress", () => {
     });
   });
 
-  it("outside Docker: this machine's name; plain HTTP when HTTPS is off", async () => {
+  it("outside Docker: localhost when listening on loopback (development), else this machine's name", async () => {
     const dev: Listener[] = [{ name: "internal", host: "127.0.0.1", port: 3000, tls: false }];
-    expect(await detect(null, { selfContainerId: null, hostname: "laptop", listeners: dev })).toMatchObject({ origin: "http://laptop:3000", names: ["laptop", "localhost", "127.0.0.1", "::1", "laptop"] });
+    expect(await detect(null, { selfContainerId: null, hostname: "laptop", listeners: dev })).toMatchObject({ origin: "http://localhost:3000", guessed: false });
+    expect(await detect(null, { selfContainerId: null, hostname: "server1" })).toMatchObject({ origin: "https://server1:9443", guessed: true, names: ["server1", "localhost", "127.0.0.1", "::1", "server1"] });
   });
 });
 
