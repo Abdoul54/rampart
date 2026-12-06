@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ConnectionStatus, connection } from "@/lib/connection";
 import { authClient } from "@/lib/auth-client";
+import { useMe } from "@/lib/permissions";
 import { wsUrl } from "@/lib/ws";
 
 // TanStack Query's idea of "online" is Rampart's, not the browser's
@@ -30,6 +31,7 @@ const delay = (attempt: number) => Math.min(10_000, 1000 * 2 ** attempt) * (0.8 
  */
 export function ConnectionWatch() {
   const router = useRouter();
+  const userId = useMe().user.id;
   const pending = useRef<string | null>(null);
 
   useEffect(() => {
@@ -62,14 +64,21 @@ export function ConnectionWatch() {
         if (event.code === WS_CLOSE.sessionRevoked) {
           // The API is up and says this socket's session is gone. It may have been
           // replaced rather than ended (turning two-factor on or off swaps the
-          // session for a new one): ask, and reconnect with the new one if so.
+          // session for a new one). Only the API's word counts: reconnect once if
+          // it reports a valid session for this same user. Anything else (no
+          // session: revoked, reset from the CLI, account disabled; or someone
+          // else's session in this browser) goes to the login page.
           connection.set("online");
-          void authClient.getSession().then(
+          void authClient.getSession({ query: { disableCookieCache: true } }).then(
             ({ data }) => {
               if (stopped) return;
-              if (data && !rotated) {
+              if (data?.session && data.user.id === userId && !rotated) {
                 rotated = true;
                 open();
+              } else if (data?.session) {
+                // Another user's session: a full load, so nothing of this user's
+                // stays in memory (query cache, router cache).
+                window.location.replace("/login");
               } else {
                 router.replace("/login");
                 router.refresh();
@@ -122,7 +131,7 @@ export function ConnectionWatch() {
       document.removeEventListener("click", onClick, true);
       connection.set("online");
     };
-  }, [router]);
+  }, [router, userId]);
 
   return null;
 }
