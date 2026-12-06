@@ -121,7 +121,15 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
 - **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
-- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards.
+- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards. One narrow exception to "no translucency": a light blur on the sticky page header where content scrolls under it, and on the scrim under dialogs, sheets and ⌘K. Both turn solid under `prefers-reduced-transparency` and `prefers-contrast: more`.
+- **Motion:** tokens and surface classes live in `packages/ui/src/styles/motion.css` and `globals.css`; use them, never inline curves or durations.
+  - Decide first whether it should move: anything opened by keyboard or used 100+ times a day (⌘K, shortcuts, j/k) has no animation. Motion has a purpose (feedback, where something came from, a state change), never decoration.
+  - Only `transform` and `opacity`. Curves: `ease-out` (`--ease-out`, the strong curve) for enter/exit, `--ease-drawer` for sheets, never `ease-in`. Durations: 120 / 180 / 240 ms (`--duration-fast|base|slow`); exits are quicker than entrances.
+  - Popovers and menus grow from their trigger; dialogs stay centred; sheets enter and leave by the same edge. CSS transitions (interruptible) for overlays, not keyframes.
+  - Springs (Motion, `m.*` under `LazyMotion` + `domAnimation`, presets in `packages/ui/src/lib/motion.ts`) only for interruptible or momentum-driven motion. No bounce unless a gesture carried momentum.
+  - Rolling digits only for summary numbers (score, summary strip, The Line). Never inside table cells or rows that refresh.
+  - Loading is a `Skeleton` in the shape of the content (not a spinner) and says what is loading.
+  - `prefers-reduced-motion`: fades stay, movement goes. E2E flows run with reduced motion.
 - **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name before any destructive action (remove, prune, down).
 
 ## Skills to use

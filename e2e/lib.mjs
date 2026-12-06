@@ -68,7 +68,8 @@ export class Run {
   }
 
   async page(label = "page") {
-    const ctx = await this.browser.newContext({ viewport: { width: 1360, height: 900 }, ignoreHTTPSErrors: true });
+    // Reduced motion: transitions can't race the assertions (flows test behaviour, not motion).
+    const ctx = await this.browser.newContext({ viewport: { width: 1360, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: "reduce" });
     const page = await ctx.newPage();
     page.on("console", (m) => m.type() === "error" && this.consoleErrors.push(`${label}: ${m.text()}`));
     page.on("pageerror", (e) => this.consoleErrors.push(`${label}: ${e.message}`));
