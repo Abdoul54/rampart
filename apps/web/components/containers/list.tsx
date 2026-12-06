@@ -4,6 +4,7 @@ import type { ContainerStatsLite, ContainerSummary } from "@rampart/shared";
 import { Input } from "@rampart/ui/components/input";
 import { Toggle } from "@rampart/ui/components/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import {
   createColumnHelper,
@@ -134,6 +135,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   const [cursor, setCursor] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stagger = useRowStagger();
 
   const { data: containers } = useQuery({ ...containersQuery(envId), initialData: initial });
   const { data: stats } = useQuery(containerStatsQuery(envId));
@@ -317,9 +319,11 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
             {section.rows.map((row) => {
               index += 1;
               const i = index;
+              const enter = stagger(i);
               return (
                 <div
                   key={row.id}
+                  style={enter.style}
                   ref={(el) => {
                     rowRefs.current[i] = el;
                   }}
@@ -331,6 +335,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
                   className={cn(
                     "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                     GRID,
+                    enter.className,
                     i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
                   )}
                 >

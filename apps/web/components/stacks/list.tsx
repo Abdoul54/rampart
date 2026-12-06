@@ -3,6 +3,8 @@
 import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@rampart/shared";
 import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import { Button } from "@rampart/ui/components/button";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { LayersIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
@@ -37,6 +39,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
   const running = stacks.filter((s) => s.status === "running").length;
   const changed = stacks.filter((s) => s.changedSinceDeploy).length;
   const overridden = stacks.filter((s) => s.overridden).length;
+  const stagger = useRowStagger();
 
   // n: new stack.
   useEffect(() => {
@@ -64,23 +67,23 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
 
       <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
-          <span className="font-medium text-foreground tabular-nums">{stacks.length}</span> managed
+          <RollingNumber value={stacks.length} className="font-medium text-foreground" /> managed
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{running}</span> running
+          <RollingNumber value={running} className="font-medium text-foreground" /> running
         </span>
         {changed > 0 && (
           <span>
-            <span className="font-medium text-severity-medium tabular-nums">{changed}</span> changed since deploy
+            <RollingNumber value={changed} className="font-medium text-severity-medium" /> changed since deploy
           </span>
         )}
         {overridden > 0 && (
           <span>
-            <span className="font-medium text-foreground tabular-nums">{overridden}</span> past their policy
+            <RollingNumber value={overridden} className="font-medium text-foreground" /> past their policy
           </span>
         )}
         <span>
-          <span className="font-medium text-foreground tabular-nums">{unmanaged.length}</span> not managed by Rampart
+          <RollingNumber value={unmanaged.length} className="font-medium text-foreground" /> not managed by Rampart
         </span>
         <span className="ml-auto">
           {compose.available ? (
@@ -138,12 +141,17 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         )}
 
         <div role="rowgroup">
-          {stacks.map((s) => (
+          {stacks.map((s, i) => (
             <Link
               key={s.id}
               href={`/env/${envId}/stacks/${s.id}`}
               role="row"
-              className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none", GRID)}
+              style={stagger(i).style}
+              className={cn(
+                "grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none",
+                GRID,
+                stagger(i).className,
+              )}
             >
               <div role="gridcell" className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
@@ -181,8 +189,13 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               Not managed by Rampart
               <span className="font-normal">· compose projects started elsewhere, read-only</span>
             </div>
-            {unmanaged.map((u) => (
-              <div key={u.name} role="row" className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
+            {unmanaged.map((u, i) => (
+              <div
+                key={u.name}
+                role="row"
+                style={stagger(stacks.length + i).style}
+                className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, stagger(stacks.length + i).className)}
+              >
                 <div role="gridcell" className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-[13px] text-foreground">{u.name}</span>
                   {u.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}

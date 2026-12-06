@@ -17,6 +17,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - "What changed since yesterday" no longer lists every finding and container as new on an environment's first day: it says once that everything is new.
 - The activity pill uses a shorter label for the vulnerability database ("Downloading CVE database"), so it isn't cut off. The panel keeps the full wording.
 - The overview's connection check and the fleet summary load as skeletons instead of spinners.
+- Lists (containers, stacks, images, volumes, networks, posture, vulnerabilities, audit, fleet): rows enter one after another the first time a list shows its data, and never again: a refetch, a sort, a filter or a new row just appears. Filtering the posture keeps the findings on screen until the new ones arrive, instead of flashing a skeleton.
+- A restarting (or removing) container's status dot pulses; every other dot is still. No pulse with `prefers-reduced-motion`.
+- The summary strips above the lists roll their numbers when they change (counts, sizes, the posture score, critical CVEs, scan progress). Numbers inside rows never move. The posture and vulnerability strips load as skeletons instead of spinners.
 
 ## 0.5.0 (2026-12-06)
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import {
   type ColumnDef,
@@ -34,6 +35,8 @@ export function isTypingTarget(target: EventTarget | null) {
 /**
  * A dense, sortable list grouped into sections (e.g. In use / Unused), with
  * j/k to move and Enter to open. Rows are 40px; colour only for meaning.
+ * Mount it once the data is there (a SkeletonRows before): the rows stagger in
+ * on that first render only.
  */
 export function ResourceTable<T extends RowData>({
   label,
@@ -64,6 +67,7 @@ export function ResourceTable<T extends RowData>({
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [cursor, setCursor] = useState(0);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stagger = useRowStagger();
   const table = useTable({ features: resourceFeatures, columns, data, getRowId, state: { sorting }, onSortingChange: setSorting });
   const sorted = table.getRowModel().rows;
 
@@ -133,9 +137,11 @@ export function ResourceTable<T extends RowData>({
           {section.rows.map((row) => {
             index += 1;
             const i = index;
+            const enter = stagger(i);
             return (
               <div
                 key={row.id}
+                style={enter.style}
                 ref={(el) => {
                   rowRefs.current[i] = el;
                 }}
@@ -147,6 +153,7 @@ export function ResourceTable<T extends RowData>({
                 className={cn(
                   "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                   grid,
+                  enter.className,
                   i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
                 )}
               >

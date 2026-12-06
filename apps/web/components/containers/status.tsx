@@ -21,6 +21,9 @@ const LABEL: Record<ContainerState, string> = {
   dead: "Dead",
 };
 
+/** Changing right now: the dot pulses (motion.css, `.status-pulse`). Only these. */
+const PULSE: ReadonlySet<ContainerState> = new Set(["restarting", "removing"]);
+
 /** State dot + label (colour is never the only signal), plus health when it matters. */
 export function ContainerStateLabel({
   state,
@@ -33,7 +36,7 @@ export function ContainerStateLabel({
 }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground", className)}>
-      <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", DOT[state])} />
+      <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", DOT[state], PULSE.has(state) && "status-pulse")} />
       {LABEL[state]}
       {health === "unhealthy" && <span className="text-severity-high">· Unhealthy</span>}
       {health === "starting" && <span>· Starting</span>}

@@ -8,9 +8,10 @@ import { cn } from "cn"
  * Each digit is a column of 0–9 drawn by CSS (motion.css, `.rolling-digit`),
  * moved with `transform` only. The columns are generated content, so the page's
  * text (screen readers, copy, `innerText`) is just the number, once. The first
- * render shows the value in place; only later changes roll.
+ * render shows the value in place; only later changes roll. A formatted value
+ * ("1.2 GB") rolls its digits and keeps the rest in place.
  */
-function RollingNumber({ value, className }: { value: number; className?: string }) {
+function RollingNumber({ value, className }: { value: number | string; className?: string }) {
   const text = String(value)
   const chars = [...text]
   return (

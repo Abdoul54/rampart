@@ -69,6 +69,7 @@ export function AuditEntryRow({
   compact = false,
   previous = false,
   active = false,
+  enter,
 }: {
   entry: AuditEntryView;
   onOpen: (entry: AuditEntryView) => void;
@@ -76,6 +77,8 @@ export function AuditEntryRow({
   /** Row belongs to an older container with the same name (compose recreate). */
   previous?: boolean;
   active?: boolean;
+  /** The list's first-load stagger for this row (useRowStagger). */
+  enter?: { className?: string; style?: React.CSSProperties };
 }) {
   const target = targetLabel(entry);
   return (
@@ -86,9 +89,11 @@ export function AuditEntryRow({
       onKeyDown={(e) => {
         if (e.key === "Enter") onOpen(entry);
       }}
+      style={enter?.style}
       className={cn(
         "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm outline-none",
         compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
+        enter?.className,
         active ? "bg-primary-subtle" : "hover:bg-group-header/60 focus-visible:bg-group-header",
       )}
     >
