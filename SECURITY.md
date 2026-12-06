@@ -52,7 +52,7 @@ In scope:
 Out of scope:
 
 - vulnerabilities in the Docker host, Docker Engine, or containers Rampart manages but didn't create;
-- a CVE in a dependency or base image with no demonstrated impact on Rampart (report it upstream; our dogfood gate and weekly rebuilds pick up fixes);
+- a CVE in a dependency or base image with no demonstrated impact on Rampart (report it upstream; our dogfood gate and weekly rebuilds pick up fixes). Repository alerts often name tooling that never ships: see [Dependency alerts vs image scan results](docs/security/dependency-alerts.md);
 - deployments that mount the raw Docker socket into Rampart, disable the socket proxy, or set `TRUST_PROXY=true` without a trusted reverse proxy;
 - attacks that need an admin account, or physical or root access to the host;
 - denial of service by volume, and missing rate limits other than on sign-in;
