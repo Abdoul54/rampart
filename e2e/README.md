@@ -16,6 +16,8 @@ They are run by hand before a release or after UI work. **They are not part of C
 | `ux-fundamentals` | Empty lists on a new install (what they are and the action that fills them), the first-run checklist's scan step, a deploy that fails: its exit code and "View log" on the stack, the kept output after a reload, and the audit row's Log link |
 | `overview` | The Line in the header (counts match the posture, the length is the distance to 100, no reload needed when a critical appears), the score dial, the first-day trend and "What changed", the critical chip on a phone, and with two environments the fleet and a global page (summed counts, the worst one's line, named) |
 | `lists` | Rows stagger in on a list's first load and never again (a refetch, a filter or a new row just appears), a restarting container's dot pulses and a running one's doesn't, summary strips roll their numbers while rows don't, and the posture keeps its rows during a filter change |
+| `viewport` | 24 pages at 390×844 and 768×1024 (touch, reduced motion): no sideways page scroll, nothing cut off at the panel's edges, no overlapping header items, tap targets of at least 44px; the sidebar sheet (opens from the left, keeps focus inside, Escape returns it, links close it), the critical chip and the Activity island's bottom pill. Screenshots per width |
+| `sessions` | A page with only the presence socket open goes to log in when its session ends: an admin revoking all of the user's sessions or one, the `reset-password` CLI (needs `--data-dir`), the account disabled; and a page whose browser now holds another user's session reloads instead of carrying on as them |
 | `crash-recovery` | A deploy killed mid-pull: the API is SIGKILLed (`e2e/stack.sh crash-api`) and started again; meanwhile the page shows "Reconnecting to Rampart…" with no 5xx in the console, and the strip clears itself; the stack keeps the output saved up to then, marked interrupted, the audit row is closed, the log says where it stops, and a new deploy can start |
 | `motion-tour` | Not a test so much as a recording: animations on, a Playwright video of the sidebar indicator and route transitions, the tab indicator, and the Activity island (a pull and a deploy at once, the panel with live output, Escape, the finished state, folding away). Saved as `e2e/.shots/motion-tour/motion-tour.webm`. If the stack's deploy fails, it prints the kept output |
 
@@ -42,7 +44,7 @@ fresh stack:
 
 ```sh
 pnpm e2e:stack up        # dind + API + web on a new data dir; prints the setup token
-pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, crash-recovery, motion-tour
+pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, viewport, sessions, crash-recovery, motion-tour
 pnpm e2e:stack down      # stops everything, removes the dind container and the data
 ```
 
@@ -78,7 +80,7 @@ the value from `e2e/.stack/env`:
 | `--setup-url URL`       | `setup`                     | The whole printed link, `https://host:9443/setup#token=…` (instead of `--token`) |
 | `--expect-banner yes\|no` | `setup`                   | Check the quick-try banner is shown (`yes`) or not (`no`)                      |
 | `--docker-host URL`     | `users-2fa`, `palette`, `policies` | The daemon Rampart manages, for seeding containers                      |
-| `--data-dir DIR`        | `users-2fa`                 | Rampart's data dir: storage checks, and ageing an admin's 2FA grace period     |
+| `--data-dir DIR`        | `users-2fa`, `sessions`     | Rampart's data dir: storage checks, and ageing an admin's 2FA grace period     |
 | `--out DIR`             | all                         | Screenshot folder (default `e2e/.shots/<flow>`)                                |
 | `--chromium PATH`       | all                         | Chromium executable (or `E2E_CHROMIUM`)                                        |
 | `--headed`              | all                         | Show the browser                                                               |

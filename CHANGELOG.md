@@ -23,7 +23,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ### Fixed
 
-- Turning two-factor authentication on or off no longer sends you to the login page and back to the overview within half a minute. Better Auth swaps the session for a new one when 2FA changes, and the page's presence socket (unreleased, from this cycle) took the old session's end for a sign-out. It now asks whether the session was replaced and reconnects if so.
+- Turning two-factor authentication on or off no longer sends you to the login page and back to the overview within half a minute. Better Auth swaps the session for a new one when 2FA changes, and the page's presence socket (unreleased, from this cycle) took the old session's end for a sign-out. It now asks whether the session was replaced and reconnects if so. Only a valid session for the same user counts: a revoked session, a password reset from the CLI or a disabled account still sends the page to log in, and a page whose browser now holds another user's session reloads rather than carrying on as them.
 
 ## 0.5.0 (2026-12-06)
 
