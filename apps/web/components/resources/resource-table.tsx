@@ -106,7 +106,9 @@ export function ResourceTable<T extends RowData>({
   let index = -1;
   return (
     <div className="flex-1 overflow-auto" role="grid" aria-label={label} aria-rowcount={flat.length}>
-      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
+      {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box, not the page. */}
+      <div className="min-w-fit">
+      <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
         {table.getHeaderGroups()[0]?.headers.map((header) => {
           const sortable = header.column.getCanSort();
           const dir = header.column.getIsSorted();
@@ -125,8 +127,6 @@ export function ResourceTable<T extends RowData>({
           );
         })}
       </div>
-
-      {flat.length === 0 && empty}
 
       {sections.map((section) => (
         <div key={section.name} role="rowgroup">
@@ -151,7 +151,7 @@ export function ResourceTable<T extends RowData>({
                 onClick={() => onOpen(row.original)}
                 onMouseMove={() => i !== active && setCursor(i)}
                 className={cn(
-                  "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                  "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                   grid,
                   enter.className,
                   i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
@@ -167,6 +167,8 @@ export function ResourceTable<T extends RowData>({
           })}
         </div>
       ))}
+      </div>
+      {flat.length === 0 && empty}
     </div>
   );
 }

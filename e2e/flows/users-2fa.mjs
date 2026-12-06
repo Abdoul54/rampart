@@ -70,6 +70,12 @@ export default async function users2fa(run) {
   run.check(backupCodes.length === 10, `10 backup codes shown once (${backupCodes.length})`);
   await run.shot(admin, "03-backup-codes");
   await admin.getByRole("button", { name: "I've saved them" }).click();
+  // Turning 2FA on swaps the session for a new one. The page's presence socket
+  // still holds the old one until the API's next socket check (every 30 s): it
+  // must reconnect with the new session, not send a signed-in user to /login.
+  const enrolledAt = admin.url();
+  await sleep(33_000);
+  run.check(admin.url() === enrolledAt, `after enrolling, the page stays put through the socket check (${admin.url()})`);
   m = await me(admin);
   run.check(m.twoFactor.enabled && !m.twoFactor.enrolBy, "2FA on; grace cleared");
   const db = run.db();

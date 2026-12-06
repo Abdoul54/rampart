@@ -21,6 +21,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - A restarting (or removing) container's status dot pulses; every other dot is still. No pulse with `prefers-reduced-motion`.
 - The summary strips above the lists roll their numbers when they change (counts, sizes, the posture score, critical CVEs, scan progress). Numbers inside rows never move. The posture and vulnerability strips load as skeletons instead of spinners.
 
+### Fixed
+
+- Turning two-factor authentication on or off no longer sends you to the login page and back to the overview within half a minute. Better Auth swaps the session for a new one when 2FA changes, and the page's presence socket (unreleased, from this cycle) took the old session's end for a sign-out. It now asks whether the session was replaced and reconnects if so.
+
 ## 0.5.0 (2026-12-06)
 
 The interface moves, explains itself and keeps what went wrong.

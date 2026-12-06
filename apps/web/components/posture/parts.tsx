@@ -198,7 +198,7 @@ export function FindingRows({
             type="button"
             onClick={() => onOpen(f)}
             className={cn(
-              "grid h-10 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
+              "grid h-10 touch:h-11 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
               showSubject ? "grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1fr)_7rem_6rem]" : "grid-cols-[5.5rem_minmax(0,2fr)_7rem_6rem]",
             )}
           >

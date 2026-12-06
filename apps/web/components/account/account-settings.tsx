@@ -240,7 +240,7 @@ export function AccountSettings() {
     <>
       <PageHeader title="Account" />
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 touch:h-11 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
           <span className="text-sm text-foreground">{me.user.name}</span>
           <span>{me.user.email}</span>
         </div>

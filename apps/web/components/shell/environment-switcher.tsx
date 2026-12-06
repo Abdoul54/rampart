@@ -43,7 +43,7 @@ export function EnvironmentSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Switch environment"
-        className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-panel px-2.5 text-left text-sm outline-none transition-colors hover:bg-group-header focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-group-header"
+        className="flex h-9 w-full items-center gap-2 rounded-md border border-border bg-panel px-2.5 touch:h-11 text-left text-sm outline-none transition-colors hover:bg-group-header focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-group-header"
       >
         {current ? (
           <>

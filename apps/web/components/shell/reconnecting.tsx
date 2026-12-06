@@ -5,6 +5,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ConnectionStatus, connection } from "@/lib/connection";
+import { authClient } from "@/lib/auth-client";
 import { wsUrl } from "@/lib/ws";
 
 // TanStack Query's idea of "online" is Rampart's, not the browser's
@@ -36,6 +37,8 @@ export function ConnectionWatch() {
     let attempt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
+    // Reconnected once after a session swap: a second 4001 at once means signed out.
+    let rotated = false;
 
     const open = () => {
       clearTimeout(retry);
@@ -44,6 +47,10 @@ export function ConnectionWatch() {
       ws = socket;
       socket.onopen = () => {
         attempt = 0;
+        // Open with the current session: a later 4001 may be another rotation.
+        setTimeout(() => {
+          if (ws === socket) rotated = false;
+        }, 1000);
         connection.set("online");
         const href = pending.current;
         pending.current = null;
@@ -53,12 +60,28 @@ export function ConnectionWatch() {
         if (ws === socket) ws = null;
         if (stopped) return;
         if (event.code === WS_CLOSE.sessionRevoked) {
-          // The API is up and says the session is gone: that's the login page's job.
+          // The API is up and says this socket's session is gone. It may have been
+          // replaced rather than ended (turning two-factor on or off swaps the
+          // session for a new one): ask, and reconnect with the new one if so.
           connection.set("online");
-          router.replace("/login");
-          router.refresh();
+          void authClient.getSession().then(
+            ({ data }) => {
+              if (stopped) return;
+              if (data && !rotated) {
+                rotated = true;
+                open();
+              } else {
+                router.replace("/login");
+                router.refresh();
+              }
+            },
+            () => {
+              if (!stopped) retry = setTimeout(open, delay(attempt++));
+            },
+          );
           return;
         }
+        rotated = false;
         connection.set("reconnecting");
         retry = setTimeout(open, delay(attempt++));
       };

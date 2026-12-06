@@ -130,7 +130,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
       </div>
 
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <div className="relative w-72">
+        <div className="relative w-full md:w-72">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -147,7 +147,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </div>

@@ -97,7 +97,7 @@ export function OutputTab({
                 aria-current={job.id === current ? "true" : undefined}
                 onClick={() => onSelect(job.id === runs[0]?.id ? null : job.id)}
                 className={cn(
-                  "flex h-10 w-full items-center gap-2 border-b border-row-divider px-4 text-left text-xs outline-none focus-visible:bg-group-header",
+                  "flex h-10 touch:h-11 w-full items-center gap-2 border-b border-row-divider px-4 text-left text-xs outline-none focus-visible:bg-group-header",
                   job.id === current ? "bg-primary-subtle" : "hover:bg-group-header/60",
                 )}
               >

@@ -73,7 +73,7 @@ export function EnvironmentSettings({ initial }: { initial: EnvironmentView[] })
           <ul>
             {environments.map((env) => (
               <li key={env.id} className="border-b border-border">
-                <div className="flex h-10 items-center gap-4 px-4 text-sm">
+                <div className="flex h-10 touch:h-11 items-center gap-4 px-4 text-sm">
                   <Link href={`/env/${env.id}`} className="w-40 shrink-0 truncate font-mono text-xs text-foreground hover:underline">
                     {env.name}
                   </Link>

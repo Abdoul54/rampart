@@ -5,8 +5,8 @@ import { ENV_COOKIE } from "@/lib/environments";
 import { Logo } from "@/components/brand/logo";
 import { ActivityIsland } from "./activity-island";
 import { EnvironmentSwitcher } from "./environment-switcher";
+import { SidebarFrame } from "./mobile-nav";
 import { SearchButton } from "./search-button";
-import { SessionWatch } from "./session-watch";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
 
@@ -16,8 +16,8 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
   const remembered = (await cookies()).get(ENV_COOKIE)?.value;
   const fallbackEnvId = environments.find((e) => e.id === remembered)?.id ?? environments[0]?.id;
   return (
-    <aside className="flex w-56 shrink-0 flex-col">
-      <div className="flex h-[52px] items-center px-4">
+    <SidebarFrame island={<ActivityIsland {...(fallbackEnvId ? { fallbackEnvId } : {})} />} footer={<UserMenu me={me} />}>
+      <div className="flex h-[52px] shrink-0 items-center px-4">
         <Link href="/" aria-label={environments.length >= 2 ? "Home: fleet" : "Home"} className="rounded-sm focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-primary">
           <Logo />
         </Link>
@@ -38,11 +38,6 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
         canManageNotifications={me.permissions.includes("notifications:manage")}
         {...(fallbackEnvId ? { fallbackEnvId } : {})}
       />
-      <div className="mt-auto flex flex-col gap-1.5 p-2">
-        <ActivityIsland {...(fallbackEnvId ? { fallbackEnvId } : {})} />
-        <UserMenu me={me} />
-      </div>
-      <SessionWatch />
-    </aside>
+    </SidebarFrame>
   );
 }

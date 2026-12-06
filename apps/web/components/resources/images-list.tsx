@@ -153,7 +153,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
           >
             <ArrowDownToLineIcon data-icon="inline-start" />
             Pull image
-            <kbd className="ml-1 font-mono text-[10px] text-primary-foreground/70">P</kbd>
+            <kbd className="ml-1 font-mono text-[10px] max-md:hidden text-primary-foreground/70">P</kbd>
           </Button>
         )}
       </PageHeader>
@@ -192,7 +192,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
       </div>
 
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <div className="relative w-72">
+        <div className="relative w-full md:w-72">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -209,7 +209,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </div>

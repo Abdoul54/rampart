@@ -57,7 +57,7 @@ export function NavLink({
         if (!current) setPending(href);
       }}
       className={cn(
-        "group relative isolate flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none",
+        "group relative isolate flex h-8 items-center touch:h-11 gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none",
         "transition-colors duration-(--duration-base) ease-out hover:bg-group-header hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
         "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:transition-colors [&_svg]:duration-(--duration-base)",
         // Accent marks the active state (CLAUDE.md: accent = buttons, active, score bar).

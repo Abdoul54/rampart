@@ -124,14 +124,17 @@ export function TheLine() {
       </Link>
       {/* Narrow screens: no line and no counts, but criticals still show, labelled. */}
       {counts.critical > 0 && (
+        // The link is a 44px touch target; the chip is drawn inside it.
         <Link
           href={href}
           aria-label={`${spoken} Open the findings.`}
-          className="ml-1 inline-flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-border-strong px-1.5 text-xs focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
+          className="group/chip ml-auto flex h-11 shrink-0 items-center rounded-sm pl-1 outline-none md:hidden"
         >
-          <RollingNumber value={counts.critical} className="font-medium text-foreground" />
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-severity-critical" />
-          <span className="text-severity-critical">critical</span>
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-sm border border-border-strong px-1.5 text-xs whitespace-nowrap group-focus-visible/chip:outline-1 group-focus-visible/chip:outline-offset-2 group-focus-visible/chip:outline-primary">
+            <RollingNumber value={counts.critical} className="font-medium text-foreground" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-severity-critical" />
+            <span className="text-severity-critical">critical</span>
+          </span>
         </Link>
       )}
       <span aria-hidden="true" data-testid="the-line" className="pointer-events-none absolute inset-x-0 -bottom-px hidden h-0.5 overflow-hidden md:block">

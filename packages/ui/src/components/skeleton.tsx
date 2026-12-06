@@ -46,7 +46,7 @@ function SkeletonRows({
         <div
           key={r}
           className={cn(
-            "h-10 items-center gap-4 border-b border-row-divider px-4",
+            "h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4",
             gridClassName ? cn("grid", gridClassName) : "flex"
           )}
         >

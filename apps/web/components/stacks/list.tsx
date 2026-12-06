@@ -60,7 +60,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
           <Button size="sm" render={<Link href={`/env/${envId}/stacks/new`} />} nativeButton={false}>
             <PlusIcon data-icon="inline-start" />
             New stack
-            <kbd className="ml-1 font-mono text-[10px] text-primary-foreground/70">N</kbd>
+            <kbd className="ml-1 font-mono text-[10px] max-md:hidden text-primary-foreground/70">N</kbd>
           </Button>
         )}
       </PageHeader>
@@ -117,7 +117,8 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
       )}
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Stacks">
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
+        <div className="min-w-fit">
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
           <div role="columnheader">Name</div>
           <div role="columnheader">Status</div>
           <div role="columnheader">Containers</div>
@@ -125,20 +126,6 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
           <div role="columnheader">Deployed</div>
           <div role="columnheader">Last operation</div>
         </div>
-
-        {stacks.length === 0 && (
-          <EmptyState
-            icon={<LayersIcon />}
-            title="No stacks yet"
-            description={
-              <>
-                A stack is a compose file Rampart deploys for you, checking it against the policy first and keeping every deploy&apos;s output.
-                {canManage ? "" : " An admin can create one."}
-              </>
-            }
-            action={canManage ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
-          />
-        )}
 
         <div role="rowgroup">
           {stacks.map((s, i) => (
@@ -148,7 +135,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               role="row"
               style={stagger(i).style}
               className={cn(
-                "grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none",
+                "grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none",
                 GRID,
                 stagger(i).className,
               )}
@@ -194,7 +181,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
                 key={u.name}
                 role="row"
                 style={stagger(stacks.length + i).style}
-                className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, stagger(stacks.length + i).className)}
+                className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, stagger(stacks.length + i).className)}
               >
                 <div role="gridcell" className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-[13px] text-foreground">{u.name}</span>
@@ -216,6 +203,20 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               </div>
             ))}
           </div>
+        )}
+        </div>
+        {stacks.length === 0 && (
+          <EmptyState
+            icon={<LayersIcon />}
+            title="No stacks yet"
+            description={
+              <>
+                A stack is a compose file Rampart deploys for you, checking it against the policy first and keeping every deploy&apos;s output.
+                {canManage ? "" : " An admin can create one."}
+              </>
+            }
+            action={canManage ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+          />
         )}
       </div>
     </>

@@ -68,8 +68,8 @@ export function UsedByRows({ envId, users, extra, empty }: { envId: string; user
   return (
     <>
       {users.map((u) => (
-        <div key={u.id} className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm">
-          <Link href={`/env/${envId}/containers/${u.id}`} className="w-64 shrink-0 truncate font-mono text-xs text-foreground underline-offset-2 hover:underline">
+        <div key={u.id} className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm touch:py-0">
+          <Link href={`/env/${envId}/containers/${u.id}`} className="w-64 shrink-0 truncate font-mono text-xs text-foreground underline-offset-2 hover:underline touch:py-3.5">
             {u.name}
           </Link>
           <span className="inline-flex w-24 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">

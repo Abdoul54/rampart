@@ -128,12 +128,12 @@ export function OnboardingChecklist() {
               {href && !step.done ? (
                 <Link
                   href={href}
-                  className="flex h-10 items-center gap-3 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none"
+                  className="flex h-10 touch:h-11 items-center gap-3 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none"
                 >
                   {body}
                 </Link>
               ) : (
-                <div className="flex h-10 items-center gap-3 px-4 text-sm">
+                <div className="flex h-10 touch:h-11 items-center gap-3 px-4 text-sm">
                   {body}
                 </div>
               )}

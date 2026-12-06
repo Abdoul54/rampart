@@ -225,7 +225,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   return (
     <>
       <PageHeader title="Containers">
-        <span className="text-xs text-muted-foreground">
+        <span className="max-md:hidden text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </PageHeader>
@@ -245,7 +245,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className="relative ml-auto w-64">
+        <div className="relative w-full md:ml-auto md:w-64">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -266,7 +266,9 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
       </div>
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Containers" aria-rowcount={flat.length}>
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
+        {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box. */}
+        <div className="min-w-fit">
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
           {table.getHeaderGroups()[0]?.headers.map((header) => {
             const sortable = header.column.getCanSort();
             const dir = header.column.getIsSorted();
@@ -285,28 +287,6 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
             );
           })}
         </div>
-
-        {flat.length === 0 &&
-          (containers.length === 0 ? (
-            <EmptyState
-              icon={<BoxIcon />}
-              title="No containers yet"
-              description="Containers running on this host show up here, read live from Docker, with their state, ports and resource use. Deploy a stack from a compose file to start some."
-              action={canCreateStack ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
-            />
-          ) : (
-            <EmptyState
-              title="Nothing matches"
-              description={`None of the ${containers.length} containers match the current filter${search.trim() ? " and search" : ""}.`}
-              action={{
-                label: "Show all containers",
-                onClick: () => {
-                  setSearch("");
-                  setFilter("all");
-                },
-              }}
-            />
-          ))}
 
         {sections.map((section) => (
           <div key={section.stack ?? "all"} role="rowgroup">
@@ -333,7 +313,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
                   onClick={() => open(row.original.id)}
                   onMouseMove={() => i !== active && setCursor(i)}
                   className={cn(
-                    "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                    "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                     GRID,
                     enter.className,
                     i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
@@ -349,6 +329,28 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
             })}
           </div>
         ))}
+        </div>
+        {flat.length === 0 &&
+          (containers.length === 0 ? (
+            <EmptyState
+              icon={<BoxIcon />}
+              title="No containers yet"
+              description="Containers running on this host show up here, read live from Docker, with their state, ports and resource use. Deploy a stack from a compose file to start some."
+              action={canCreateStack ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+            />
+          ) : (
+            <EmptyState
+              title="Nothing matches"
+              description={`None of the ${containers.length} containers match the current filter${search.trim() ? " and search" : ""}.`}
+              action={{
+                label: "Show all containers",
+                onClick: () => {
+                  setSearch("");
+                  setFilter("all");
+                },
+              }}
+            />
+          ))}
       </div>
     </>
   );

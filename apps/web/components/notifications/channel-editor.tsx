@@ -602,7 +602,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
       </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 touch:h-11 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
           <Link href="/settings/notifications" className="inline-flex items-center gap-1 hover:text-foreground">
             <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
             Notifications

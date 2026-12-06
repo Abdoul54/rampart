@@ -250,6 +250,7 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
       )}
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Audit log">
+        <div className="min-w-fit">
         <AuditHeaderRow />
         {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={AUDIT_GRID} />}
         {error && <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load the audit log.</p>}
@@ -272,6 +273,7 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
         {entries.map((e, i) => (
           <AuditEntryRow key={e.id} entry={e} onOpen={setOpen} active={open?.id === e.id} enter={stagger(i)} />
         ))}
+        </div>
         {hasNextPage && (
           <div className="flex justify-center py-3">
             <Button variant="ghost" size="sm" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>

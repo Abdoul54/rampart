@@ -221,7 +221,7 @@ export function EditorTab({
   return (
     <div className="flex flex-col">
       {canManage ? (
-        <div className="flex h-10 items-center gap-2 border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 touch:h-11 items-center gap-2 border-b border-row-divider px-4 text-xs text-muted-foreground">
           {dirty ? <span className="text-severity-medium">Unsaved changes</span> : stack.changedSinceDeploy ? <span>Saved, not deployed yet</span> : <span>Matches what was last deployed</span>}
           {checked === "ok" && <span>· valid</span>}
           <span className="ml-auto flex items-center gap-2">
@@ -235,7 +235,7 @@ export function EditorTab({
             <Button variant="secondary" size="sm" onClick={() => void save()} disabled={!dirty || pending !== null}>
               {pending === "save" && <Spinner data-icon="inline-start" />}
               Save
-              <kbd className="ml-1 font-mono text-[10px] text-muted-foreground">⌘S</kbd>
+              <kbd className="ml-1 font-mono text-[10px] max-md:hidden text-muted-foreground">⌘S</kbd>
             </Button>
             <Button
               size="sm"

@@ -14,7 +14,7 @@ import { SkeletonRows } from "@rampart/ui/components/skeleton";
 /** Findings listed per group (worst first); the rest is a link to Posture. */
 const SHOWN = 5;
 const ROW =
-  "flex h-10 items-center gap-3 border-b border-row-divider px-4 text-sm last:border-b-0";
+  "flex h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm last:border-b-0";
 const LINK_ROW = `${ROW} hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none`;
 
 function Group({
