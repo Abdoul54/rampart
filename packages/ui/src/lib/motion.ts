@@ -18,5 +18,12 @@ export const springSnappy = { type: "spring", bounce: 0, duration: 0.25 } satisf
 /** Only after a gesture with momentum (a flick, a drag release). Never on a plain open. */
 export const springMomentum = { type: "spring", bounce: 0.2, duration: 0.4 } satisfies Transition
 
+/**
+ * The Activity island changing shape. A touch of overshoot is allowed here
+ * only: it is a physical object growing out of the sidebar, and it is rare
+ * (a few times a day).
+ */
+export const springIsland = { type: "spring", bounce: 0.15, duration: 0.45 } satisfies Transition
+
 /** The CSS --ease-out curve, for Motion tweens that must match CSS transitions. */
 export const easeOut = [0.23, 1, 0.32, 1] as const

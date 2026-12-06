@@ -67,9 +67,19 @@ export class Run {
     return failed.length === 0;
   }
 
-  async page(label = "page") {
-    // Reduced motion: transitions can't race the assertions (flows test behaviour, not motion).
-    const ctx = await this.browser.newContext({ viewport: { width: 1360, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: "reduce" });
+  /**
+   * A page in its own browser context. Flows run with reduced motion, so
+   * transitions can't race the assertions (they test behaviour, not motion).
+   * `motion: true` turns animations back on, `videoDir` records the page
+   * (the motion-tour flow).
+   */
+  async page(label = "page", { motion = false, videoDir = null } = {}) {
+    const ctx = await this.browser.newContext({
+      viewport: { width: 1360, height: 900 },
+      ignoreHTTPSErrors: true,
+      reducedMotion: motion ? "no-preference" : "reduce",
+      ...(videoDir ? { recordVideo: { dir: videoDir, size: { width: 1360, height: 900 } } } : {}),
+    });
     const page = await ctx.newPage();
     page.on("console", (m) => m.type() === "error" && this.consoleErrors.push(`${label}: ${m.text()}`));
     page.on("pageerror", (e) => this.consoleErrors.push(`${label}: ${e.message}`));
@@ -131,8 +141,8 @@ export class Run {
   }
 
   /** Sign in through the login page (and the code step, with a TOTP key). */
-  async signIn(email, { password = PASSWORD, totpKey = null, label = email } = {}) {
-    const page = await this.page(label);
+  async signIn(email, { password = PASSWORD, totpKey = null, label = email, pageOptions = {} } = {}) {
+    const page = await this.page(label, pageOptions);
     await this.signInSlot();
     await page.goto(`${this.base}/login`);
     await page.fill("#email", email);

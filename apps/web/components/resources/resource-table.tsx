@@ -104,7 +104,7 @@ export function ResourceTable<T extends RowData>({
   let index = -1;
   return (
     <div className="flex-1 overflow-auto" role="grid" aria-label={label} aria-rowcount={flat.length}>
-      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground", grid)}>
+      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
         {table.getHeaderGroups()[0]?.headers.map((header) => {
           const sortable = header.column.getCanSort();
           const dir = header.column.getIsSorted();

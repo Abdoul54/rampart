@@ -114,7 +114,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
       )}
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Stacks">
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground", GRID)}>
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
           <div role="columnheader">Name</div>
           <div role="columnheader">Status</div>
           <div role="columnheader">Containers</div>

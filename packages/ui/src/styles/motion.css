@@ -98,6 +98,15 @@
     opacity: 0;
   }
 
+  /*
+   * A list's sticky column header: rows blur as they pass under it instead of
+   * vanishing behind a solid strip. The other place translucency is allowed.
+   */
+  .material-bar {
+    background-color: color-mix(in oklab, var(--panel) 80%, transparent);
+    backdrop-filter: blur(12px) saturate(140%);
+  }
+
   /* Opened by keyboard 100+ times a day (the command palette): no motion at all. */
   [data-motion="none"] {
     transition-duration: 0ms !important;
@@ -155,6 +164,10 @@
 
 /* Reduced transparency: translucent surfaces turn solid. */
 @media (prefers-reduced-transparency: reduce) {
+  .material-bar {
+    background-color: var(--panel);
+    backdrop-filter: none;
+  }
   .scrim {
     background-color: color-mix(in oklab, var(--background) 92%, transparent);
     backdrop-filter: none;
@@ -162,6 +175,10 @@
 }
 
 @media (prefers-contrast: more) {
+  .material-bar {
+    background-color: var(--panel);
+    backdrop-filter: none;
+  }
   .scrim {
     background-color: color-mix(in oklab, var(--background) 92%, transparent);
     backdrop-filter: none;

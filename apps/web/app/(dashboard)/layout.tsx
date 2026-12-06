@@ -1,6 +1,7 @@
 import { Providers } from "@/components/providers";
 import { PausedChannelsBanner } from "@/components/shell/paused-channels-banner";
 import { QuickTryBanner } from "@/components/shell/quick-try-banner";
+import { RouteTransition } from "@/components/shell/route-transition";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TwoFactorBanner, TwoFactorRequired } from "@/components/shell/two-factor-gate";
 import { getEnvironments, getMe, redirectToSignIn } from "@/lib/session";
@@ -26,7 +27,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
           <QuickTryBanner />
           <TwoFactorBanner />
           <PausedChannelsBanner />
-          {children}
+          <RouteTransition>{children}</RouteTransition>
         </main>
       </div>
     </Providers>

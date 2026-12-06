@@ -1,5 +1,6 @@
 import type { RedactableValue } from "@rampart/shared";
 import Link from "next/link";
+import { PageHeader } from "@/components/shell/page-header";
 
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -41,17 +42,9 @@ export function RedactedRows({ items, empty }: { items: (RedactableValue & { key
 
 export function DetailHeader({ back, backHref, title, marker, children }: { back: string; backHref: string; title: string; marker?: string | null; children?: React.ReactNode }) {
   return (
-    <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-      <div className="flex min-w-0 items-center gap-2 text-sm">
-        <Link href={backHref} className="text-muted-foreground hover:text-foreground">
-          {back}
-        </Link>
-        <span className="text-muted-foreground">/</span>
-        <h1 className="truncate font-mono text-sm text-foreground">{title}</h1>
-        {marker && <span className="shrink-0 text-xs text-muted-foreground">· {marker}</span>}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
-    </header>
+    <PageHeader title={title} parent={{ href: backHref, label: back }} mono marker={marker || undefined}>
+      {children}
+    </PageHeader>
   );
 }
 

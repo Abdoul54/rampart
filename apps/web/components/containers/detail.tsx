@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from "lucide-react";
-import Link from "next/link";
+import { PageHeader } from "@/components/shell/page-header";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -257,29 +257,24 @@ export function ContainerDetailView({
 
   return (
     <>
-      <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link href={`/env/${envId}/containers`} className="text-muted-foreground hover:text-foreground">
-            Containers
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <h1 className="truncate font-mono text-sm text-foreground">{c.name}</h1>
-          {c.isSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
-        </div>
-        <div className="flex items-center gap-3">
-          <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} />
-          <ContainerActionsMenu
-            container={{ id: c.id, name: c.name, image: c.image, isSelf: c.isSelf, state: c.state.status }}
-            showOpen={false}
-            trigger={
-              <Button variant="secondary" size="sm">
-                Actions
-                <ChevronDownIcon data-icon="inline-end" />
-              </Button>
-            }
-          />
-        </div>
-      </header>
+      <PageHeader
+        title={c.name}
+        parent={{ href: `/env/${envId}/containers`, label: "Containers" }}
+        mono
+        marker={c.isSelf ? "this Rampart" : undefined}
+      >
+        <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} />
+        <ContainerActionsMenu
+          container={{ id: c.id, name: c.name, image: c.image, isSelf: c.isSelf, state: c.state.status }}
+          showOpen={false}
+          trigger={
+            <Button variant="secondary" size="sm">
+              Actions
+              <ChevronDownIcon data-icon="inline-end" />
+            </Button>
+          }
+        />
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3 text-xs text-muted-foreground">

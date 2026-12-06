@@ -204,7 +204,7 @@ function CveTable({
       <div
         role="row"
         className={cn(
-          "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground",
+          "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
           GRID,
         )}
       >

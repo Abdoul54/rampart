@@ -20,4 +20,19 @@ function MotionProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-export { MotionProvider }
+const loadDomMax = () => import("@rampart/ui/lib/motion-max").then((m) => m.default)
+
+/**
+ * For the few components that animate layout (`layout`, `layoutId`): the
+ * sidebar indicator and the Activity island. Loads domMax lazily, in its own
+ * chunk; until it arrives they render in place without animating.
+ */
+function MotionLayoutProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <LazyMotion features={loadDomMax} strict>
+      {children}
+    </LazyMotion>
+  )
+}
+
+export { MotionLayoutProvider, MotionProvider }

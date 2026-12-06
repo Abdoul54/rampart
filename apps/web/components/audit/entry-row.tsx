@@ -103,7 +103,7 @@ export function AuditHeaderRow({ compact = false }: { compact?: boolean }) {
     <div
       role="row"
       className={cn(
-        "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground",
+        "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
         compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
       )}
     >

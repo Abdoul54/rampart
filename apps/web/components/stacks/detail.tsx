@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { PageHeader } from "@/components/shell/page-header";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuditPanel } from "@/components/audit/audit-panel";
@@ -137,20 +138,15 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
 
   return (
     <>
-      <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link href={`/env/${envId}/stacks`} className="text-muted-foreground hover:text-foreground">
-            Stacks
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <h1 className="truncate font-mono text-sm text-foreground">{stack.name}</h1>
-          {stack.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
-        </div>
-        <div className="flex items-center gap-3">
-          <StackStatusLabel status={stack.status} />
-          <StackActionBar envId={envId} stack={stack} actions={actions} />
-        </div>
-      </header>
+      <PageHeader
+        title={stack.name}
+        parent={{ href: `/env/${envId}/stacks`, label: "Stacks" }}
+        mono
+        marker={stack.containsSelf ? "this Rampart" : undefined}
+      >
+        <StackStatusLabel status={stack.status} />
+        <StackActionBar envId={envId} stack={stack} actions={actions} />
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
         <StackPolicyBanners state={stack.policyState} />

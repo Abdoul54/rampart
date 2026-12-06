@@ -7,7 +7,7 @@ import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { PageHeader } from "@/components/shell/page-header";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -85,32 +85,23 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
 
   return (
     <>
-      <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link href={`/env/${envId}/stacks`} className="text-muted-foreground hover:text-foreground">
-            Stacks
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <h1 className="text-sm text-foreground">New stack</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => void validate()} disabled={pending !== null}>
-            {pending === "validate" && <Spinner data-icon="inline-start" />}
-            Validate
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => void runCheck()} disabled={pending !== null}>
-            Check compose
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => void create(false)} disabled={pending !== null}>
-            {pending === "create" && <Spinner data-icon="inline-start" />}
-            Create
-          </Button>
-          <Button size="sm" onClick={() => void create(true)} disabled={pending !== null || !composeAvailable}>
-            {pending === "deploy" && <Spinner data-icon="inline-start" />}
-            {"Create & deploy"}
-          </Button>
-        </div>
-      </header>
+      <PageHeader title="New stack" parent={{ href: `/env/${envId}/stacks`, label: "Stacks" }}>
+        <Button variant="ghost" size="sm" onClick={() => void validate()} disabled={pending !== null}>
+          {pending === "validate" && <Spinner data-icon="inline-start" />}
+          Validate
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => void runCheck()} disabled={pending !== null}>
+          Check compose
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => void create(false)} disabled={pending !== null}>
+          {pending === "create" && <Spinner data-icon="inline-start" />}
+          Create
+        </Button>
+        <Button size="sm" onClick={() => void create(true)} disabled={pending !== null || !composeAvailable}>
+          {pending === "deploy" && <Spinner data-icon="inline-start" />}
+          {"Create & deploy"}
+        </Button>
+      </PageHeader>
 
       <div className="flex flex-1 flex-col overflow-y-auto">
         <div className="border-b border-border px-4 py-3">
