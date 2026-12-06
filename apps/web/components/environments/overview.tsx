@@ -2,6 +2,8 @@
 
 import type { EnvironmentView, HostInfo } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
@@ -32,7 +34,7 @@ function ContainerCounts({ envId, host }: { envId: string; host: HostInfo }) {
       </dt>
       <dd className="flex items-baseline gap-1.5">
         <Link href={`${base}?filter=running`} className="text-base font-medium tabular-nums text-foreground hover:underline underline-offset-4">
-          {running}
+          <RollingNumber value={running} />
         </Link>
         <span className="text-xs text-muted-foreground">
           <Link href={`${base}?filter=running`} className={link}>
@@ -68,7 +70,7 @@ function CriticalCves({ envId }: { envId: string }) {
         ) : (
           <>
             <Link href={href} className={`text-base font-medium tabular-nums hover:underline underline-offset-4 ${c.count > 0 ? "text-severity-critical" : "text-foreground"}`}>
-              {c.count}
+              <RollingNumber value={c.count} />
             </Link>
             <span className="text-xs text-muted-foreground">
               {c.count > 0 ? `in ${c.images} ${c.images === 1 ? "image" : "images"}` : "in images in use"}
@@ -84,9 +86,10 @@ function CriticalCves({ envId }: { envId: string }) {
 
 function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
   const canScans = useCan("scans:read", envId);
-  const cells: { label: string; value: string; detail?: string }[] = [
-    { label: "Images", value: String(host.images) },
-    { label: "CPUs", value: String(host.cpus) },
+  // Counts roll when they change; a size is text ("7.5 GiB") and is shown as it is.
+  const cells: { label: string; value: number | string; detail?: string }[] = [
+    { label: "Images", value: host.images },
+    { label: "CPUs", value: host.cpus },
     { label: "Memory", value: formatBytes(host.memoryBytes) },
   ];
   return (
@@ -97,7 +100,9 @@ function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
         <div key={cell.label} className="flex flex-col gap-0.5 border-r border-border px-4 py-3 last:border-r-0">
           <dt className="text-xs text-muted-foreground">{cell.label}</dt>
           <dd className="flex items-baseline gap-1.5">
-            <span className="text-base font-medium tabular-nums text-foreground">{cell.value}</span>
+            <span className="text-base font-medium tabular-nums text-foreground">
+              {typeof cell.value === "number" ? <RollingNumber value={cell.value} /> : cell.value}
+            </span>
             {cell.detail && <span className="text-xs text-muted-foreground">{cell.detail}</span>}
           </dd>
         </div>
@@ -168,9 +173,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
         </div>
 
         {!health && (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Checking the connection…
-          </div>
+          <SkeletonRows label="Checking the connection to this environment" rows={3} columns={2} className="border-t border-border" />
         )}
 
         {health?.error && (
@@ -186,7 +189,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
             </div>
             {canPosture && <OverviewPosture envId={env.id} />}
             {canPosture && <PostureTrendPanel envId={env.id} />}
-            <WhatChanged envId={env.id} />
+            <WhatChanged envId={env.id} createdAt={env.createdAt} />
             <DetailRows
               rows={[
                 { label: "Docker version", value: host.dockerVersion, mono: true },

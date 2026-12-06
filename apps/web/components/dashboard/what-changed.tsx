@@ -105,8 +105,13 @@ function containerDelta(
   return `${before.running}/${before.total} → ${now.running}/${now.total} running/total since yesterday's snapshot`;
 }
 
-/** The last 24 hours: findings, new critical CVEs, deploys and containers, from existing history. */
-export function WhatChanged({ envId }: { envId: string }) {
+/**
+ * The last 24 hours: findings, new critical CVEs, deploys and containers, from
+ * existing history. On an environment's first day everything Rampart found is
+ * "new", which would only repeat the Posture list above: it says so once and
+ * keeps the rest (deploys, removals, CVEs).
+ */
+export function WhatChanged({ envId, createdAt }: { envId: string; createdAt: string }) {
   const { data, isPending, error } = useQuery(changesQuery(envId));
   let body: ReactNode;
   if (isPending) {
@@ -121,15 +126,18 @@ export function WhatChanged({ envId }: { envId: string }) {
     );
   } else {
     const { findings, cves, deploys, containers } = data;
+    const firstDay = createdAt > data.since;
     const delta = containers ? containerDelta(containers) : null;
+    // On the first day every container "appeared": not news.
+    const appeared = firstDay ? [] : (containers?.appeared ?? []);
     const containerCount = containers
       ? containers.removed.length +
-        containers.appeared.length +
+        appeared.length +
         containers.disappeared.length +
         (delta ? 1 : 0)
       : 0;
     const groups: ReactNode[] = [];
-    if (findings?.openedCount)
+    if (findings?.openedCount && !firstDay)
       groups.push(
         <Group key="opened" title="New findings" count={findings.openedCount}>
           <FindingItems
@@ -230,7 +238,7 @@ export function WhatChanged({ envId }: { envId: string }) {
               <When iso={r.at} />
             </li>
           ))}
-          {containers.appeared.map((s) => (
+          {appeared.map((s) => (
             <li key={`a-${s}`} className={ROW}>
               <span className="w-20 shrink-0 text-muted-foreground">New</span>
               <span className="truncate font-mono text-xs text-foreground">
@@ -253,8 +261,16 @@ export function WhatChanged({ envId }: { envId: string }) {
           )}
         </Group>,
       );
+    const intro = firstDay ? (
+      <p key="first-day" className="flex min-h-11 items-center px-4 py-2 text-xs text-muted-foreground">
+        First day for this environment: everything Rampart found so far is new,
+        and listed under Posture. From tomorrow, this shows what changed.
+      </p>
+    ) : null;
     body = groups.length ? (
-      groups
+      [intro, ...groups]
+    ) : intro ? (
+      intro
     ) : (
       <p className="flex h-11 items-center px-4 text-xs text-muted-foreground">
         Nothing changed in the last 24 hours

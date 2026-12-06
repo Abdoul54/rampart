@@ -46,10 +46,10 @@ function Glyph({ state, className }: { state: ActivityState; className?: string 
 }
 
 /** "Pulling nginx:1.27": the verb in text, the technical name in mono. */
-function Phrase({ a }: { a: Activity }) {
+function Phrase({ a, pill = false }: { a: Activity; pill?: boolean }) {
   return (
     <>
-      <span className="text-foreground">{a.verb}</span>
+      <span className="text-foreground">{pill ? (a.short ?? a.verb) : a.verb}</span>
       {a.target && <span className="font-mono text-muted-foreground"> {a.target}</span>}
     </>
   );
@@ -216,7 +216,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                             transition={springIsland}
                             className="block truncate"
                           >
-                            <Phrase a={lead} />
+                            <Phrase a={lead} pill />
                           </m.span>
                         </AnimatePresence>
                       </span>

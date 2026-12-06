@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { findingHref, postureQuery } from "@/lib/posture";
-import { CountsText, FindingRows, GradeBadge, HowCalculated, ScoreBar } from "./parts";
+import { CountsText, FindingRows, HowCalculated } from "./parts";
+import { ScoreDial } from "./score-dial";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
-/** Overview: the environment's score and its four worst open findings. */
+/** Overview: the environment's score (the dial) and its four worst open findings. */
 export function OverviewPosture({ envId }: { envId: string }) {
   const router = useRouter();
   const { data } = useQuery(postureQuery(envId));
@@ -30,13 +31,8 @@ export function OverviewPosture({ envId }: { envId: string }) {
         </p>
       ) : (
         <>
-          <div className="flex min-h-11 flex-wrap items-center gap-x-5 gap-y-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground">
-            <span className="flex items-center gap-2">
-              <span>Score</span>
-              <span className="font-mono text-sm font-medium text-foreground tabular-nums">{data.score}</span>
-              <GradeBadge grade={data.grade} />
-              <ScoreBar score={data.score} className="w-28" />
-            </span>
+          <div className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 border-b border-border px-4 py-3 text-xs text-muted-foreground">
+            <ScoreDial score={data.score} grade={data.grade} />
             <CountsText counts={data.counts} />
             <span>
               policy <span className="font-mono text-foreground">{data.policy.name}</span>

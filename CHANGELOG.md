@@ -4,6 +4,19 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Added
+
+- The Line: every page header shows the open findings, with their counts after the title and a thin line along its bottom edge. The line's length is the distance to a perfect score, split by severity, so fixing a finding shortens its segment. It covers the current environment, or every environment you can read on pages outside one (audit, settings), and it updates without a reload.
+- Score dial: the overview shows the score as a half-ring next to the grade. It sweeps in when the page opens, and summary numbers (the score, the counts in the header, the summary strip, the fleet summary) roll to their new value when they change.
+- The fleet view's rows show each environment's line next to its open findings.
+
+### Changed
+
+- The posture trend draws in from left to right. On an environment's first day it says when the trend starts instead of drawing an empty 30-day chart, and a day with no snapshot on either side shows as a visible dot.
+- "What changed since yesterday" no longer lists every finding and container as new on an environment's first day: it says once that everything is new.
+- The activity pill uses a shorter label for the vulnerability database ("Downloading CVE database"), so it isn't cut off. The panel keeps the full wording.
+- The overview's connection check and the fleet summary load as skeletons instead of spinners.
+
 ## 0.5.0 (2026-12-06)
 
 The interface moves, explains itself and keeps what went wrong.

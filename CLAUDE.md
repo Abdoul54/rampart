@@ -121,6 +121,7 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
 - **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
 - **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
+- **The Line:** `PageHeader` carries it on every page: the open findings' counts after the title and a 2px line along the bottom edge, as long as the distance to a perfect score and split by severity (`lineStops`). It covers the current environment, or every readable environment outside one. The overview shows the score as a dial (`ScoreDial`) instead of a bar.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
 - **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards. One narrow exception to "no translucency": a light blur on a list's sticky column header, where rows scroll under it (`.material-bar`), and on the scrim under dialogs, sheets and ⌘K (`.scrim`). Both turn solid under `prefers-reduced-transparency` and `prefers-contrast: more`.
 - **Motion:** tokens and surface classes live in `packages/ui/src/styles/motion.css` and `globals.css`; use them, never inline curves or durations.
