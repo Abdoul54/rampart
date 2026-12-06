@@ -5,7 +5,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
-import { HardDriveIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { DatabaseIcon, HardDriveIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -15,6 +15,7 @@ import { useCan } from "@/lib/permissions";
 import { formatSize, volumeSizesQuery, volumesQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { EmptyState } from "@/components/empty-state";
 
 type Row = VolumeSummary & { size: number | null };
 
@@ -80,6 +81,7 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
   const pathname = usePathname();
   const params = useSearchParams();
   const canManage = useCan("resources:manage", envId);
+  const canCreateStack = useCan("stacks:manage", envId);
   const { data: volumes } = useQuery({ ...volumesQuery(envId), initialData: initial });
   const [showSizes, setShowSizes] = useState(false);
   const sizes = useQuery({ ...volumeSizesQuery(envId), enabled: showSizes });
@@ -191,8 +193,18 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
         groups={GROUPS}
         onOpen={(v) => router.push(`/env/${envId}/volumes/${encodeURIComponent(v.name)}`)}
         initialSorting={[{ id: "name", desc: false }]}
-        emptyTitle="No volumes"
-        emptyDescription={volumes.length ? "Nothing matches the search." : "This environment has no volumes."}
+        empty={
+          volumes.length ? (
+            <EmptyState title="Nothing matches" description={`No volume name contains “${search.trim()}”.`} action={{ label: "Clear search", onClick: () => setSearch("") }} />
+          ) : (
+            <EmptyState
+              icon={<DatabaseIcon />}
+              title="No volumes yet"
+              description="Volumes keep a container's data across restarts and redeploys: databases, uploads, caches. A stack creates the ones its compose file declares."
+              action={canCreateStack ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+            />
+          )
+        }
       />
 
       <PruneDialog envId={envId} envName={envName} kind="volumes" open={pruneOpen} onOpenChange={setPruneOpen} />

@@ -24,7 +24,12 @@ export interface Rule {
   /** The highest severity the rule reports. */
   severity: Severity;
   category: Category;
+  /** What it means, in one plain sentence (no jargon): shown first. */
+  summary: string;
+  /** Why it matters: what could happen, in plain words. */
   description: string;
+  /** The precise technical detail, for readers who want it. */
+  technical?: string;
   remediation: {
     text: string;
     /** A compose snippet showing the fix. */

@@ -1,13 +1,13 @@
 "use client";
 
 import { NOTIFICATION_EVENTS, type NotificationDeliveryView } from "@rampart/shared";
-import { Spinner } from "@rampart/ui/components/spinner";
 import { cn } from "@rampart/ui/lib/utils";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
 import { RelativeTime } from "@/components/relative-time";
 import { deliveriesQuery } from "@/lib/notifications";
 import { DeliveryStatusLabel } from "./parts";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const features = tableFeatures({});
 const col = createColumnHelper<typeof features, NotificationDeliveryView>();
@@ -77,9 +77,7 @@ export function DeliveryLog({ channelId }: { channelId: string }) {
   const table = useTable({ features, columns, data: data ?? [], getRowId: (d) => d.id });
   if (isPending) {
     return (
-      <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
-        <Spinner /> Loading…
-      </div>
+      <SkeletonRows label="Loading recent deliveries" rows={4} columns={4} />
     );
   }
   if (!data?.length) return <p className="px-4 py-3 text-sm text-muted-foreground">Nothing sent yet. Send a test to check the settings.</p>;

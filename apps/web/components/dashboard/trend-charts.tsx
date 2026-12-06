@@ -5,7 +5,6 @@ import {
   FINDING_SEVERITIES,
   type PostureSnapshot,
 } from "@rampart/shared";
-import { Spinner } from "@rampart/ui/components/spinner";
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -15,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
 import { formatDay, trendQuery } from "@/lib/dashboard";
 import { SEVERITY_LABEL } from "@/lib/posture";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const FILL: Record<(typeof FINDING_SEVERITIES)[number], string> = {
   critical: "fill-severity-critical",
@@ -369,9 +369,7 @@ export function PostureTrendPanel({ envId }: { envId: string }) {
         </ToggleGroup>
       </h2>
       {isPending ? (
-        <div className="flex h-11 items-center gap-2 px-4 text-xs text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading the trend" rows={3} columns={1} />
       ) : error || !data ? (
         <p className="flex h-11 items-center px-4 text-xs text-muted-foreground">
           Couldn&apos;t load the trend.

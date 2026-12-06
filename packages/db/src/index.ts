@@ -17,7 +17,7 @@ export type { FindingEventRow, FindingRow } from "./schema/posture.ts";
 export type { PolicyOverrideKind, PolicyOverrideRow, PolicyRow } from "./schema/policies.ts";
 export type { UserLinkKind, UserLinkRow } from "./schema/users.ts";
 export type { CveAcceptanceRow, ImageSecretRow, ScanRow, VulnerabilityRow } from "./schema/scans.ts";
-export type { StackRow } from "./schema/stacks.ts";
+export type { StackJobLogRow, StackRow } from "./schema/stacks.ts";
 export type { PostureSnapshotRow } from "./schema/dashboard.ts";
 export type { NotificationChannelRow, NotificationDeliveryRow, NotificationEventRow } from "./schema/notifications.ts";
 

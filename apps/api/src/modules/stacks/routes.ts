@@ -37,6 +37,7 @@ export interface StackRouteDeps {
 const ENV = { envParam: "envId" } as const;
 const envParams = z.object({ envId: z.string().min(1) });
 const params = z.object({ envId: z.string().min(1), stackId: z.string().min(1) });
+const jobParams = params.extend({ jobId: z.string().min(1) });
 
 function actor(c: Context<AppEnv>): StackActor {
   const user = c.get("user");
@@ -152,6 +153,22 @@ export function stackRoutes(deps: StackRouteDeps) {
       const result = await stacks.check(envId, { name: row.name, composeYaml: row.composeYaml, env: row.envFile }, { stack: row });
       auditStack(c, row, envId, { findings: result.findings.length, gate: { policy: result.gate.policy, counts: result.gate.counts } });
       return c.json({ result });
+    })
+    // Kept output of finished jobs. Same audience as the live output (operators);
+    // reading it isn't audited, the jobs are.
+    .get("/:stackId/jobs", requirePermission("stacks:operate", ENV), validate("param", params), (c) => {
+      const { envId, stackId } = c.req.valid("param");
+      const row = stacks.require(envId, stackId);
+      c.header("Cache-Control", "no-store");
+      return c.json({ jobs: stacks.logs.list(row.id) });
+    })
+    .get("/:stackId/jobs/:jobId", requirePermission("stacks:operate", ENV), validate("param", jobParams), (c) => {
+      const { envId, stackId, jobId } = c.req.valid("param");
+      const row = stacks.require(envId, stackId);
+      const log = stacks.logs.get(row.id, jobId);
+      if (!log) throw errors.notFound("No kept output for this operation: it's still running, or older than the last few kept");
+      c.header("Cache-Control", "no-store");
+      return c.json(log);
     })
     .get("/:stackId/policy", requirePermission("stacks:read", ENV), validate("param", params), (c) => {
       const { envId, stackId } = c.req.valid("param");

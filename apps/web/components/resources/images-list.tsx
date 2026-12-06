@@ -4,7 +4,7 @@ import { type ImagePullJob, type ImageSummary, imageDisplayName } from "@rampart
 import { Button } from "@rampart/ui/components/button";
 import { Input } from "@rampart/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLineIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownToLineIcon, PackageIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -14,6 +14,7 @@ import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { PullDialog } from "./pull-dialog";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Dangling"] as const;
 const groupOf = (i: ImageSummary) => (i.containers > 0 ? "In use" : i.dangling ? "Dangling" : "Unused");
@@ -222,8 +223,18 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         groups={GROUPS}
         onOpen={(i) => router.push(`/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`)}
         initialSorting={[{ id: "name", desc: false }]}
-        emptyTitle="No images"
-        emptyDescription={images.length ? "Nothing matches the search." : "Pull one to get started."}
+        empty={
+          images.length ? (
+            <EmptyState title="Nothing matches" description={`No image name or tag contains “${search.trim()}”.`} action={{ label: "Clear search", onClick: () => setSearch("") }} />
+          ) : (
+            <EmptyState
+              icon={<PackageIcon />}
+              title="No images yet"
+              description="Images on this host show up here, with the containers that use them and their latest scan. Pull one, or deploy a stack and compose pulls its images for you."
+              action={canPull ? { label: "Pull an image", onClick: () => setPullOpen(true) } : undefined}
+            />
+          )
+        }
       />
 
       <PullDialog envId={envId} open={pullOpen} onOpenChange={setPullOpen} follow={following} />

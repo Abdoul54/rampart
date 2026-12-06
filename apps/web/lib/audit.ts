@@ -2,6 +2,7 @@ import { type AuditActor, type AuditEntryView, type AuditOutcome, type AuditVeri
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";
+import { jobLogHref } from "./stacks";
 
 /** Filters as they live in the URL (dates as yyyy-mm-dd, local time). */
 export interface AuditUrlFilters {
@@ -111,4 +112,14 @@ export function targetLabel(e: Pick<AuditEntryView, "targetType" | "targetRef" |
 export function legacyRuleId(e: Pick<AuditEntryView, "metadata">): string | null {
   const id = e.metadata.ruleId;
   return typeof id === "string" && currentRuleId(id) !== id ? id : null;
+}
+
+/** Audit rows of stack jobs (the start and stacks.job_finished) carry the job's id. */
+const STACK_JOB_ACTIONS = new Set(["stacks.deploy", "stacks.redeploy", "stacks.pull", "stacks.stop", "stacks.start", "stacks.down", "stacks.job_finished"]);
+
+/** Link to the kept output of the stack job an audit row records, if it records one. */
+export function auditJobLogHref(entry: AuditEntryView): string | null {
+  const jobId = entry.metadata.jobId;
+  if (!STACK_JOB_ACTIONS.has(entry.action) || entry.targetType !== "stack" || !entry.envId || !entry.targetRef) return null;
+  return typeof jobId === "string" && jobId ? jobLogHref(entry.envId, entry.targetRef, jobId) : null;
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import type { ContainerStatsLite, ContainerSummary } from "@rampart/shared";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
 import { Input } from "@rampart/ui/components/input";
 import { Toggle } from "@rampart/ui/components/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
@@ -17,10 +16,12 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowUpIcon, LayersIcon, SearchIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, BoxIcon, LayersIcon, SearchIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/shell/page-header";
+import { useCan } from "@/lib/permissions";
 import { containerStatsQuery, containersQuery, formatPorts, isRunning } from "@/lib/containers";
 import { formatBytes } from "@/lib/environments";
 import { ContainerActionsMenu } from "./actions";
@@ -127,6 +128,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   const filterParam = searchParams.get("filter");
   const filter: ContainerFilter = CONTAINER_FILTERS.includes(filterParam as ContainerFilter) ? (filterParam as ContainerFilter) : "all";
   const [search, setSearch] = useState("");
+  const canCreateStack = useCan("stacks:manage", envId);
   const [groupByStack, setGroupByStack] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }]);
   const [cursor, setCursor] = useState(0);
@@ -262,7 +264,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
       </div>
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Containers" aria-rowcount={flat.length}>
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground", GRID)}>
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
           {table.getHeaderGroups()[0]?.headers.map((header) => {
             const sortable = header.column.getCanSort();
             const dir = header.column.getIsSorted();
@@ -282,16 +284,27 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
           })}
         </div>
 
-        {flat.length === 0 && (
-          <Empty className="py-16">
-            <EmptyHeader>
-              <EmptyTitle>No containers</EmptyTitle>
-              <EmptyDescription>
-                {containers.length === 0 ? "This environment has no containers yet." : "Nothing matches the current filter."}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
+        {flat.length === 0 &&
+          (containers.length === 0 ? (
+            <EmptyState
+              icon={<BoxIcon />}
+              title="No containers yet"
+              description="Containers running on this host show up here, read live from Docker, with their state, ports and resource use. Deploy a stack from a compose file to start some."
+              action={canCreateStack ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+            />
+          ) : (
+            <EmptyState
+              title="Nothing matches"
+              description={`None of the ${containers.length} containers match the current filter${search.trim() ? " and search" : ""}.`}
+              action={{
+                label: "Show all containers",
+                onClick: () => {
+                  setSearch("");
+                  setFilter("all");
+                },
+              }}
+            />
+          ))}
 
         {sections.map((section) => (
           <div key={section.stack ?? "all"} role="rowgroup">

@@ -1,4 +1,4 @@
-import type { StackDetail, StackJob, StackJobKind, StackStatus, StackValidation } from "@rampart/shared";
+import type { StackDetail, StackJob, StackJobKind, StackJobLog, StackJobRecord, StackStatus, StackValidation } from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { ApiRequestError, unwrap } from "./api/errors";
@@ -7,6 +7,8 @@ export const stackKeys = {
   all: (envId: string) => ["stacks", envId] as const,
   list: (envId: string) => [...stackKeys.all(envId), "list"] as const,
   detail: (envId: string, id: string) => [...stackKeys.all(envId), "detail", id] as const,
+  jobs: (envId: string, id: string) => [...stackKeys.all(envId), "jobs", id] as const,
+  log: (envId: string, id: string, jobId: string) => [...stackKeys.all(envId), "jobs", id, jobId] as const,
 };
 
 const s = (envId: string) => api.api.environments[":envId"].stacks;
@@ -27,6 +29,30 @@ export const stackQuery = (envId: string, id: string) =>
     refetchInterval: (query) => (isGone(query.state.error) ? false : 5_000),
     retry: (count, error) => !isGone(error) && count < 3,
   });
+
+/** Finished operations whose output was kept (the last few), newest first. */
+export const stackJobsQuery = (envId: string, id: string) =>
+  queryOptions({
+    queryKey: stackKeys.jobs(envId, id),
+    queryFn: async (): Promise<StackJobRecord[]> =>
+      (await unwrap(await s(envId)[":stackId"].jobs.$get({ param: { envId, stackId: id } }))).jobs,
+  });
+
+/** One kept log. It never changes once written. */
+export const stackJobLogQuery = (envId: string, id: string, jobId: string) =>
+  queryOptions({
+    queryKey: stackKeys.log(envId, id, jobId),
+    queryFn: async (): Promise<StackJobLog> =>
+      unwrap(await s(envId)[":stackId"].jobs[":jobId"].$get({ param: { envId, stackId: id, jobId } })),
+    // A finished job's output never changes; a running one's is saved every few seconds.
+    staleTime: (q) => (q.state.data?.job.status === "running" ? 0 : Infinity),
+    refetchInterval: (q) => (q.state.data?.job.status === "running" ? 3000 : false),
+    retry: (count, error) => !(error instanceof ApiRequestError && error.status === 404) && count < 2,
+  });
+
+/** Where a stack job's output can be read: the stack's Output tab, that run selected. */
+export const jobLogHref = (envId: string, stackId: string, jobId: string) =>
+  `/env/${envId}/stacks/${stackId}?${new URLSearchParams({ tab: "output", job: jobId })}`;
 
 export function isGone(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 404 || error.status === 403);

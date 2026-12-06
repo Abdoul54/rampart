@@ -4,6 +4,27 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+The interface moves, explains itself and keeps what went wrong.
+
+### Upgrading from 0.4
+
+- Nothing to do. A migration adds the `stack_job_logs` table on first start.
+
+### Added
+
+- Motion foundation: one set of curves and durations (120/180/240 ms). Popovers and menus grow from their trigger, dialogs settle in centred, sheets enter and leave by the same edge, and tabs have one indicator that slides between them. Buttons give press feedback. ⌘K and keyboard shortcuts open with no animation. With `prefers-reduced-motion`, fades stay and movement goes. With `prefers-reduced-transparency` or `prefers-contrast: more`, translucent surfaces turn solid.
+- Shell: the sidebar's active item slides to the link you click. Pages fade in on navigation, and a navigation that takes longer than 150 ms shows the next page's title and a skeleton. List column headers stay readable while rows scroll under them.
+- Activity island: pulls, stack operations, the scan queue and the vulnerability database download show as a pill at the bottom of the sidebar. It changes shape with what is happening, briefly holds the outcome, and opens into a panel with live output. Escape folds it back, and results are announced to screen readers.
+- Kept job output: each stack keeps the output of its last 10 operations (deploy, redeploy, pull, stop, start, down), up to 256 KiB each (the end is kept), scrubbed of the stack's `.env` secrets. The output is saved every few seconds while the operation runs, so a crash or a kill keeps it up to then, marked interrupted. The stack page shows the last deploy with its exit code, time and a View log link. The Output tab lists recent operations, and audit rows link to the operation's output. Readable by those who can run stack operations (`stacks:operate`), through `GET /api/environments/:envId/stacks/:stackId/jobs` and `/jobs/:jobId`.
+- Empty states: every list says what it holds and offers the one action that fills it. When filters hide everything, the action clears them instead.
+- Loading says what is loading: skeletons in the shape of the content instead of spinners. The vulnerability database download says how big it is and roughly how long it takes. The first-run checklist's scan step says what it is waiting for.
+- Findings in plain words: every rule has a one-sentence summary ("What it means"), and its description and fix are written for someone who isn't a security specialist. The precise technical detail is a separate note.
+
+### Changed
+
+- Inter uses its optical-size axis, and letter spacing is set per text size.
+- `stacks.job_finished` audit rows for operations cut short by a restart now give their duration up to the last saved output.
+
 ## 0.4.0 (2026-12-05)
 
 Notifications: hear about what matters without watching the dashboard.

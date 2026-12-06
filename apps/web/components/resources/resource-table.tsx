@@ -1,6 +1,5 @@
 "use client";
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
 import { cn } from "@rampart/ui/lib/utils";
 import {
   type ColumnDef,
@@ -46,8 +45,7 @@ export function ResourceTable<T extends RowData>({
   groups,
   onOpen,
   initialSorting,
-  emptyTitle,
-  emptyDescription,
+  empty,
 }: {
   label: string;
   columns: ColumnDef<ResourceFeatures, T, any>[];
@@ -60,8 +58,8 @@ export function ResourceTable<T extends RowData>({
   groups: readonly string[];
   onOpen: (row: T) => void;
   initialSorting: SortingState;
-  emptyTitle: string;
-  emptyDescription: string;
+  /** Shown when there are no rows: an EmptyState (what the list is, and the one action that fills it). */
+  empty: React.ReactNode;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [cursor, setCursor] = useState(0);
@@ -104,7 +102,7 @@ export function ResourceTable<T extends RowData>({
   let index = -1;
   return (
     <div className="flex-1 overflow-auto" role="grid" aria-label={label} aria-rowcount={flat.length}>
-      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border bg-panel px-4 text-xs text-muted-foreground", grid)}>
+      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
         {table.getHeaderGroups()[0]?.headers.map((header) => {
           const sortable = header.column.getCanSort();
           const dir = header.column.getIsSorted();
@@ -124,14 +122,7 @@ export function ResourceTable<T extends RowData>({
         })}
       </div>
 
-      {flat.length === 0 && (
-        <Empty className="py-16">
-          <EmptyHeader>
-            <EmptyTitle>{emptyTitle}</EmptyTitle>
-            <EmptyDescription>{emptyDescription}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
+      {flat.length === 0 && empty}
 
       {sections.map((section) => (
         <div key={section.name} role="rowgroup">

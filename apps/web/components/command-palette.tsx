@@ -103,6 +103,8 @@ export function CommandPalette() {
     try {
       const { outcome } = await vulnApi.scan(envId, imageId);
       void queryClient.invalidateQueries({ queryKey: vulnKeys.all(envId) });
+      // The Activity island reads the queue from the scanner status.
+      void queryClient.invalidateQueries({ queryKey: vulnKeys.scanner });
       toast.add({ type: "success", title: outcome === "already_queued" ? "Already queued" : "Scan queued", description: name });
     } catch (e) {
       toast.add({ type: "error", title: "Couldn't queue the scan", description: e instanceof Error ? e.message : undefined });

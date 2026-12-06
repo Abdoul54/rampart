@@ -8,7 +8,7 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCwIcon } from "lucide-react";
+import { RefreshCwIcon, ShieldIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -20,6 +20,9 @@ import { useRecordPostureVisit } from "@/components/dashboard/checklist";
 import { EnvironmentPolicyControl } from "@/components/policies/environment-policy";
 import { FindingSheet } from "./finding-sheet";
 import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
+import { EmptyState } from "@/components/empty-state";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { useCan } from "@/lib/permissions";
 
 const ANY = "__any";
 const GROUPS = FINDING_SEVERITIES.map((s) => SEVERITY_LABEL[s]);
@@ -95,6 +98,7 @@ export function PostureView({ envId }: { envId: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const queryClient = useQueryClient();
+  const canCreateStack = useCan("stacks:manage", envId);
   // "Review the posture" on the first-run checklist.
   useRecordPostureVisit();
   const filters = useMemo(() => parseFilters(new URLSearchParams(params)), [params]);
@@ -258,9 +262,7 @@ export function PostureView({ envId }: { envId: string }) {
       </div>
 
       {isPending ? (
-        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading findings" rows={6} columns={4} gridClassName={GRID} />
       ) : error ? (
         <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>
       ) : (
@@ -274,8 +276,29 @@ export function PostureView({ envId }: { envId: string }) {
           groups={GROUPS}
           onOpen={(f) => setParam("finding", f.id)}
           initialSorting={[{ id: "statusChangedAt", desc: false }]}
-          emptyTitle={hasFilters ? "No findings match" : "No open findings"}
-          emptyDescription={hasFilters ? "Try other filters." : "Every container passes the policy, or its findings are accepted."}
+          empty={
+            hasFilters ? (
+              <EmptyState
+                title="No findings match"
+                description="Nothing matches these filters. Findings that were fixed or accepted only show with the status filter set to them."
+                action={{ label: "Clear filters", onClick: () => router.replace(openId ? `${pathname}?finding=${openId}` : pathname, { scroll: false }) }}
+              />
+            ) : (summary?.subjects.length ?? 0) === 0 ? (
+              <EmptyState
+                icon={<ShieldIcon />}
+                title="Nothing to check yet"
+                description="Posture checks every container against the environment's policy: privileged mode, root users, the Docker socket, missing limits, secrets in plain env vars. Start some containers and their findings show here."
+                action={canCreateStack ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+              />
+            ) : (
+              <EmptyState
+                icon={<ShieldIcon />}
+                title="No open findings"
+                description="Every running container passes the policy, or its findings were accepted with a reason. Accepted ones show with the status filter set to Accepted."
+                action={{ label: "Show accepted", onClick: () => setParam("status", "accepted") }}
+              />
+            )
+          }
         />
       )}
 

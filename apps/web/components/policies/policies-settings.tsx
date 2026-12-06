@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@rampart/ui/components/dropdown-menu";
-import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +24,7 @@ import { policiesQuery, policyApi, policyKeys, policyLabel } from "@/lib/policie
 import { SEVERITY_LABEL } from "@/lib/posture";
 import { EnvironmentPolicyDialog } from "./environment-policy";
 import { type EditorTarget, ImportPolicyDialog, PolicyEditor } from "./policy-editor";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const GRID = "grid-cols-[minmax(9rem,1fr)_5rem_minmax(14rem,2fr)_minmax(10rem,1.4fr)_2rem]";
 
@@ -107,9 +107,7 @@ export function PoliciesSettings({ environments }: { environments: { id: string;
 
       <div className="flex-1 overflow-y-auto">
         {isPending || !policies ? (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Loading…
-          </div>
+          <SkeletonRows label="Loading policies" rows={4} columns={4} />
         ) : (
           <>
             <div className="flex h-8 items-center bg-group-header px-4 text-xs font-medium text-muted-foreground">

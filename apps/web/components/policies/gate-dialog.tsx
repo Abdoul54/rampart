@@ -1,6 +1,6 @@
 "use client";
 
-import { type GateItem, type GateStatus } from "@rampart/policy";
+import { type GateItem, type GateStatus, RULES_BY_ID } from "@rampart/policy";
 import { ACCEPT_DEFAULT_DAYS, type ComposeCheckResult, POLICY_REASON_MIN } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
@@ -100,6 +100,7 @@ function GateRow({
   action?: React.ReactNode;
 }) {
   const blocking = item.status === "blocking";
+  const rule = item.ruleId ? RULES_BY_ID.get(item.ruleId) : undefined;
   return (
     <li className="border-b border-border last:border-b-0">
       <button
@@ -129,6 +130,11 @@ function GateRow({
       </button>
       {open && (item.remediation || action) && (
         <div className="flex flex-col gap-2 px-3 pb-3 text-xs">
+          {rule && (
+            <p className="text-foreground">
+              {rule.summary} <span className="text-muted-foreground">{rule.description}</span>
+            </p>
+          )}
           {!blocking && item.remediation && <p className="text-foreground">{item.remediation.text}</p>}
           {item.remediation?.compose && (
             <pre className="overflow-x-auto rounded-md border border-border bg-background p-2 font-mono leading-5 text-foreground">{item.remediation.compose}</pre>

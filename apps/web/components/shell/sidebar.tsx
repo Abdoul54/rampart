@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ENV_COOKIE } from "@/lib/environments";
 import { Logo } from "@/components/brand/logo";
+import { ActivityIsland } from "./activity-island";
 import { EnvironmentSwitcher } from "./environment-switcher";
 import { SearchButton } from "./search-button";
 import { SessionWatch } from "./session-watch";
@@ -37,7 +38,8 @@ export async function Sidebar({ me, environments }: { me: Me; environments: Envi
         canManageNotifications={me.permissions.includes("notifications:manage")}
         {...(fallbackEnvId ? { fallbackEnvId } : {})}
       />
-      <div className="mt-auto p-2">
+      <div className="mt-auto flex flex-col gap-1.5 p-2">
+        <ActivityIsland {...(fallbackEnvId ? { fallbackEnvId } : {})} />
         <UserMenu me={me} />
       </div>
       <SessionWatch />

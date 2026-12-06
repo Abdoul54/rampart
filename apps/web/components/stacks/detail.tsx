@@ -5,8 +5,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { PageHeader } from "@/components/shell/page-header";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuditPanel } from "@/components/audit/audit-panel";
 import { StackPolicyBanners, StackPolicyControl } from "@/components/policies/stack-policy";
 import { SubjectFindings } from "@/components/posture/subject-findings";
@@ -75,7 +76,18 @@ function ServicesTab({ envId, stack }: { envId: string; stack: StackDetail }) {
   );
 }
 
-export function StackDetailView({ envId, initial, initialTab = "services" }: { envId: string; initial: StackDetail; initialTab?: StackTab }) {
+export function StackDetailView({
+  envId,
+  initial,
+  initialTab = "services",
+  initialJob = null,
+}: {
+  envId: string;
+  initial: StackDetail;
+  initialTab?: StackTab;
+  /** ?job=: the operation whose output to show (audit rows and "View log" link here). */
+  initialJob?: string | null;
+}) {
   const { data: stack, error } = useQuery({ ...stackQuery(envId, initial.id), initialData: initial });
   const canOperate = useCan("stacks:operate", envId);
   const canReadAudit = useCan("audit:read");
@@ -97,15 +109,41 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
     if (allowed[initialTab]) setTab(initialTab);
   }
 
+  // The operation shown in Output; null follows the latest. A new ?job= (⌘K, a link on this page) wins.
+  const [job, setJob] = useState(initialJob);
+  const [lastInitialJob, setLastInitialJob] = useState(initialJob);
+  if (initialJob !== lastInitialJob) {
+    setLastInitialJob(initialJob);
+    setJob(initialJob);
+  }
+
   function selectTab(next: StackTab) {
     setTab(next);
     const url = new URL(window.location.href);
     if (next === "services") url.searchParams.delete("tab");
     else url.searchParams.set("tab", next);
+    if (next !== "output") url.searchParams.delete("job");
     window.history.replaceState(window.history.state, "", url);
   }
 
-  const actions = useStackActions(envId, stack, (_job: StackJob) => selectTab("output"));
+  const selectJob = useCallback((next: string | null) => {
+    setJob(next);
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("job", next);
+    else url.searchParams.delete("job");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  function showLog(jobId: string) {
+    selectJob(jobId);
+    selectTab("output");
+  }
+
+  // A new operation: show its live output.
+  const actions = useStackActions(envId, stack, (_job: StackJob) => {
+    selectJob(null);
+    selectTab("output");
+  });
 
   // "Create & deploy" lands here with ?deploy=1: deploy through the pre-deploy check.
   const params = useSearchParams();
@@ -137,20 +175,15 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
 
   return (
     <>
-      <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link href={`/env/${envId}/stacks`} className="text-muted-foreground hover:text-foreground">
-            Stacks
-          </Link>
-          <span className="text-muted-foreground">/</span>
-          <h1 className="truncate font-mono text-sm text-foreground">{stack.name}</h1>
-          {stack.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
-        </div>
-        <div className="flex items-center gap-3">
-          <StackStatusLabel status={stack.status} />
-          <StackActionBar envId={envId} stack={stack} actions={actions} />
-        </div>
-      </header>
+      <PageHeader
+        title={stack.name}
+        parent={{ href: `/env/${envId}/stacks`, label: "Stacks" }}
+        mono
+        marker={stack.containsSelf ? "this Rampart" : undefined}
+      >
+        <StackStatusLabel status={stack.status} />
+        <StackActionBar envId={envId} stack={stack} actions={actions} />
+      </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
         <StackPolicyBanners state={stack.policyState} />
@@ -169,7 +202,25 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
           </span>
           <StackPolicyControl envId={envId} stack={stack} />
           {stack.changedSinceDeploy && stack.deployedAt && <span className="text-severity-medium">changed since the last deploy</span>}
-          {stack.lastJob && (
+          {stack.lastDeploy && (
+            <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+              last deploy <JobLabel job={stack.lastDeploy} />
+              {stack.lastDeploy.exitCode !== null && stack.lastDeploy.status !== "succeeded" && (
+                <span className="font-mono">exit code {stack.lastDeploy.exitCode}</span>
+              )}
+              <RelativeTime iso={stack.lastDeploy.finishedAt ?? stack.lastDeploy.startedAt} />
+              {canOperate && (
+                <button
+                  type="button"
+                  onClick={() => stack.lastDeploy && showLog(stack.lastDeploy.id)}
+                  className="text-foreground underline decoration-primary underline-offset-4 hover:decoration-2"
+                >
+                  View log
+                </button>
+              )}
+            </span>
+          )}
+          {stack.lastJob && stack.lastJob.id !== stack.lastDeploy?.id && (
             <span>
               last operation <JobLabel job={stack.lastJob} />
             </span>
@@ -203,7 +254,14 @@ export function StackDetailView({ envId, initial, initialTab = "services" }: { e
           )}
           {canOperate && (
             <TabsContent value="output" keepMounted>
-              <OutputTab envId={envId} stackId={stack.id} jobId={stack.lastJob?.id ?? null} />
+              <OutputTab
+                envId={envId}
+                stackId={stack.id}
+                lastJob={stack.lastJob}
+                selected={job}
+                onSelect={selectJob}
+                onDeploy={canManage ? () => actions.start("deploy") : undefined}
+              />
             </TabsContent>
           )}
           {canReadAudit && (

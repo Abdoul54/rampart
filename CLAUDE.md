@@ -54,6 +54,7 @@ packages/
 - `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
 - `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
+- `stack_job_logs`: output of compose jobs (id = the job id in the audit rows), saved every 3 s while they run and at the end, so a crash keeps it (rows still `running` at startup become `interrupted`); scrubbed of the stack's .env secrets line by line; the last 10 per stack, 256 KiB each (the end is kept); removed with the stack
 
 ## Modules and build order
 
@@ -101,7 +102,7 @@ Flag on container inspect:
 - image tag `latest` or no tag
 - plaintext secret-looking env vars (`*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_KEY`)
 
-Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `description`, `remediation`.
+Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `summary`, `description`, `remediation`, and optionally `technical`. Write `summary` (what it means, one sentence), `description` (why it matters) and `remediation.text` (how to fix it) for someone who isn't a security specialist: no jargon (namespaces, capabilities, seccomp…), a concrete consequence. The precise detail goes in `technical`. A test enforces it.
 
 ## UI design
 
@@ -121,7 +122,16 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
 - **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
-- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards.
+- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards. One narrow exception to "no translucency": a light blur on a list's sticky column header, where rows scroll under it (`.material-bar`), and on the scrim under dialogs, sheets and ⌘K (`.scrim`). Both turn solid under `prefers-reduced-transparency` and `prefers-contrast: more`.
+- **Motion:** tokens and surface classes live in `packages/ui/src/styles/motion.css` and `globals.css`; use them, never inline curves or durations.
+  - Decide first whether it should move: anything opened by keyboard or used 100+ times a day (⌘K, shortcuts, j/k) has no animation. Motion has a purpose (feedback, where something came from, a state change), never decoration.
+  - Only `transform` and `opacity`. Curves: `ease-out` (`--ease-out`, the strong curve) for enter/exit, `--ease-drawer` for sheets, never `ease-in`. Durations: 120 / 180 / 240 ms (`--duration-fast|base|slow`); exits are quicker than entrances.
+  - Popovers and menus grow from their trigger; dialogs stay centred; sheets enter and leave by the same edge. CSS transitions (interruptible) for overlays, not keyframes.
+  - Springs (Motion, `m.*` under `LazyMotion` + `domAnimation`, presets in `packages/ui/src/lib/motion.ts`) only for interruptible or momentum-driven motion. No bounce unless a gesture carried momentum (the Activity island is the one exception). Layout animations (`layout`, `layoutId`) only inside `MotionLayoutProvider` (domMax): today the sidebar indicator and the Activity island.
+  - Rolling digits only for summary numbers (score, summary strip, The Line). Never inside table cells or rows that refresh.
+  - Loading is a `Skeleton` in the shape of the content (not a spinner) and says what is loading; long waits also say roughly how long (the vulnerability DB download). Page navigations show the next page's title and skeleton after 150ms (`RouteTransition`, fed by `onRouterTransitionStart` in `instrumentation-client.ts`). No `loading.tsx`: its Suspense boundary lets the sidebar's queries fill the cache before the streamed page hydrates, which breaks hydration.
+  - Every list has an empty state (`EmptyState`): what the list holds, and the one action that fills it. When filters hide everything, the action clears them instead.
+  - `prefers-reduced-motion`: fades stay, movement goes. E2E flows run with reduced motion.
 - **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name before any destructive action (remove, prune, down).
 
 ## Skills to use

@@ -13,6 +13,12 @@ They are run by hand before a release or after UI work. **They are not part of C
 | `palette`   | Containers list (filters, search, grouping, j/k), secret masking and Reveal, Stop, ⌘K start, the Rampart-itself and typed-name confirmations, a viewer's disabled actions               |
 | `policies`  | Built-in and custom policies, dry runs, a deploy blocked by `strict`, break-glass, a weaker stack policy, accepting the risk from the gate                                               |
 | `notifications` | Settings → Notifications, the BETTER_AUTH_URL notice, allowing a private host (loopback refused), a webhook channel with its signing secret shown once, Send test to a receiver on the LAN that checks the signature, write-only secrets after a reload, the metadata address blocked, ⌘K, audit rows, typed-name delete |
+| `ux-fundamentals` | Empty lists on a new install (what they are and the action that fills them), the first-run checklist's scan step, a deploy that fails: its exit code and "View log" on the stack, the kept output after a reload, and the audit row's Log link |
+| `crash-recovery` | A deploy killed mid-pull: the API is SIGKILLed (`e2e/stack.sh crash-api`) and started again; the stack keeps the output saved up to then, marked interrupted, the audit row is closed, the log says where it stops, and a new deploy can start |
+| `motion-tour` | Not a test so much as a recording: animations on, a Playwright video of the sidebar indicator and route transitions, the tab indicator, and the Activity island (a pull and a deploy at once, the panel with live output, Escape, the finished state, folding away). Saved as `e2e/.shots/motion-tour/motion-tour.webm`. If the stack's deploy fails, it prints the kept output |
+
+All flows except `motion-tour` run with `prefers-reduced-motion: reduce`, so transitions can't
+race the checks.
 
 ## Prerequisites
 
@@ -34,7 +40,7 @@ fresh stack:
 
 ```sh
 pnpm e2e:stack up        # dind + API + web on a new data dir; prints the setup token
-pnpm e2e policies        # or: setup, users-2fa, palette, notifications
+pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, crash-recovery, motion-tour
 pnpm e2e:stack down      # stops everything, removes the dind container and the data
 ```
 

@@ -3,8 +3,13 @@
 @import "tw-animate-css";
 /* shadcn's custom variants and utilities (vendored, see the file header). */
 @import "./shadcn.css";
-/* Self-hosted fonts (Fontsource): no third-party requests, builds work offline. */
-@import "@fontsource-variable/inter";
+/* Transitions, materials and skeletons (CLAUDE.md, "Motion"). */
+@import "./motion.css";
+/*
+ * Self-hosted fonts (Fontsource): no third-party requests, builds work offline.
+ * Inter with the optical-size axis: text cuts at 13px, display cuts on titles.
+ */
+@import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/jetbrains-mono";
 
 @source "../../../../apps/**/*.{ts,tsx}";
@@ -77,6 +82,25 @@
 
   --radius: 6px;
   --radius-panel: 12px;
+
+  /*
+   * Motion durations. UI motion stays under 300ms; leaving is quicker than
+   * arriving. Curves are the --ease-* theme tokens below.
+   */
+  /* Press feedback, tooltips, exits of small surfaces */
+  --duration-fast: 120ms;
+  /* Menus, selects, tabs, exits of dialogs and sheets */
+  --duration-base: 180ms;
+  /* Dialogs and sheets arriving */
+  --duration-slow: 240ms;
+}
+
+/* Higher contrast asked for: borders and row dividers step up one level. */
+@media (prefers-contrast: more) {
+  :root {
+    --border: var(--border-strong);
+    --row-divider: #18202b;
+  }
 }
 
 @theme inline {
@@ -124,20 +148,49 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Dense type scale: 13px is the UI base, so `text-sm` = 13px. */
+/*
+ * Dense type scale: 13px is the UI base, so `text-sm` = 13px. Tracking is set
+ * per size, never one value: slightly open at 12px for legibility, tighter as
+ * text grows (the opsz axis does the rest).
+ */
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
+  --text-xs--letter-spacing: 0.005em;
   --text-sm: 13px;
   --text-sm--line-height: 20px;
+  --text-sm--letter-spacing: 0em;
   --text-base: 14px;
   --text-base--line-height: 20px;
+  --text-base--letter-spacing: -0.003em;
   --text-lg: 16px;
   --text-lg--line-height: 24px;
+  --text-lg--letter-spacing: -0.006em;
   --text-xl: 20px;
   --text-xl--line-height: 28px;
+  --text-xl--letter-spacing: -0.012em;
   --text-2xl: 24px;
   --text-2xl--line-height: 32px;
+  --text-2xl--letter-spacing: -0.016em;
+
+  /*
+   * Elevation. On a dark hull, depth reads from a lit top edge more than from
+   * the shadow; shadows are tinted to the hull, never pure black.
+   */
+  --shadow-popover: inset 0 1px 0 0 rgb(230 234 240 / 0.04), 0 2px 6px -2px rgb(2 4 8 / 0.5), 0 12px 32px -8px rgb(2 4 8 / 0.72);
+  --shadow-dialog: inset 0 1px 0 0 rgb(230 234 240 / 0.05), 0 4px 12px -4px rgb(2 4 8 / 0.6), 0 24px 64px -12px rgb(2 4 8 / 0.8);
+}
+
+/*
+ * Easing curves (replace Tailwind's weak defaults, so `ease-out` is the strong
+ * curve everywhere). Never ease-in on UI: it delays the moment being watched.
+ * Static: motion.css reads them as variables.
+ */
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* Sheets and drawers (iOS-like) */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -146,5 +199,11 @@
   }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  /* No orphaned last word in titles. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 }

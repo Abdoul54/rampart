@@ -1,7 +1,7 @@
 import type { StackJob, StackJobKind } from "@rampart/shared";
-import { type JobContext, type JobEvent as GenericJobEvent, type JobOutcome, JobRunner } from "../../lib/jobs.ts";
+import { type JobContext, type JobEvent as GenericJobEvent, type JobOutcome, type JobOutput, JobRunner } from "../../lib/jobs.ts";
 
-export { JOB_OUTPUT_LINES, type JobContext, type JobOutcome } from "../../lib/jobs.ts";
+export { JOB_OUTPUT_LINES, type JobContext, type JobOutcome, type JobOutput } from "../../lib/jobs.ts";
 export type JobEvent = GenericJobEvent<StackJob>;
 
 /**
@@ -28,7 +28,8 @@ export class StackJobs {
     kind: StackJobKind,
     startedBy: string | null,
     work: (ctx: JobContext) => Promise<JobOutcome>,
-    onFinished: (job: StackJob) => void,
+    onFinished: (job: StackJob, output: JobOutput) => void,
+    checkpoint?: { everyMs: number; write: (job: StackJob, output: JobOutput) => void },
   ): StackJob {
     return this.#runner.start({
       key: stackId,
@@ -39,6 +40,7 @@ export class StackJobs {
       busyMessage: "Another operation is already running on this stack",
       work,
       onFinished,
+      ...(checkpoint ? { checkpoint } : {}),
     });
   }
 

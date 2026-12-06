@@ -2,8 +2,9 @@
 
 import type { AuditEntryView } from "@rampart/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@rampart/ui/components/sheet";
-import { actorLabel, legacyRuleId, targetLabel } from "@/lib/audit";
-import { DroppedNote, OutcomeLabel } from "./entry-row";
+import { actorLabel, auditJobLogHref, legacyRuleId, targetLabel } from "@/lib/audit";
+import { useCan } from "@/lib/permissions";
+import { DroppedNote, JobLogLink, OutcomeLabel } from "./entry-row";
 
 function Field({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
@@ -16,6 +17,7 @@ function Field({ label, children, mono }: { label: string; children: React.React
 
 /** Full details of one audit entry, in a side panel. */
 export function AuditEntrySheet({ entry, onClose }: { entry: AuditEntryView | null; onClose: () => void }) {
+  const canReadOutput = useCan("stacks:operate", entry?.envId ?? null);
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-lg">
@@ -49,6 +51,14 @@ export function AuditEntrySheet({ entry, onClose }: { entry: AuditEntryView | nu
                 )}
               </Field>
               <Field label="Environment">{entry.envName ?? entry.envId ?? "—"}</Field>
+              {auditJobLogHref(entry) && canReadOutput && (
+                <Field label="Output">
+                  <span className="flex items-center gap-2">
+                    <JobLogLink entry={entry} className="text-sm" />
+                    <span className="text-xs text-muted-foreground">kept for the stack&apos;s last 10 operations</span>
+                  </span>
+                </Field>
+              )}
               <Field label="IP" mono>
                 {entry.ip ?? "—"}
               </Field>

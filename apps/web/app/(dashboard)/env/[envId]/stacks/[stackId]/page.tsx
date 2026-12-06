@@ -15,10 +15,10 @@ export default async function StackPage({
   searchParams,
 }: {
   params: Promise<{ envId: string; stackId: string }>;
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; job?: string | string[] }>;
 }) {
-  const [{ envId, stackId }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ envId, stackId }, { tab, job }] = await Promise.all([params, searchParams]);
   const stack = await getStack(envId, stackId);
   if (!stack) notFound();
-  return <StackDetailView envId={envId} initial={stack} initialTab={parseStackTab(tab)} />;
+  return <StackDetailView envId={envId} initial={stack} initialTab={parseStackTab(tab)} initialJob={typeof job === "string" ? job : null} />;
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { findingHref, postureQuery } from "@/lib/posture";
 import { CountsText, FindingRows, GradeBadge, HowCalculated, ScoreBar } from "./parts";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 /** Overview: the environment's score and its four worst open findings. */
 export function OverviewPosture({ envId }: { envId: string }) {
@@ -23,9 +23,7 @@ export function OverviewPosture({ envId }: { envId: string }) {
         </Link>
       </h2>
       {!data ? (
-        <div className="flex h-11 items-center gap-2 px-4 text-xs text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading the posture score" rows={4} columns={4} />
       ) : !data.evaluatedAt ? (
         <p className="flex h-11 items-center px-4 text-xs text-muted-foreground">
           {data.error ? `Not evaluated: ${data.error}` : "Not evaluated yet: the first run starts a few seconds after the API."}

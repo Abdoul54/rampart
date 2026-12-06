@@ -1,4 +1,5 @@
 import "@rampart/ui/globals.css";
+import { MotionProvider } from "@rampart/ui/components/motion-provider";
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
@@ -19,7 +20,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className="dark">
-      <body>{children}</body>
+      <body>
+        <MotionProvider>{children}</MotionProvider>
+      </body>
     </html>
   );
 }

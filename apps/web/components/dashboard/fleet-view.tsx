@@ -17,6 +17,10 @@ import { PageHeader } from "@/components/shell/page-header";
 import { fleetQuery, formatDay } from "@/lib/dashboard";
 import { OnboardingChecklist } from "./checklist";
 import { TrendArrow } from "./trend-arrow";
+import { EmptyState } from "@/components/empty-state";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ServerIcon } from "lucide-react";
+import { useCan } from "@/lib/permissions";
 
 const UNREACHABLE = "Unreachable";
 const AT_RISK = "At risk";
@@ -177,6 +181,7 @@ export function FleetView() {
   const router = useRouter();
   const { data, isPending, error } = useQuery(fleetQuery());
   const rows = useMemo(() => data ?? [], [data]);
+  const canManageEnvs = useCan("environments:manage");
   const online = rows.filter((r) => r.status === "online").length;
   const criticalCves = rows.reduce((n, r) => n + (r.criticalCves ?? 0), 0);
   const atRisk = rows.filter((r) => groupOf(r) === AT_RISK).length;
@@ -219,9 +224,7 @@ export function FleetView() {
       <div className="flex flex-1 flex-col overflow-y-auto">
         <OnboardingChecklist />
         {isPending ? (
-          <div className="flex h-11 items-center gap-2 px-4 text-xs text-muted-foreground">
-            <Spinner /> Loading…
-          </div>
+          <SkeletonRows label="Loading environments and their scores" rows={3} columns={7} gridClassName={GRID} />
         ) : (
           <ResourceTable
             label="Environments"
@@ -233,8 +236,18 @@ export function FleetView() {
             groups={GROUPS}
             onOpen={(r) => router.push(`/env/${r.id}`)}
             initialSorting={[{ id: "score", desc: false }]}
-            emptyTitle="No environments"
-            emptyDescription="You don't have access to any environment."
+            empty={
+              <EmptyState
+                icon={<ServerIcon />}
+                title="No environments you can see"
+                description={
+                  canManageEnvs
+                    ? "An environment is a Docker host Rampart manages: this one through its socket, others over TCP. Add one to see its containers, posture and vulnerabilities here."
+                    : "An environment is a Docker host Rampart manages. You don't have a role on any yet: ask an admin to give you one."
+                }
+                action={canManageEnvs ? { label: "Add an environment", href: "/settings/environments" } : undefined}
+              />
+            }
           />
         )}
       </div>

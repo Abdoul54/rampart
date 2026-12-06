@@ -13,6 +13,7 @@ import { useCan } from "@/lib/permissions";
 import { networksQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Built-in"] as const;
 const groupOf = (n: NetworkSummary) => (n.builtIn ? "Built-in" : n.containers > 0 ? "In use" : "Unused");
@@ -160,8 +161,13 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
         groups={GROUPS}
         onOpen={(n) => router.push(`/env/${envId}/networks/${n.id}`)}
         initialSorting={[{ id: "name", desc: false }]}
-        emptyTitle="No networks"
-        emptyDescription="Nothing matches the search."
+        empty={
+          <EmptyState
+            title="Nothing matches"
+            description={search.trim() ? `No network name contains “${search.trim()}”.` : "Docker reported no networks: the host may still be starting."}
+            action={search.trim() ? { label: "Clear search", onClick: () => setSearch("") } : undefined}
+          />
+        }
       />
 
       <PruneDialog envId={envId} envName={envName} kind="networks" open={pruneOpen} onOpenChange={setPruneOpen} />

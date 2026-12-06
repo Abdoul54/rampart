@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { environments } from "./environments.ts";
 
 /**
@@ -38,3 +38,40 @@ export const stacks = sqliteTable(
 );
 
 export type StackRow = typeof stacks.$inferSelect;
+
+/**
+ * Output of a stack's finished compose jobs (deploy, pull, down...), so a
+ * failed deploy can still be read after the job, a restart, or a page reload.
+ * Lines are scrubbed of the stack's .env secrets before they are stored. The
+ * API keeps only the last few per stack and caps each one's size; removing
+ * the stack removes them.
+ */
+export const stackJobLogs = sqliteTable(
+  "stack_job_logs",
+  {
+    /** The job's id (also in the stacks.<kind> and stacks.job_finished audit rows). */
+    id: text("id").primaryKey(),
+    stackId: text("stack_id")
+      .notNull()
+      .references(() => stacks.id, { onDelete: "cascade" }),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    status: text("status").notNull(),
+    exitCode: integer("exit_code"),
+    error: text("error"),
+    /** Display name at the time (the user may be renamed or removed later). */
+    startedBy: text("started_by"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
+    /** The kept lines, newline-separated: the end of the output (where errors are). */
+    output: text("output").notNull(),
+    lineCount: integer("line_count").notNull(),
+    /** Earlier lines that weren't kept (the in-memory cap, then the size cap). */
+    droppedLines: integer("dropped_lines").notNull(),
+  },
+  (t) => [index("stack_job_logs_stack_started").on(t.stackId, t.startedAt)],
+);
+
+export type StackJobLogRow = typeof stackJobLogs.$inferSelect;

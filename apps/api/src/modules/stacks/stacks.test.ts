@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, errno, failingDocker, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import type { ComposeRunOptions } from "./compose.ts";
+import { INTERRUPTED_BY_RESTART, StackJobLogs } from "./job-logs.ts";
 import { recordInterruptedJobs } from "./service.ts";
 
 const SOCK = "unix:///var/run/a.sock";
@@ -345,6 +346,111 @@ describe("compose jobs", () => {
     expect((await req("admin", `/${stack.id}`, { method: "DELETE", json: { confirmName: "shop" } })).status).toBe(200);
     expect(existsSync(join(h.stacksDir, stack.id))).toBe(false);
     expect((await req("admin", `/${stack.id}`)).status).toBe(404);
+  });
+});
+
+describe("kept job output", () => {
+  it("keeps a failed deploy's output, scrubbed, for operators, after the job and a restart", async () => {
+    const { h, req, create, finished } = await setup();
+    const stack = await create("shop", { env: ENV_TEXT });
+    h.compose.handler = (opts) => {
+      if (opts.args[0] === "config") return { exitCode: 0 };
+      opts.onLine?.("a1b2c3d4e5f6 Downloading 1.0MB");
+      opts.onLine?.("a1b2c3d4e5f6 Downloading 2.0MB");
+      opts.onLine?.("a1b2c3d4e5f6 Downloading 3.0MB");
+      opts.onLine?.("Error response from daemon: toomanyrequests (token tok-s3cret-99)");
+      return { exitCode: 1 };
+    };
+    const { job } = await json(await req("admin", `/${stack.id}/deploy`, { json: {} }));
+    await finished(stack.id);
+
+    const list = await req("op", `/${stack.id}/jobs`);
+    expect(list.status).toBe(200);
+    expect((await json(list)).jobs).toEqual([expect.objectContaining({ id: job.id, kind: "deploy", status: "failed", exitCode: 1, droppedLines: 0 })]);
+    const log = await json(await req("op", `/${stack.id}/jobs/${job.id}`));
+    // Progress ticks of one layer fold into the latest; the secret is masked.
+    expect(log.lines).toEqual([
+      "$ docker compose up --detach --remove-orphans",
+      "a1b2c3d4e5f6 Downloading 3.0MB",
+      "Error response from daemon: toomanyrequests (token ••••••)",
+    ]);
+    expect(JSON.stringify(log)).not.toContain("tok-s3cret-99");
+
+    // Viewers see that it failed, not the output.
+    expect((await req("viewer", `/${stack.id}/jobs`)).status).toBe(403);
+    expect((await req("viewer", `/${stack.id}/jobs/${job.id}`)).status).toBe(403);
+    expect((await json(await req("viewer", `/${stack.id}`))).stack).toMatchObject({ lastJob: { status: "failed" }, lastDeploy: null });
+    expect((await json(await req("op", `/${stack.id}`))).stack.lastDeploy).toMatchObject({ id: job.id, status: "failed", exitCode: 1 });
+    expect((await req("op", `/${stack.id}/jobs/nope`)).status).toBe(404);
+
+    // After a restart nothing is in memory: the kept log is the last operation.
+    h.stacks.jobs.forget(stack.id);
+    expect((await json(await req("op", `/${stack.id}`))).stack.lastJob).toMatchObject({ id: job.id, status: "failed" });
+  });
+
+  it("saves the output while the job runs, so a crash keeps it up to the last save, marked interrupted", async () => {
+    const { h, req, create } = await setup();
+    const stack = await create();
+    let release: () => void = () => {};
+    h.compose.handler = (opts) => {
+      if (opts.args[0] === "config") return { exitCode: 0 };
+      opts.onLine?.(" web Pulling");
+      opts.onLine?.("a1b2c3d4e5f6 Downloading 12.0MB");
+      // Never ends on its own: the process "dies" here.
+      return new Promise((resolve) => {
+        release = () => resolve({ exitCode: 0 });
+      });
+    };
+    const { job } = await json(await req("admin", `/${stack.id}/deploy`, { json: {} }));
+    const saved = async () => {
+      const res = await req("op", `/${stack.id}/jobs/${job.id}`);
+      return res.status === 200 ? json(res) : null;
+    };
+    let running = await saved();
+    for (let i = 0; i < 100 && running?.lines.length !== 3; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      running = await saved();
+    }
+    expect(running?.lines).toHaveLength(3);
+    expect(running?.job).toMatchObject({ status: "running", finishedAt: null });
+    // A running job is followed live: "last deploy" stays the last finished one.
+    expect((await json(await req("op", `/${stack.id}`))).stack).toMatchObject({ lastJob: { id: job.id, status: "running" }, lastDeploy: null });
+
+    // The next start finds it still "running": its process is gone.
+    expect(recordInterruptedJobs(h.db)).toBe(1);
+    const log = await saved();
+    expect(log?.job).toMatchObject({ id: job.id, status: "interrupted", error: INTERRUPTED_BY_RESTART, finishedAt: expect.any(String) });
+    expect(log?.lines).toEqual(["$ docker compose up --detach --remove-orphans", " web Pulling", "a1b2c3d4e5f6 Downloading 12.0MB"]);
+    expect(h.auditRows().at(-1)).toMatchObject({ action: "stacks.job_finished", metadata: { jobId: job.id, status: "interrupted" } });
+    h.stacks.jobs.forget(stack.id);
+    expect((await json(await req("op", `/${stack.id}`))).stack.lastDeploy).toMatchObject({ id: job.id, status: "interrupted" });
+    expect(recordInterruptedJobs(h.db)).toBe(0);
+    release();
+  });
+
+  it("keeps the last few per stack, caps each one's size from the start, and goes with the stack", async () => {
+    const { h, a, req, create, finished } = await setup();
+    const logs = new StackJobLogs(h.db, { perStack: 3, maxBytes: 64 });
+    const stack = await create();
+    const row = h.stacks.require(a.id, stack.id);
+    const at = (i: number) => new Date(Date.UTC(2026, 11, 1, 12, i)).toISOString();
+    for (let i = 0; i < 5; i++) {
+      const lines = Array.from({ length: 10 }, (_, n) => `job ${i} line ${n}`);
+      logs.save(row, { id: `j${i}`, kind: "pull", status: "succeeded", startedAt: at(i), finishedAt: at(i), exitCode: 0, startedBy: null, error: null }, { lines, dropped: 2 });
+    }
+    expect(logs.list(stack.id).map((j) => j.id)).toEqual(["j4", "j3", "j2"]);
+    const last = logs.get(stack.id, "j4");
+    // 64 bytes keep the last 4 lines ("job 4 line 9\n" is 15 bytes); the 2 the runner dropped count too.
+    expect(last?.lines).toEqual(["job 4 line 6", "job 4 line 7", "job 4 line 8", "job 4 line 9"]);
+    expect(last?.job).toMatchObject({ lineCount: 4, droppedLines: 2 + 6 });
+
+    // Deleting the stack removes its logs.
+    await req("admin", `/${stack.id}/deploy`, { json: {} });
+    await finished(stack.id);
+    await req("admin", `/${stack.id}/down`, { json: { confirmName: "shop" } });
+    await finished(stack.id);
+    expect((await req("admin", `/${stack.id}`, { method: "DELETE", json: { confirmName: "shop" } })).status).toBe(200);
+    expect(logs.list(stack.id)).toEqual([]);
   });
 });
 

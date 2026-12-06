@@ -33,6 +33,7 @@ import { checkCompose } from "../posture/compose-check.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
 import { envScrubber } from "./env-scrub.ts";
 import { checkComposeFile } from "./compose-file.ts";
+import { JOB_LOG_CHECKPOINT_MS, StackJobLogs } from "./job-logs.ts";
 import type { JobOutcome, StackJobs } from "./jobs.ts";
 
 /** Compose commands per job. `down --volumes` only when asked. */
@@ -121,6 +122,8 @@ export class StackService {
   readonly #clients: DockerClients;
   readonly #runner: ComposeRunner;
   readonly #jobs: StackJobs;
+  readonly #logs: StackJobLogs;
+  readonly #checkpointMs: number;
   readonly #stacksDir: string;
   readonly #policies: PolicyService;
   readonly #now: () => Date;
@@ -137,6 +140,10 @@ export class StackService {
     clients: DockerClients;
     runner: ComposeRunner;
     jobs: StackJobs;
+    /** Kept output of jobs (default: in this db). */
+    logs?: StackJobLogs;
+    /** How often a running job's output is saved (default JOB_LOG_CHECKPOINT_MS). */
+    checkpointMs?: number;
     stacksDir: string;
     policies: PolicyService;
     now?: () => Date;
@@ -147,6 +154,8 @@ export class StackService {
     this.#clients = deps.clients;
     this.#runner = deps.runner;
     this.#jobs = deps.jobs;
+    this.#logs = deps.logs ?? new StackJobLogs(deps.db);
+    this.#checkpointMs = deps.checkpointMs ?? JOB_LOG_CHECKPOINT_MS;
     this.#stacksDir = deps.stacksDir;
     this.#policies = deps.policies;
     this.#now = deps.now ?? (() => new Date());
@@ -154,6 +163,10 @@ export class StackService {
 
   get jobs(): StackJobs {
     return this.#jobs;
+  }
+
+  get logs(): StackJobLogs {
+    return this.#logs;
   }
 
   /** Whether `docker compose` is installed. Cached for a minute. */
@@ -214,7 +227,8 @@ export class StackService {
       updatedAt: row.updatedAt.toISOString(),
       changedSinceDeploy: row.deployedHash !== null && row.deployedHash !== contentHash(row),
       containsSelf: containers?.some((c) => c.isSelf) ?? false,
-      lastJob: this.#jobs.latest(row.id),
+      // After a restart nothing is in memory: the latest kept log stands in.
+      lastJob: this.#jobs.latest(row.id) ?? this.#logs.latest(row.id),
       policy: state.effective.name,
       overridden: state.deployOverride !== null || state.policyOverride !== null,
     };
@@ -265,6 +279,8 @@ export class StackService {
       envNames: envFileNames(row.envFile ?? ""),
       serviceList,
       policyState: this.#policies.stackPolicy(row).state,
+      // Same audience as the output itself (operators): it can name images, volumes and errors.
+      lastDeploy: opts.canReadFile ? this.#logs.latest(row.id, ["deploy", "redeploy"]) : null,
     };
   }
 
@@ -535,7 +551,14 @@ export class StackService {
         }
         return { status: "succeeded", exitCode: 0 };
       },
-      (finished) => {
+      (finished, output) => {
+        // Keep the output (already scrubbed line by line) so a failure can be read after the job.
+        // Never let a storage problem cost the audit row below.
+        try {
+          this.#logs.save(row, finished, output);
+        } catch (error) {
+          console.error(`stacks: couldn't keep the output of job ${finished.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
         if (finished.status === "succeeded" && (kind === "deploy" || kind === "redeploy")) {
           this.#db
             .update(schema.stacks)
@@ -564,6 +587,8 @@ export class StackService {
           },
         });
       },
+      // Save the output as it comes: a crash or kill keeps it up to the last save.
+      { everyMs: this.#checkpointMs, write: (running, output) => this.#logs.checkpoint(row, running, output, this.#now()) },
     );
     return { row, job, check, override };
   }
@@ -572,14 +597,19 @@ export class StackService {
 /**
  * Jobs cut short by a crash or restart have a start row but no
  * stacks.job_finished: record them as interrupted so the trail is complete.
+ * Their kept output (saved while they ran) is marked interrupted too, and
+ * ends at its last save, which is also when the audit row says they stopped.
  */
 export function recordInterruptedJobs(db: Db, now: () => Date = () => new Date()): number {
+  new StackJobLogs(db).recoverInterrupted();
   const rows = db.$client
     .prepare(
       `SELECT s.user_id, s.target_ref, s.env_id, s.created_at, s.action,
               json_extract(s.metadata, '$.jobId') AS job_id,
-              json_extract(s.metadata, '$.name') AS name
+              json_extract(s.metadata, '$.name') AS name,
+              l.finished_at AS last_save
          FROM audit_log s
+         LEFT JOIN stack_job_logs l ON l.id = json_extract(s.metadata, '$.jobId')
         WHERE s.action IN ('stacks.deploy','stacks.redeploy','stacks.pull','stacks.stop','stacks.start','stacks.down')
           AND s.outcome = 'success'
           AND json_extract(s.metadata, '$.jobId') IS NOT NULL
@@ -588,7 +618,16 @@ export function recordInterruptedJobs(db: Db, now: () => Date = () => new Date()
              WHERE e.action = 'stacks.job_finished'
                AND json_extract(e.metadata, '$.jobId') = json_extract(s.metadata, '$.jobId'))`,
     )
-    .all() as { user_id: string | null; target_ref: string | null; env_id: string | null; created_at: number; action: string; job_id: string; name: string | null }[];
+    .all() as {
+    user_id: string | null;
+    target_ref: string | null;
+    env_id: string | null;
+    created_at: number;
+    action: string;
+    job_id: string;
+    name: string | null;
+    last_save: number | null;
+  }[];
   for (const r of rows) {
     writeAudit(db, {
       action: "stacks.job_finished",
@@ -604,7 +643,7 @@ export function recordInterruptedJobs(db: Db, now: () => Date = () => new Date()
         status: "interrupted",
         exitCode: null,
         error: "Rampart restarted while it ran",
-        durationMs: now().getTime() - r.created_at,
+        durationMs: (r.last_save ?? now().getTime()) - r.created_at,
         outcome: "error",
       },
     });
