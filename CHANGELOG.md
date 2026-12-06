@@ -24,6 +24,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 ### Fixed
 
 - `Enter` on a focused button in a list page (a filter, a column header, **Prune…**) opened the row under the cursor instead of pressing the button.
+- A page left open no longer carries on when another user logs in from the same browser: it reloads, so nothing of the first user's stays on screen. This was written for 0.6.0 and left out of it by mistake.
 
 ### Deprecated
 
