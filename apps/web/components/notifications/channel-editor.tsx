@@ -11,6 +11,7 @@ import {
   NOTIFICATION_EVENTS,
   NOTIFICATION_GROUP_LABELS,
   NOTIFICATION_GROUPS,
+  SEVERITY_RANK,
   type NotificationChannelView,
   type NotificationEventType,
   SMTP_SECURITY,
@@ -150,7 +151,8 @@ function initialState(mode: EditorMode): FormState {
       enabled: true,
       events: [...NOTIFICATION_EVENT_TYPES],
       environmentIds: null,
-      minSeverity: "low",
+      // Quiet by default: a first channel only gets critical and high events.
+      minSeverity: "high",
       digestMinutes: 0,
       config: configFromView(mode.type, {}),
     };
@@ -248,7 +250,17 @@ function SecretInput({
 }
 
 /** Events grouped as in the catalogue, each with the severity it's sent with. */
-function EventPicker({ events, digest, onChange }: { events: NotificationEventType[]; digest: boolean; onChange: (next: NotificationEventType[]) => void }) {
+function EventPicker({
+  events,
+  digest,
+  minSeverity,
+  onChange,
+}: {
+  events: NotificationEventType[];
+  digest: boolean;
+  minSeverity: FindingSeverity;
+  onChange: (next: NotificationEventType[]) => void;
+}) {
   const on = new Set(events);
   const ordered = (s: Set<NotificationEventType>) => NOTIFICATION_EVENT_TYPES.filter((t) => s.has(t));
   return (
@@ -291,7 +303,11 @@ function EventPicker({ events, digest, onChange }: { events: NotificationEventTy
                     <span className="text-sm text-foreground">{info.label}</span>
                     <span className="text-xs text-muted-foreground">{info.description}</span>
                   </span>
-                  {digest && (info.urgent || info.severity === "critical") && <span className="shrink-0 text-xs text-muted-foreground">sent at once</span>}
+                  {SEVERITY_RANK[info.severity] < SEVERITY_RANK[minSeverity] ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">below the minimum severity: not sent</span>
+                  ) : (
+                    digest && (info.urgent || info.severity === "critical") && <span className="shrink-0 text-xs text-muted-foreground">sent at once</span>
+                  )}
                   <span className="flex w-28 shrink-0 justify-end gap-2">
                     {t === "finding.new" && <SeverityLabel severity="critical" />}
                     <SeverityLabel severity={info.severity} />
@@ -710,7 +726,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
 
           <Section title={`Events · ${form.events.length} of ${NOTIFICATION_EVENT_TYPES.length}`}>
             {fieldErrors.events && <p className="px-4 py-2 text-xs text-destructive">{fieldErrors.events}</p>}
-            <EventPicker events={form.events} digest={form.digestMinutes > 0} onChange={(v) => set("events", v)} />
+            <EventPicker events={form.events} digest={form.digestMinutes > 0} minSeverity={form.minSeverity} onChange={(v) => set("events", v)} />
           </Section>
 
           <Section title="Filters">
@@ -731,7 +747,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
                       ))}
                     </SelectContent>
                   </Select>
-                  <FieldDescription>Events below it are not sent.</FieldDescription>
+                  <FieldDescription>Events below it are not sent, even when checked. New channels start at High so the first one isn&apos;t noisy.</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel>Delivery</FieldLabel>

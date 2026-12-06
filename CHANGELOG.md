@@ -14,7 +14,7 @@ Notifications: hear about what matters without watching the dashboard.
 
 ### Added
 
-- Notification channels: generic webhook (JSON signed with `X-Rampart-Signature`), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each picks its events, environments, a minimum severity and an optional digest. Settings → Notifications, admins with a global grant (`notifications:manage`).
+- Notification channels: generic webhook (JSON signed with `X-Rampart-Signature`), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each picks its events, environments, a minimum severity (high by default, so a first channel isn't noisy) and an optional digest. Settings → Notifications, admins with a global grant (`notifications:manage`).
 - Events: new critical or high finding, new fixable critical CVE, image secret found, deploy blocked by policy, break-glass override, policy weakened, audit chain verification failed, environment offline / back online, scanner DB update failing, new admin grant, 2FA reset, user disabled, repeated failed sign-ins or a 2FA lockout, and channel paused. Each carries a severity and a link to the right page.
 - Delivery queue with retries and backoff, repeats sent once, digests (critical and account security events always go at once), a delivery log per channel, Send test, and channels paused after 5 failed deliveries in a row, with a strip on every page for admins until resumed.
 - Channel credentials encrypted at rest (AES-256-GCM) and write-only: only their last 4 characters are ever shown. Messages never include env values or secrets.

@@ -569,7 +569,7 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
 
 **Settings → Notifications** in the sidebar, for admins with a global grant (`notifications:manage`). ⌘K → "Notifications", "Add notification channel".
 
-- **Channels:** a generic webhook (signed JSON), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each one picks its events, optionally only some environments and a minimum severity, and whether to send each event at once or as a digest (every 5 minutes up to once a day).
+- **Channels:** a generic webhook (signed JSON), Slack, Discord, ntfy, Gotify, Telegram and email (SMTP). Each one picks its events, optionally only some environments and a minimum severity, and whether to send each event at once or as a digest (every 5 minutes up to once a day). New channels start with every event checked and a minimum severity of **high**, so a first channel isn't noisy; the editor marks the checked events that the minimum filters out.
 - **Events**, each sent with a severity and a link to the page that explains it:
 
   | Group | Events |

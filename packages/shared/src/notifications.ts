@@ -301,7 +301,8 @@ const routingFields = {
   events: z.array(notificationEventTypeSchema).max(NOTIFICATION_EVENT_TYPES.length).default([]),
   /** null: every environment. Only applies to events that belong to one. */
   environmentIds: z.array(z.string().min(1).max(64)).max(200).nullable().default(null),
-  minSeverity: z.enum(FINDING_SEVERITIES).default("low"),
+  /** Quiet by default: only critical and high events until a channel asks for more. */
+  minSeverity: z.enum(FINDING_SEVERITIES).default("high"),
   /** 0: send each event as it happens; else batch for this many minutes. */
   digestMinutes: z.number().int().min(0).max(DIGEST_MAX_MINUTES).default(0),
 };

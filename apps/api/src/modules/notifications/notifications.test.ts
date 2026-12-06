@@ -36,7 +36,8 @@ async function setup(opts: Parameters<typeof createHarness>[0] = {}) {
   const api = (who: string | null, path: string, init: { method?: string; json?: unknown } = {}) =>
     h.request(h.app, `/api${path}`, { ...init, ...(who ? { cookie: cookie[who] } : {}) });
   const createChannel = async (body: Record<string, unknown>) => {
-    const res = await api("admin", "/notifications/channels", { json: { name: "ops", ...body } });
+    // Routing tests want every severity; the quiet default ("high") has its own test.
+    const res = await api("admin", "/notifications/channels", { json: { name: "ops", minSeverity: "low", ...body } });
     if (res.status !== 201) throw new Error(`create ${res.status}: ${await res.text()}`);
     return (await json(res)) as { channel: Record<string, any>; revealed: Record<string, string> };
   };
@@ -139,6 +140,18 @@ describe("channels and their secrets", () => {
 });
 
 describe("routing, dedupe and digest", () => {
+  it("a new channel is quiet by default: minimum severity high, so medium and low events aren't sent", async () => {
+    const { h, api, ids, sent } = await setup();
+    const res = await api("admin", "/notifications/channels", { json: { name: "quiet", type: "webhook", events: ["security.user_disabled", "security.admin_grant"], secrets: { url: HOOK } } });
+    expect(res.status).toBe(201);
+    expect((await json(res)).channel).toMatchObject({ minSeverity: "high" });
+    // user_disabled is medium: filtered. admin_grant is high: sent.
+    h.notifications.emit({ type: "security.user_disabled", userId: ids.op ?? "", actorId: null });
+    h.notifications.emit({ type: "security.admin_grant", userId: ids.op ?? "", environmentId: null, actorId: null, via: "grant" });
+    await h.notifications.tick();
+    expect(sent().map((e) => e.type)).toEqual(["security.admin_grant"]);
+  });
+
   it("routes by event type, minimum severity and environment (global events pass the filter)", async () => {
     const { h, a, b, ids, createChannel } = await setup();
     const narrow = await createChannel({ name: "narrow", type: "webhook", secrets: { url: HOOK }, events: ["finding.new", "audit.chain_failed"], minSeverity: "critical", environmentIds: [a.id] });
