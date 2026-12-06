@@ -7,6 +7,8 @@
 #   e2e/stack.sh up      start everything, print the URLs and the setup token
 #   e2e/stack.sh down    stop the API and web, remove the dind container and the data
 #   e2e/stack.sh status  what's running
+#   e2e/stack.sh crash-api  SIGKILL the API's process group (a crash: no
+#                        shutdown runs), then start it again on the same data
 #
 # Each flow expects a fresh stack: run `down` then `up` between flows.
 # State (data dir, logs, pids, the values run.mjs reads) lives in e2e/.stack/.
@@ -52,6 +54,30 @@ stop() { # <name>
   rm -f "$STATE/$1.pid"
 }
 
+start_api() {
+  (
+    cd "$ROOT/apps/api"
+    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$STATE/data" RAMPART_HTTPS_PORT=0 \
+      DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
+      BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:$WEB_PORT,http://127.0.0.1:$WEB_PORT" \
+      spawn api pnpm exec tsx src/index.ts
+  )
+}
+
+crash_api() {
+  [ -f "$STATE/api.pid" ] || { echo "no API running (e2e/stack.sh up)" >&2; exit 1; }
+  local pid
+  pid=$(cat "$STATE/api.pid")
+  kill -9 -- "-$pid" 2> /dev/null || true
+  for _ in $(seq 1 20); do kill -0 "$pid" 2> /dev/null || break; sleep 0.25; done
+  mv "$STATE/api.log" "$STATE/api.before-crash.log"
+  wait_for 20 port_free "$API_PORT" || { echo "port $API_PORT still in use" >&2; exit 1; }
+  say "API killed (SIGKILL); starting it again"
+  start_api
+  wait_for 90 grep -q "listening on" "$STATE/api.log" || { tail -30 "$STATE/api.log" >&2; exit 1; }
+  say "API back"
+}
+
 down() {
   stop api
   stop web
@@ -74,13 +100,7 @@ up() {
   wait_for 60 docker -H "$DOCKER_HOST_URL" info || { echo "dind didn't start" >&2; exit 1; }
 
   say "starting the API on :$API_PORT and the web app on :$WEB_PORT"
-  (
-    cd "$ROOT/apps/api"
-    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$STATE/data" RAMPART_HTTPS_PORT=0 \
-      DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
-      BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:$WEB_PORT,http://127.0.0.1:$WEB_PORT" \
-      spawn api pnpm exec tsx src/index.ts
-  )
+  start_api
   (
     cd "$ROOT/apps/web"
     API_INTERNAL_URL=http://127.0.0.1:$API_PORT PORT_API=$API_PORT spawn web pnpm exec next dev --port "$WEB_PORT"
@@ -119,5 +139,6 @@ case "${1:-}" in
   up) up ;;
   down) down ;;
   status) status ;;
-  *) echo "usage: e2e/stack.sh up|down|status" >&2; exit 2 ;;
+  crash-api) crash_api ;;
+  *) echo "usage: e2e/stack.sh up|down|status|crash-api" >&2; exit 2 ;;
 esac

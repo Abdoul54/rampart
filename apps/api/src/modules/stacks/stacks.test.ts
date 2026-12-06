@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, errno, failingDocker, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import type { ComposeRunOptions } from "./compose.ts";
-import { StackJobLogs } from "./job-logs.ts";
+import { INTERRUPTED_BY_RESTART, StackJobLogs } from "./job-logs.ts";
 import { recordInterruptedJobs } from "./service.ts";
 
 const SOCK = "unix:///var/run/a.sock";
@@ -386,6 +386,46 @@ describe("kept job output", () => {
     // After a restart nothing is in memory: the kept log is the last operation.
     h.stacks.jobs.forget(stack.id);
     expect((await json(await req("op", `/${stack.id}`))).stack.lastJob).toMatchObject({ id: job.id, status: "failed" });
+  });
+
+  it("saves the output while the job runs, so a crash keeps it up to the last save, marked interrupted", async () => {
+    const { h, req, create } = await setup();
+    const stack = await create();
+    let release: () => void = () => {};
+    h.compose.handler = (opts) => {
+      if (opts.args[0] === "config") return { exitCode: 0 };
+      opts.onLine?.(" web Pulling");
+      opts.onLine?.("a1b2c3d4e5f6 Downloading 12.0MB");
+      // Never ends on its own: the process "dies" here.
+      return new Promise((resolve) => {
+        release = () => resolve({ exitCode: 0 });
+      });
+    };
+    const { job } = await json(await req("admin", `/${stack.id}/deploy`, { json: {} }));
+    const saved = async () => {
+      const res = await req("op", `/${stack.id}/jobs/${job.id}`);
+      return res.status === 200 ? json(res) : null;
+    };
+    let running = await saved();
+    for (let i = 0; i < 100 && running?.lines.length !== 3; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      running = await saved();
+    }
+    expect(running?.lines).toHaveLength(3);
+    expect(running?.job).toMatchObject({ status: "running", finishedAt: null });
+    // A running job is followed live: "last deploy" stays the last finished one.
+    expect((await json(await req("op", `/${stack.id}`))).stack).toMatchObject({ lastJob: { id: job.id, status: "running" }, lastDeploy: null });
+
+    // The next start finds it still "running": its process is gone.
+    expect(recordInterruptedJobs(h.db)).toBe(1);
+    const log = await saved();
+    expect(log?.job).toMatchObject({ id: job.id, status: "interrupted", error: INTERRUPTED_BY_RESTART, finishedAt: expect.any(String) });
+    expect(log?.lines).toEqual(["$ docker compose up --detach --remove-orphans", " web Pulling", "a1b2c3d4e5f6 Downloading 12.0MB"]);
+    expect(h.auditRows().at(-1)).toMatchObject({ action: "stacks.job_finished", metadata: { jobId: job.id, status: "interrupted" } });
+    h.stacks.jobs.forget(stack.id);
+    expect((await json(await req("op", `/${stack.id}`))).stack.lastDeploy).toMatchObject({ id: job.id, status: "interrupted" });
+    expect(recordInterruptedJobs(h.db)).toBe(0);
+    release();
   });
 
   it("keeps the last few per stack, caps each one's size from the start, and goes with the stack", async () => {

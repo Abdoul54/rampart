@@ -44,7 +44,9 @@ export const stackJobLogQuery = (envId: string, id: string, jobId: string) =>
     queryKey: stackKeys.log(envId, id, jobId),
     queryFn: async (): Promise<StackJobLog> =>
       unwrap(await s(envId)[":stackId"].jobs[":jobId"].$get({ param: { envId, stackId: id, jobId } })),
-    staleTime: Infinity,
+    // A finished job's output never changes; a running one's is saved every few seconds.
+    staleTime: (q) => (q.state.data?.job.status === "running" ? 0 : Infinity),
+    refetchInterval: (q) => (q.state.data?.job.status === "running" ? 3000 : false),
     retry: (count, error) => !(error instanceof ApiRequestError && error.status === 404) && count < 2,
   });
 

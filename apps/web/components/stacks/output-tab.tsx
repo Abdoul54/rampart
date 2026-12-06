@@ -178,6 +178,8 @@ function KeptLog({ envId, stackId, jobId }: { envId: string; stackId: string; jo
           <LogLine key={i} text={text} />
         ))}
         {lines.length === 0 && <div className="px-4 text-muted-foreground">No output.</div>}
+        {job.status === "interrupted" && <LogLine skipped text="The output ends here: the operation was interrupted before it finished." />}
+        {job.status === "running" && <LogLine skipped text="Still running: this is the output saved so far (every few seconds)." />}
       </div>
     </div>
   );

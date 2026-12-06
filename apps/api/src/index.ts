@@ -216,7 +216,7 @@ const stopTlsWatch = tls
 
 // Shells left by a previous process (crash, restart): kill them, close their audit trail.
 void reapOrphanedExecSessions({ db, environments, clients });
-// Compose jobs and pulls cut short by a crash or restart: close their audit trail.
+// Compose jobs and pulls cut short by a crash or restart: close their audit trail (and the jobs' saved output).
 recordInterruptedJobs(db);
 recordInterruptedPulls(db);
 

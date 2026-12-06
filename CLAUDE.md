@@ -54,7 +54,7 @@ packages/
 - `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
 - `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
-- `stack_job_logs`: output of finished compose jobs (id = the job id in the audit rows), scrubbed of the stack's .env secrets line by line; the last 10 per stack, 256 KiB each (the end is kept); removed with the stack
+- `stack_job_logs`: output of compose jobs (id = the job id in the audit rows), saved every 3 s while they run and at the end, so a crash keeps it (rows still `running` at startup become `interrupted`); scrubbed of the stack's .env secrets line by line; the last 10 per stack, 256 KiB each (the end is kept); removed with the stack
 
 ## Modules and build order
 

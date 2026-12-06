@@ -29,6 +29,7 @@ export class StackJobs {
     startedBy: string | null,
     work: (ctx: JobContext) => Promise<JobOutcome>,
     onFinished: (job: StackJob, output: JobOutput) => void,
+    checkpoint?: { everyMs: number; write: (job: StackJob, output: JobOutput) => void },
   ): StackJob {
     return this.#runner.start({
       key: stackId,
@@ -39,6 +40,7 @@ export class StackJobs {
       busyMessage: "Another operation is already running on this stack",
       work,
       onFinished,
+      ...(checkpoint ? { checkpoint } : {}),
     });
   }
 

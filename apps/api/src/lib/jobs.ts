@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { JobInfo, JobStatus } from "@rampart/shared";
 import { errors } from "./errors.ts";
 
-/** Output lines kept per job (oldest dropped first). Memory only: lost on restart. */
+/** Output lines kept per job in memory (oldest dropped first). Callers that pass `checkpoint` also save them as the job runs. */
 export const JOB_OUTPUT_LINES = 2000;
 /** Finished jobs kept for following/listing, across all keys (oldest forgotten first). */
 export const JOBS_RETAINED = 200;
@@ -42,6 +42,8 @@ interface JobState<K extends string> {
   label: string;
   lines: string[];
   dropped: number;
+  /** Lines printed so far (kept or dropped): tells a checkpoint whether there's anything new. */
+  printed: number;
   listeners: Set<(event: JobEvent<JobInfo<K>>) => void>;
   controller: AbortController;
 }
@@ -57,6 +59,12 @@ export interface StartJob<K extends string> {
   work: (ctx: JobContext) => Promise<JobOutcome>;
   /** Runs once when it settles (audit row, bookkeeping), with the output it kept. */
   onFinished: (job: JobInfo<K>, output: JobOutput) => void;
+  /**
+   * Save the output while the job runs: once when it starts, then every
+   * `everyMs` when there are new lines, so a crash keeps it up to then.
+   * `onFinished` saves the end. A failing write is logged, never fatal.
+   */
+  checkpoint?: { everyMs: number; write: (job: JobInfo<K>, output: JobOutput) => void };
 }
 
 /**
@@ -118,6 +126,7 @@ export class JobRunner<K extends string = string> {
       label: opts.label,
       lines: [],
       dropped: 0,
+      printed: 0,
       listeners: new Set(),
       controller: new AbortController(),
     };
@@ -128,6 +137,7 @@ export class JobRunner<K extends string = string> {
     this.#trim();
 
     const line = (text: string) => {
+      state.printed++;
       state.lines.push(text);
       if (state.lines.length > JOB_OUTPUT_LINES) {
         state.lines.shift();
@@ -135,6 +145,20 @@ export class JobRunner<K extends string = string> {
       }
       for (const listener of state.listeners) listener({ type: "line", line: text });
     };
+
+    let saved = -1;
+    const save = () => {
+      if (!opts.checkpoint || saved === state.printed) return;
+      saved = state.printed;
+      try {
+        opts.checkpoint.write(state.job, { lines: state.lines, dropped: state.dropped });
+      } catch (error) {
+        console.error(`jobs: couldn't save the output of job ${state.job.id} so far: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    save();
+    const timer = opts.checkpoint ? setInterval(save, opts.checkpoint.everyMs) : undefined;
+    timer?.unref();
 
     // Start on the next macrotask: the request's own audit row (written once
     // the handler returns) must come before the job's "finished" row.
@@ -146,6 +170,7 @@ export class JobRunner<K extends string = string> {
         error: error instanceof Error ? error.message.slice(0, 300) : "Unexpected error",
       }))
       .then((outcome) => {
+        clearInterval(timer);
         state.job = {
           ...state.job,
           status: state.controller.signal.aborted ? "interrupted" : outcome.status,

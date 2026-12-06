@@ -574,6 +574,7 @@ export function createHarness(
     clients,
     runner: compose,
     jobs: new StackJobs({ now: () => new Date(clock.now) }),
+    checkpointMs: 25,
     stacksDir,
     policies,
     now: () => new Date(clock.now),
