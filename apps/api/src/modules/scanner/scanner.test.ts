@@ -2,12 +2,17 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq, schema } from "@rampart/db";
 import type { Role } from "@rampart/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import { FAKE_TOKEN, fixture, parsedFixture } from "../../test/trivy-fixtures.ts";
 import { DETAIL_SCANS_KEPT } from "./service.ts";
 import { TrivyError } from "./trivy.ts";
+
+// Integration suite: each test signs in 4 users (real scrypt, ~100 ms of CPU each)
+// and drives a fake Docker engine. That is fine alone, but exceeds vitest's 5 s
+// default when turbo runs lint and type-checks alongside. Only this file is raised.
+vi.setConfig({ testTimeout: 15_000 });
 
 const SOCK = "unix:///var/run/a.sock";
 const OTHER = "unix:///var/run/b.sock";

@@ -100,6 +100,14 @@ export const TEST_IP = "203.0.113.10";
 export const ORIGIN = "http://localhost:3000";
 export const PASSWORD = "correct-horse-battery-staple";
 
+/**
+ * The scrypt hash of PASSWORD, computed once per test process. Hashing costs
+ * ~70 ms of CPU and suites create several users per test, which pushed
+ * integration tests past the timeout when the machine was busy. Sign-in still
+ * verifies it with real scrypt; only the per-user salt is shared.
+ */
+let passwordHash: Promise<string> | null = null;
+
 export const FAKE_VERSION = { Version: "29.10.1", ApiVersion: "1.57", Os: "linux", Arch: "amd64" };
 export const FAKE_INFO = {
   Containers: 5,
@@ -748,7 +756,7 @@ export function createHarness(
         accountId: id,
         providerId: "credential",
         userId: id,
-        password: await ctx.password.hash(PASSWORD),
+        password: await (passwordHash ??= ctx.password.hash(PASSWORD)),
         createdAt: now,
         updatedAt: now,
       })

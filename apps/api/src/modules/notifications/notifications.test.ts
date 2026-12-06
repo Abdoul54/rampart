@@ -388,10 +388,18 @@ describe("event sources", () => {
     expect(sent()[0]?.summary).toBe("admin (admin@example.com) gave op (op@example.com) the admin role on every environment.");
   });
 
-  it("failed sign-ins: five on one real account within 15 minutes; made-up accounts don't count", async () => {
+  // Each failed sign-in is a real scrypt verify, so the two halves are separate tests.
+  it("failed sign-ins: made-up accounts don't count", async () => {
     const { h, webhook, sent } = await setup();
     await webhook({ events: ["security.failed_logins"] });
     for (let i = 0; i < 5; i++) await h.login("ghost@example.com", "wrong-password-123");
+    await h.notifications.tick();
+    expect(sent()).toEqual([]);
+  });
+
+  it("failed sign-ins: five on one real account within 15 minutes", async () => {
+    const { h, webhook, sent } = await setup();
+    await webhook({ events: ["security.failed_logins"] });
     for (let i = 0; i < 4; i++) await h.login("admin@example.com", "wrong-password-123");
     await h.notifications.tick();
     expect(sent()).toEqual([]);
