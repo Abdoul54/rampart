@@ -36,7 +36,7 @@ name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.4}
+    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.5}
     user: "1000:1000"
     read_only: true
     tmpfs: [/tmp]
@@ -67,7 +67,7 @@ services:
   # The only container that touches the Docker socket. It starts as root just to
   # read the socket's group, then runs as nobody with that group and no capabilities.
   socket-proxy:
-    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.4}
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.5}
     read_only: true
     tmpfs: [/tmp, "/run:uid=65534,gid=65534"]
     cap_drop: [ALL]
@@ -114,19 +114,19 @@ volumes:
   rampart-data:
 ```
 
-Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.4.0/compose.yml`. Then:
+Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.5.0/compose.yml`. Then:
 
 ```sh
 docker compose up -d
 docker compose logs rampart    # the setup link
 ```
 
-Hit a Docker Hub rate limit? The GHCR mirror has the same images, digests and signatures: `export RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.4 RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.4` before `docker compose up -d`.
+Hit a Docker Hub rate limit? The GHCR mirror has the same images, digests and signatures: `export RAMPART_IMAGE=ghcr.io/abdoul54/rampart:0.5 RAMPART_PROXY_IMAGE=ghcr.io/abdoul54/rampart-socket-proxy:0.5` before `docker compose up -d`.
 
 ### Quick try with docker run
 
 ```sh
-docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.4
+docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.5
 docker logs rampart    # the setup link
 ```
 
@@ -157,23 +157,25 @@ Everything Rampart keeps is in `/data`: the SQLite database, the generated auth 
 
 ### Update
 
-[Back up](#backup-and-restore) first. The `0.4` tag follows 0.4.x patch releases and the weekly rebuilds that pick up Alpine security fixes, so updating is pulling it again:
+[Back up](#backup-and-restore) first. The `0.5` tag follows 0.5.x patch releases and the weekly rebuilds that pick up Alpine security fixes, so updating is pulling it again:
 
 ```sh
 # Docker Compose
 docker compose pull && docker compose up -d
 
 # docker run: pull, then recreate the container with the same command (the volume keeps the data)
-docker pull lo119/rampart:0.4
+docker pull lo119/rampart:0.5
 docker rm -f rampart
-docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.4
+docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.5
 ```
 
 `docker logs rampart` (or `docker compose logs rampart`) shows `[db] schema <tag> (N of N migrations, M applied now)`. Migrations run at startup; going back to an older version after one isn't supported, restore the backup instead. Stopping is graceful: open terminals end with "Rampart is restarting", running scans go back to the queue, and the database is closed within Docker's 10-second stop timeout.
 
-**From 0.3.** A `0.3` tag never moves to 0.4. Change both images' tags from `0.3` to `0.4` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. Rampart creates `/data/secret-key` on first start (it encrypts notification credentials): the backup command includes it. Set `BETTER_AUTH_URL` if you want notifications to link back to Rampart.
+**From 0.4.** A `0.4` tag never moves to 0.5. Change both images' tags from `0.4` to `0.5` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. A migration adds the table that keeps the output of stack operations.
 
-**From 0.2.** A `0.2` tag never moves to 0.3 or 0.4. Change both images' tags from `0.2` to `0.4` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. Every environment starts on the `baseline` policy, so deploys behave as before until you choose another in **Settings → Policies**.
+**From 0.3.** A `0.3` tag never moves to 0.4 or 0.5. Change both images' tags from `0.3` to `0.5` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. Rampart creates `/data/secret-key` on first start (it encrypts notification credentials): the backup command includes it. Set `BETTER_AUTH_URL` if you want notifications to link back to Rampart.
+
+**From 0.2.** A `0.2` tag never moves to 0.3, 0.4 or 0.5. Change both images' tags from `0.2` to `0.5` in your `compose.yml` (nothing else in it changed), or in your `docker run` command, then update as above. Every environment starts on the `baseline` policy, so deploys behave as before until you choose another in **Settings → Policies**.
 
 **From 0.1.** A `0.1` tag never moves to a later minor version: if your `compose.yml` says `:0.1`, you stay on 0.1.x until you change the tags. 0.2 changes the install, so take the new `compose.yml` above rather than editing the tag in the old one:
 
@@ -193,7 +195,7 @@ docker compose down
 docker rm -f rampart
 ```
 
-That keeps `/data`. Deleting it deletes the database, the audit log, the auth secret, the secret key and the certificates, for good: back up first if you might come back. Then `docker volume rm rampart_rampart-data` (compose) or `docker volume rm rampart_data` (docker run). The images go with `docker image rm lo119/rampart:0.4 lo119/rampart-socket-proxy:0.4`.
+That keeps `/data`. Deleting it deletes the database, the audit log, the auth secret, the secret key and the certificates, for good: back up first if you might come back. Then `docker volume rm rampart_rampart-data` (compose) or `docker volume rm rampart_data` (docker run). The images go with `docker image rm lo119/rampart:0.5 lo119/rampart-socket-proxy:0.5`.
 
 ### Backup and restore
 
@@ -210,7 +212,7 @@ docker cp rampart:/data/backups/<UTC time> ./rampart-backup
 
 Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Without the secret key, notification channels need their credentials entered again; the same goes for `RAMPART_SECRET_KEY` if you set it. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
 
-Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.4 -c '…'` with the same commands, then `docker start rampart`):
+Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.5 -c '…'` with the same commands, then `docker start rampart`):
 
 ```sh
 docker compose stop rampart
@@ -231,19 +233,19 @@ With cosign v3, for one release, from Docker Hub or from GHCR:
 
 ```sh
 for image in docker.io/lo119/rampart ghcr.io/abdoul54/rampart; do
-  cosign verify "$image:0.4.0" \
-    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.4.0 \
+  cosign verify "$image:0.5.0" \
+    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.5.0 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
 
-For the floating `0.4` tag (signed by whichever 0.4.x release it points to), both images:
+For the floating `0.5` tag (signed by whichever 0.5.x release it points to), both images:
 
 ```sh
 for image in docker.io/lo119/rampart docker.io/lo119/rampart-socket-proxy \
              ghcr.io/abdoul54/rampart ghcr.io/abdoul54/rampart-socket-proxy; do
-  cosign verify "$image:0.4" \
-    --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.4\.[0-9]+$' \
+  cosign verify "$image:0.5" \
+    --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.5\.[0-9]+$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
@@ -253,9 +255,9 @@ Verifying a tag checks the digest it points to right now. To be sure that what y
 Provenance and SBOMs, with the GitHub CLI. Attestations are stored by digest, so they cover both registries:
 
 ```sh
-gh attestation verify oci://docker.io/lo119/rampart:0.4 --repo Abdoul54/rampart \
+gh attestation verify oci://docker.io/lo119/rampart:0.5 --repo Abdoul54/rampart \
   --signer-workflow Abdoul54/rampart/.github/workflows/release.yml
-docker buildx imagetools inspect docker.io/lo119/rampart:0.4   # the platform digests
+docker buildx imagetools inspect docker.io/lo119/rampart:0.5   # the platform digests
 gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --repo Abdoul54/rampart \
   --predicate-type https://spdx.dev/Document/v2.3
 ```
@@ -264,9 +266,9 @@ gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --r
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.4.0` | never | the release, as built at its tag |
-| `0.4.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
-| `0.4` | yes | the newest of the above for the newest 0.4.x patch: what `compose.yml` and the quick-try command use |
+| `0.5.0` | never | the release, as built at its tag |
+| `0.5.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
+| `0.5` | yes | the newest of the above for the newest 0.5.x patch: what `compose.yml` and the quick-try command use |
 
 There is no `:latest`. See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
 
@@ -284,8 +286,8 @@ Official images come from the release workflow. To build your own:
 ```sh
 docker buildx create --name rampart-builder --driver docker-container --bootstrap   # once
 docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.4.0 --build-arg REVISION=$(git rev-parse HEAD) \
-  -t <your-registry>/rampart:0.4.0 --push .
+  --build-arg VERSION=0.5.0 --build-arg REVISION=$(git rev-parse HEAD) \
+  -t <your-registry>/rampart:0.5.0 --push .
 ```
 
 Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), setpriv (the entrypoint drops root with it when started as root), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).
