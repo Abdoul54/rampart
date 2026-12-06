@@ -4,11 +4,13 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.5.0 (2026-12-06)
+
 The interface moves, explains itself and keeps what went wrong.
 
 ### Upgrading from 0.4
 
-- Nothing to do. A migration adds the `stack_job_logs` table on first start.
+- **Tags `0.4` and `0.4.x` stay on 0.4.** Switch `0.4` to `0.5` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command. Nothing else to do: a migration adds the `stack_job_logs` table on first start.
 
 ### Added
 

@@ -10,7 +10,7 @@ Source, documentation and issues: **[github.com/Abdoul54/rampart](https://github
 
 Rampart and a socket proxy ([`lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy)): Rampart never touches the Docker socket, runs non-root on a read-only filesystem with no capabilities, and the proxy only allows the Docker API calls Rampart makes. No environment variable needed.
 
-Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.4.0/compose.yml`):
+Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.5.0/compose.yml`):
 
 ```yaml
 # Rampart with its Docker socket proxy. `docker compose up -d`, then open
@@ -20,7 +20,7 @@ name: rampart
 
 services:
   rampart:
-    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.4}
+    image: ${RAMPART_IMAGE:-docker.io/lo119/rampart:0.5}
     user: "1000:1000"
     read_only: true
     tmpfs: [/tmp]
@@ -51,7 +51,7 @@ services:
   # The only container that touches the Docker socket. It starts as root just to
   # read the socket's group, then runs as nobody with that group and no capabilities.
   socket-proxy:
-    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.4}
+    image: ${RAMPART_PROXY_IMAGE:-docker.io/lo119/rampart-socket-proxy:0.5}
     read_only: true
     tmpfs: [/tmp, "/run:uid=65534,gid=65534"]
     cap_drop: [ALL]
@@ -106,7 +106,7 @@ docker compose logs rampart    # the setup link
 ## Quick try with docker run
 
 ```sh
-docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.4
+docker run -d --name rampart --restart=always -p 9443:9443 -v /var/run/docker.sock:/var/run/docker.sock -v rampart_data:/data lo119/rampart:0.5
 docker logs rampart    # the setup link
 ```
 
@@ -114,17 +114,17 @@ Fine for testing. Rampart drops root at start, but the Docker socket is mounted 
 
 ## Open https://your-server:9443
 
-The logs print a ready-to-open link, `https://<host>:9443/setup#token=…`: open it, accept the self-signed certificate (or [add yours](https://github.com/Abdoul54/rampart#open-httpsyour-server9443)), and create the first admin. Update with `docker compose pull && docker compose up -d`, or `docker pull lo119/rampart:0.4` and recreate the container with the same command. The README covers [updates](https://github.com/Abdoul54/rampart#update) (including from 0.1, which stays on 0.1 until you change the tag), [backups](https://github.com/Abdoul54/rampart#backup-and-restore), reverse proxies and [uninstalling](https://github.com/Abdoul54/rampart#uninstall).
+The logs print a ready-to-open link, `https://<host>:9443/setup#token=…`: open it, accept the self-signed certificate (or [add yours](https://github.com/Abdoul54/rampart#open-httpsyour-server9443)), and create the first admin. Update with `docker compose pull && docker compose up -d`, or `docker pull lo119/rampart:0.5` and recreate the container with the same command. The README covers [updates](https://github.com/Abdoul54/rampart#update) (including from 0.1, which stays on 0.1 until you change the tag), [backups](https://github.com/Abdoul54/rampart#backup-and-restore), reverse proxies and [uninstalling](https://github.com/Abdoul54/rampart#uninstall).
 
-Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart:0.4` (same digests, same signatures).
+Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart:0.5` (same digests, same signatures).
 
 ## Tags
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.4.0` | never | the release, as built at its tag |
-| `0.4.0-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
-| `0.4` | yes | the newest of the above: what `compose.yml` and the quick-try command use |
+| `0.5.0` | never | the release, as built at its tag |
+| `0.5.0-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
+| `0.5` | yes | the newest of the above: what `compose.yml` and the quick-try command use |
 
 There is no `latest`: Rampart's own posture rules flag it. Images are `linux/amd64` and `linux/arm64`.
 
@@ -133,10 +133,10 @@ There is no `latest`: Rampart's own posture rules flag it. Images are `linux/amd
 Every image is signed keylessly with cosign by the release workflow, and carries SLSA provenance and SPDX SBOM attestations. With cosign v3:
 
 ```sh
-cosign verify docker.io/lo119/rampart:0.4 \
-  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.4\.[0-9]+$' \
+cosign verify docker.io/lo119/rampart:0.5 \
+  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.5\.[0-9]+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://docker.io/lo119/rampart:0.4 --repo Abdoul54/rampart
+gh attestation verify oci://docker.io/lo119/rampart:0.5 --repo Abdoul54/rampart
 ```
 
 Each image also passes Rampart's own dogfood gate before it is pushed: no fixable critical or high CVE, no secrets, and no posture finding but the documented socket-proxy exception. The quick-try command is gated too: exactly its five documented findings on Rampart itself.
