@@ -11,18 +11,18 @@ It is the one container in Rampart's deployment that mounts the Docker socket. I
 It isn't meant to be run on its own. Rampart's recommended [`compose.yml`](https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended) runs it with the right allow-list, a read-only filesystem, only the SETUID and SETGID capabilities it needs to drop root, and an internal network:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.3.0/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.4.0/compose.yml
 docker compose up -d
 docker compose logs rampart    # the setup link
 ```
 
-Tags follow Rampart's: `0.3.0` (immutable), `0.3.0-rN` (weekly rebuilds), `0.3` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.3`.
+Tags follow Rampart's: `0.4.0` (immutable), `0.4.0-rN` (weekly rebuilds), `0.4` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.4`.
 
 ## Verify the image
 
 ```sh
-cosign verify docker.io/lo119/rampart-socket-proxy:0.3 \
-  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.3\.[0-9]+$' \
+cosign verify docker.io/lo119/rampart-socket-proxy:0.4 \
+  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.4\.[0-9]+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
