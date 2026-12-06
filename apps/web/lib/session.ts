@@ -174,3 +174,14 @@ export const getSettings = cache(async () => {
   if (!res.ok) return null;
   return (await res.json()).settings;
 });
+
+/** One notification channel (notifications:manage), or null when missing or forbidden. */
+export const getNotificationChannel = cache(async (id: string) => {
+  const api = await serverApi();
+  const res = await api.api.notifications.channels[":id"].$get({ param: { id } });
+  const status = res.status as number;
+  if (status === 401) return redirectToSignIn();
+  if (status === 403 || status === 404) return null;
+  if (!res.ok) throw new Error(`GET /api/notifications/channels/:id failed with ${status}`);
+  return (await res.json()).channel;
+});

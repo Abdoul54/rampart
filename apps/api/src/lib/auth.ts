@@ -36,6 +36,25 @@ export interface AuthOptions {
   secureCookies?: boolean;
   /** Tests can turn this off; always on otherwise. */
   rateLimit?: boolean;
+  /** Told about failed sign-ins (notifications watch for repeats). */
+  events?: AuthEvents;
+}
+
+/**
+ * What the sign-in flow reports, for security notifications. The object is
+ * created before the notification service exists and filled in later.
+ */
+export interface AuthEvents {
+  /** A failed email sign-in: wrong password, unknown or disabled account. */
+  signInFailed: (info: { email: string | null; ip: string | null }) => void;
+  /** A wrong two-factor code (five in a row lock the account's 2FA for 15 minutes). */
+  twoFactorFailed: () => void;
+  /** A request Better Auth's rate limiter refused. */
+  rateLimited: (info: { path: string; ip: string | null }) => void;
+}
+
+export function createAuthEvents(): AuthEvents {
+  return { signInFailed: () => {}, twoFactorFailed: () => {}, rateLimited: () => {} };
 }
 
 export function createAuth(opts: AuthOptions) {
@@ -219,6 +238,7 @@ export function createAuth(opts: AuthOptions) {
             !failed &&
             (Boolean((ctx.context.newSession?.user as { twoFactorEnabled?: boolean } | undefined)?.twoFactorEnabled) ||
               Boolean(returned && typeof returned === "object" && "twoFactorRedirect" in returned));
+          if (failed) opts.events?.signInFailed({ email, ip: c?.get("clientIp") ?? null });
           annotateCurrentRequest({
             action: "auth.login",
             userId,
@@ -229,6 +249,7 @@ export function createAuth(opts: AuthOptions) {
           annotateCurrentRequest({ action: "auth.logout" });
         } else if (TWO_FACTOR_VERIFY_PATHS.has(ctx.path)) {
           const method = ctx.path.endsWith("backup-code") ? "backup_code" : "totp";
+          if (failed) opts.events?.twoFactorFailed();
           const signedIn = c?.get("user");
           if (signedIn && method === "totp" && !c?.get("twoFactor")?.enabled) {
             // Confirming a new enrolment with a first code.
@@ -261,12 +282,15 @@ export type Auth = ReturnType<typeof createAuth>;
  * Hono handler for /api/auth/*. Replaces any client-sent client-IP header with
  * the one we resolved, so Better Auth's rate limiter can't be dodged by spoofing.
  */
-export function authHandler(auth: Auth) {
-  return (c: Context<AppEnv>) => {
+export function authHandler(auth: Auth, events?: AuthEvents) {
+  return async (c: Context<AppEnv>) => {
     const headers = new Headers(c.req.raw.headers);
     headers.delete(CLIENT_IP_HEADER);
     const ip = c.get("clientIp");
     if (ip) headers.set(CLIENT_IP_HEADER, ip);
-    return auth.handler(new Request(c.req.raw, { headers }));
+    const res = await auth.handler(new Request(c.req.raw, { headers }));
+    // The rate limiter answers before any hook runs.
+    if (res.status === 429) events?.rateLimited({ path: new URL(c.req.url).pathname, ip: ip ?? null });
+    return res;
   };
 }

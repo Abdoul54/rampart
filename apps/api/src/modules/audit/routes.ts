@@ -7,6 +7,7 @@ import { requirePermission } from "../../lib/rbac.ts";
 import { validate } from "../../lib/validate.ts";
 import { CSV_HEADER, csvRow } from "./export.ts";
 import { auditAction, auditRead } from "./middleware.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import type { AuditService } from "./query.ts";
 import { annotateAudit } from "./service.ts";
 
@@ -19,7 +20,7 @@ function usedFilters(query: Record<string, unknown>) {
  * Read-only audit API (audit:read). There are no update or delete routes, by
  * design (CLAUDE.md rule 1), and a test asserts it.
  */
-export function auditRoutes(deps: { audit: AuditService }) {
+export function auditRoutes(deps: { audit: AuditService; notify?: ((fact: NotificationFact) => void) | undefined }) {
   const { audit } = deps;
   const READ = requirePermission("audit:read");
 
@@ -64,6 +65,7 @@ export function auditRoutes(deps: { audit: AuditService }) {
     })
     .post("/verify", auditAction("audit.verify"), READ, async (c) => {
       const result = await audit.verify();
+      if (!result.ok) deps.notify?.({ type: "audit.chain_failed", rows: result.rows, brokenAt: result.brokenAt, trigger: "manual" });
       annotateAudit(c, {
         metadata: result.ok
           ? { ok: true, rows: result.rows, head: result.head }

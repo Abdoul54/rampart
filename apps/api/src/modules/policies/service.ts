@@ -16,6 +16,7 @@ import {
 } from "@rampart/policy";
 import type { Actor, PolicyAssignments, PolicyOverrideView, PolicyRef, PolicyView, StackPolicyState } from "@rampart/shared";
 import { AppError, errors } from "../../lib/errors.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 
 /**
@@ -54,6 +55,8 @@ export class PolicyService {
   readonly #db: Db;
   readonly #environments: EnvironmentService;
   readonly #now: () => Date;
+  /** Weaker policies (notifications). */
+  notify: (fact: NotificationFact) => void = () => {};
 
   constructor(deps: { db: Db; environments: EnvironmentService; now?: () => Date }) {
     this.#db = deps.db;
@@ -185,7 +188,9 @@ export class PolicyService {
     const updatedAt = this.#now();
     this.#db.update(schema.policies).set({ name: spec.name, spec, updatedBy: actor.id, updatedAt }).where(eq(schema.policies.id, id)).run();
     const next = { ...row, name: spec.name, spec, updatedBy: actor.id, updatedAt };
-    return { policy: this.#view(id, spec, next), weakened: describeWeakenings(weakerThan(spec, row.spec)), before: row.spec };
+    const weakened = describeWeakenings(weakerThan(spec, row.spec));
+    if (weakened.length) this.notify({ type: "policy.weakened", target: { kind: "policy", policyId: id, policyName: spec.name }, weakened, reason: null, actorId: actor.id || null });
+    return { policy: this.#view(id, spec, next), weakened, before: row.spec };
   }
 
   remove(id: string, confirmName: string): PolicySpec {
@@ -213,12 +218,15 @@ export class PolicyService {
    * Set an environment's policy. A weaker one (than the current) needs a
    * reason, like a weaker stack policy: it's recorded in the audit log.
    */
-  assignEnvironment(envId: string, policyId: string, reason: string | undefined): { from: ResolvedPolicy; to: ResolvedPolicy; weakened: string[] } {
+  assignEnvironment(envId: string, policyId: string, reason: string | undefined, actor?: PolicyActor): { from: ResolvedPolicy; to: ResolvedPolicy; weakened: string[] } {
     const from = this.environmentPolicy(envId);
     const to = this.require(policyId);
     const weakened = describeWeakenings(weakerThan(to.spec, from.spec));
     if (weakened.length && !reason) throw weakerError(`${to.spec.name} is weaker than ${from.spec.name}, the environment's policy now`, weakened);
     this.#db.update(schema.environments).set({ policyId: to.ref.id, updatedAt: this.#now() }).where(eq(schema.environments.id, envId)).run();
+    if (weakened.length) {
+      this.notify({ type: "policy.weakened", target: { kind: "environment", envId, from: from.spec.name, to: to.spec.name }, weakened, reason: reason ?? null, actorId: actor?.id || null });
+    }
     return { from, to, weakened };
   }
 
@@ -330,6 +338,15 @@ export class PolicyService {
         .run();
     });
     const updated = { ...stack, policyId: own?.ref.id ?? null, policyOverrideId: overrideId };
+    if (weakened.length && own) {
+      this.notify({
+        type: "policy.weakened",
+        target: { kind: "stack", envId: stack.environmentId, stackId: stack.id, stackName: stack.name, to: own.spec.name, reference: envPolicy.spec.name },
+        weakened,
+        reason: reason ?? null,
+        actorId: actor.id || null,
+      });
+    }
     return { state: this.stackPolicy(updated).state, weakened, overrideId };
   }
 

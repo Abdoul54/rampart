@@ -21,6 +21,7 @@ import {
 } from "@rampart/shared";
 import type { Auth } from "../../lib/auth.ts";
 import { AppError, errors } from "../../lib/errors.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import type { SocketRegistry } from "../../lib/ws/registry.ts";
 import { writeAuditInTransaction } from "../audit/service.ts";
 import type { UserAccess } from "./access.ts";
@@ -54,6 +55,8 @@ export class UsersService {
   readonly #access: UserAccess;
   readonly #now: () => Date;
   #sweepTimer: NodeJS.Timeout | undefined;
+  /** Admin grants, 2FA resets, disabled accounts (security notifications). */
+  notify: (fact: NotificationFact) => void = () => {};
 
   constructor(deps: { db: Db; auth: Auth; sockets: SocketRegistry; access: UserAccess; now?: () => Date }) {
     this.#db = deps.db;
@@ -272,6 +275,9 @@ export class UsersService {
       },
       { behavior: "immediate" },
     );
+    for (const g of grants) {
+      if (g.role === "admin") this.notify({ type: "security.admin_grant", userId: id, environmentId: g.environmentId, actorId: actor.id || null, via: "invite" });
+    }
     const user = this.list().find((u) => u.id === id);
     if (!user) throw new Error("Invited user vanished");
     return { user, link: { kind: "invite", path: `${LINK_PATH.invite}#${token}`, expiresAt: new Date(now.getTime() + USER_LINK_TTL_MS).toISOString() } };
@@ -451,6 +457,7 @@ export class UsersService {
       return { sessionsRevoked: sessions.changes, linksRevoked: links.changes };
     });
     this.#sockets.revalidateUser(userId);
+    this.notify({ type: "security.user_disabled", userId, actorId: actor.id || null });
     return result;
   }
 
@@ -477,6 +484,7 @@ export class UsersService {
       throw error;
     }
     this.#sockets.revalidateUser(userId);
+    if (grant.role === "admin") this.notify({ type: "security.admin_grant", userId, environmentId: grant.environmentId, actorId: actor.id || null, via: "grant" });
     return this.#grant(userId, id);
   }
 
@@ -497,6 +505,10 @@ export class UsersService {
       return { role: row.roleId, environmentId: row.environmentId };
     });
     this.#sockets.revalidateUser(userId);
+    // Newly admin, or admin over more (an environment's admin made global).
+    if (grant.role === "admin" && (before.role !== "admin" || (before.environmentId !== null && grant.environmentId === null))) {
+      this.notify({ type: "security.admin_grant", userId, environmentId: grant.environmentId, actorId: actor.id || null, via: "grant" });
+    }
     return { before, after: this.#grant(userId, grantId) };
   }
 
@@ -583,7 +595,7 @@ export class UsersService {
   // -------------------------------------------------------------------- 2FA
 
   /** Remove the user's 2FA (lost device). Signs them out; a requirement restarts its grace period. */
-  resetTwoFactor(userId: string, confirm: string): { sessionsRevoked: number; wasEnabled: boolean } {
+  resetTwoFactor(userId: string, confirm: string, actor?: Actor): { sessionsRevoked: number; wasEnabled: boolean } {
     const now = this.#now();
     const result = this.#db.transaction(
       (tx) => {
@@ -594,6 +606,7 @@ export class UsersService {
       { behavior: "immediate" },
     );
     this.#sockets.revalidateUser(userId);
+    this.notify({ type: "security.2fa_reset", userId, actorId: actor?.id || null });
     return result;
   }
 }

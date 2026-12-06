@@ -92,7 +92,7 @@ export function environmentPolicyRoutes(deps: { environments: EnvironmentService
       const { envId } = c.req.valid("param");
       const { policyId, reason } = c.req.valid("json");
       annotateAudit(c, { targetType: "environment", targetRef: envId, envId, metadata: { policyId, reason: reason ?? null } });
-      const { from, to, weakened } = policies.assignEnvironment(envId, policyId, reason);
+      const { from, to, weakened } = policies.assignEnvironment(envId, policyId, reason, actorOf(c));
       annotateAudit(c, { metadata: { from: from.ref.name, to: to.ref.name, mode: to.ref.mode, weakened } });
       return c.json({ policy: to.ref, weakened });
     })

@@ -1,9 +1,14 @@
 import { policyToYaml, STRICT } from "@rampart/policy";
 import type { Role } from "@rampart/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import type { ComposeRunOptions } from "../stacks/compose.ts";
+
+// Integration suite: each test signs in 5 users (real scrypt, ~100 ms of CPU each)
+// and drives a fake Docker engine. That is fine alone, but exceeds vitest's 5 s
+// default when turbo runs lint and type-checks alongside. Only this file is raised.
+vi.setConfig({ testTimeout: 15_000 });
 
 const SOCK = "unix:///var/run/a.sock";
 const OTHER = "unix:///var/run/b.sock";

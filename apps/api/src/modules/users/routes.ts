@@ -99,7 +99,7 @@ export function userRoutes(deps: { users: UsersService }) {
     .post("/:id/two-factor/reset", auditAction("users.2fa_reset"), requirePermission("users:manage"), validate("json", confirmUserSchema), (c) => {
       const id = c.req.param("id");
       annotateAudit(c, { targetType: "user", targetRef: id });
-      const result = users.resetTwoFactor(id, c.req.valid("json").confirm);
+      const result = users.resetTwoFactor(id, c.req.valid("json").confirm, actorOf(c));
       annotateAudit(c, { metadata: result });
       return c.json({ user: users.get(id) });
     });

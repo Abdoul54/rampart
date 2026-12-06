@@ -85,6 +85,8 @@ export interface Transition {
   subject: string;
   from: FindingStatus | null;
   to: FindingStatus;
+  /** The finding's severity now. */
+  severity?: Severity;
 }
 
 const rank = (s: Severity) => SEVERITIES.indexOf(s);
@@ -129,6 +131,8 @@ export class PostureEvaluator {
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
   /** After every successful evaluation (the daily posture snapshot). Errors are logged, never thrown. */
   onEvaluated: (envId: string) => void | Promise<void> = () => {};
+  /** Finding changes of one evaluation, after they're committed (notifications). */
+  onTransitions: (envId: string, transitions: Transition[]) => void = () => {};
 
   constructor(deps: {
     db: Db;
@@ -200,6 +204,13 @@ export class PostureEvaluator {
     state.evaluatedAt = this.#now();
     state.error = null;
     if (transitions.length) this.#log(`[posture] ${env.name}: ${transitions.length} finding change(s)`);
+    if (transitions.length) {
+      try {
+        this.onTransitions(envId, transitions);
+      } catch (error) {
+        this.#log(`[posture] ${env.name}: notifying failed: ${(error as Error).message}`);
+      }
+    }
     try {
       await this.onEvaluated(envId);
     } catch (error) {
@@ -324,7 +335,7 @@ export class PostureEvaluator {
             .where(eq(schema.findings.id, row.id))
             .run();
           event(row.id, row.status, to, reason);
-          transitions.push({ findingId: row.id, ruleId: row.ruleId, subject: row.targetRef, from: row.status, to });
+          transitions.push({ findingId: row.id, ruleId: row.ruleId, subject: row.targetRef, from: row.status, to, severity: (extra.severity as Severity | undefined) ?? (row.severity as Severity) });
         };
 
         for (const entry of subjects.values()) {
@@ -347,7 +358,7 @@ export class PostureEvaluator {
                 })
                 .run();
               event(id, null, "open", "Detected");
-              transitions.push({ findingId: id, ruleId, subject: entry.subject.ref, from: null, to: "open" });
+              transitions.push({ findingId: id, ruleId, subject: entry.subject.ref, from: null, to: "open", severity: v.severity });
             } else if (row.status === "open") {
               tx.update(schema.findings).set(seen).where(eq(schema.findings.id, row.id)).run();
             } else if (row.status === "accepted" && row.acceptedUntil && row.acceptedUntil > now) {

@@ -29,15 +29,29 @@ export function resolveAuthSecret(opts: {
   dataDir: string;
   warn?: (message: string) => void;
 }): ResolvedSecret {
+  return resolvePersistedSecret({ ...opts, envName: "BETTER_AUTH_SECRET", file: AUTH_SECRET_FILE });
+}
+
+/**
+ * A secret from env if set, else from `<dataDir>/<file>` (mode 600), created
+ * with 32 random bytes on first run. Refuses symlinks; never logs the value.
+ */
+export function resolvePersistedSecret(opts: {
+  envSecret: string | undefined;
+  envName: string;
+  dataDir: string;
+  file: string;
+  warn?: (message: string) => void;
+}): ResolvedSecret {
   if (opts.envSecret) {
     if (opts.envSecret.length < MIN_LENGTH) {
-      throw new Error(`BETTER_AUTH_SECRET must be at least ${MIN_LENGTH} characters`);
+      throw new Error(`${opts.envName} must be at least ${MIN_LENGTH} characters`);
     }
     return { secret: opts.envSecret, source: "env" };
   }
 
   const warn = opts.warn ?? ((m: string) => console.warn(m));
-  const path = join(opts.dataDir, AUTH_SECRET_FILE);
+  const path = join(opts.dataDir, opts.file);
   mkdirSync(opts.dataDir, { recursive: true, mode: 0o700 });
 
   // Exclusive create: never follows or clobbers an existing file (or symlink).
@@ -60,7 +74,7 @@ export function resolveAuthSecret(opts: {
   }
   if ((stat.mode & 0o077) !== 0) {
     chmodSync(path, 0o600);
-    warn(`[auth] ${path} was readable by other users; permissions reset to 600`);
+    warn(`[secrets] ${path} was readable by other users; permissions reset to 600`);
   }
   const secret = readFileSync(path, "utf8").trim();
   if (secret.length < MIN_LENGTH) {
