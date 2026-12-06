@@ -199,6 +199,10 @@
     background-color: var(--group-header);
     animation: skeleton-pulse 1.4s ease-in-out infinite;
   }
+  /* Sheets, dialogs and popovers are group-header coloured themselves: the bars take the border colour there. */
+  :is([data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="popover-content"]) .skeleton::before {
+    background-color: var(--border);
+  }
 }
 
 @keyframes skeleton-in {

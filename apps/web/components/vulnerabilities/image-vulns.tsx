@@ -23,7 +23,6 @@ import {
 import {
   Tabs,
   TabsContent,
-  TabsList,
   TabsTrigger,
 } from "@rampart/ui/components/tabs";
 import {
@@ -43,6 +42,8 @@ import { RelativeTime } from "@/components/relative-time";
 import { DetailHeader, GoneNotice } from "@/components/resources/detail-parts";
 import {
   isTypingTarget,
+  type NarrowColumns,
+  narrowHidden,
   resourceColumns,
   resourceFeatures,
 } from "@/components/resources/resource-table";
@@ -68,6 +69,7 @@ import {
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
+import { DetailTabsList } from "@/components/detail-tabs";
 
 const TABS = ["cves", "secrets", "history"] as const;
 type Tab = (typeof TABS)[number];
@@ -145,6 +147,11 @@ const columns = col.columns([
 ]);
 const GRID =
   "grid-cols-[minmax(9rem,1fr)_5.5rem_minmax(7rem,1fr)_minmax(10rem,1.2fr)_minmax(12rem,2fr)]";
+/** Phone (below md): the CVE, its severity and the package; the sheet has the rest. */
+const NARROW: NarrowColumns = {
+  keep: ["cveId", "severity", "pkgName"],
+  grid: "max-md:grid-cols-[minmax(0,1.1fr)_4.5rem_minmax(0,1fr)]",
+};
 
 /** Thousands of rows stay smooth: only the visible 40px rows are rendered. */
 function CveTable({
@@ -212,6 +219,7 @@ function CveTable({
         className={cn(
           "sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
           GRID,
+          NARROW.grid,
         )}
       >
         {table.getHeaderGroups()[0]?.headers.map((header) => {
@@ -220,6 +228,7 @@ function CveTable({
             <div
               key={header.id}
               role="columnheader"
+              className={narrowHidden(NARROW, header.column.id)}
               aria-sort={
                 dir === "asc"
                   ? "ascending"
@@ -256,6 +265,7 @@ function CveTable({
               className={cn(
                 "absolute inset-x-0 grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                 GRID,
+                NARROW.grid,
                 item.index === active
                   ? "bg-primary-subtle"
                   : "hover:bg-group-header/60",
@@ -266,7 +276,7 @@ function CveTable({
                 <div
                   key={cell.id}
                   role="gridcell"
-                  className="flex min-w-0 items-center"
+                  className={cn("flex min-w-0 items-center", narrowHidden(NARROW, cell.column.id))}
                 >
                   <table.FlexRender cell={cell} />
                 </div>
@@ -692,10 +702,7 @@ export function ImageVulnsView({
         onValueChange={(v) => selectTab(v as Tab)}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList
-          variant="line"
-          className="h-10 w-full shrink-0 justify-start gap-2 rounded-none border-b border-row-divider px-4"
-        >
+        <DetailTabsList value={tab} className="border-row-divider">
           <TabsTrigger value="cves" className="flex-none">
             Vulnerabilities
           </TabsTrigger>
@@ -705,7 +712,7 @@ export function ImageVulnsView({
           <TabsTrigger value="history" className="flex-none">
             History
           </TabsTrigger>
-        </TabsList>
+        </DetailTabsList>
         <TabsContent value="cves" className="flex min-h-0 flex-1 flex-col">
           <CvesTab envId={envId} imageId={imageId} />
         </TabsContent>

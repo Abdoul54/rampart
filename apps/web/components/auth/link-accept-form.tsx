@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { linkApi } from "@/lib/users";
 import { AuthHeading } from "./auth-heading";
+import { Skeleton } from "@rampart/ui/components/skeleton";
 
 /**
  * Invite and password reset links: /invite#<token>, /reset-password#<token>.
@@ -86,7 +87,17 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     return (
       <>
         <AuthHeading title={title} />
-        <Spinner />
+        {/* The form's shape while the link is checked: two fields and the button. */}
+        <div role="status" className="flex flex-col gap-6">
+          <span className="sr-only">Checking the link</span>
+          {[0, 1].map((i) => (
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="w-40" />
+              <Skeleton className="h-8 w-full rounded-md" />
+            </div>
+          ))}
+          <Skeleton className="h-8 w-full rounded-md" />
+        </div>
       </>
     );
   }

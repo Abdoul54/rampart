@@ -19,6 +19,9 @@ import { JobLabel, StackStatusLabel } from "./status";
 import { EmptyState } from "@/components/empty-state";
 
 const GRID = "grid-cols-[minmax(10rem,1.4fr)_9rem_6rem_5rem_minmax(8rem,1fr)_minmax(9rem,1fr)]";
+/** Phone (below md): name, status and containers; the detail has the rest. */
+const NARROW_GRID = "max-md:grid-cols-[minmax(0,1fr)_6rem_4.5rem]";
+const WIDE = "max-md:hidden";
 
 interface StackList {
   stacks: StackSummary[];
@@ -118,13 +121,21 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Stacks">
         <div className="min-w-fit">
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID, NARROW_GRID)}>
           <div role="columnheader">Name</div>
           <div role="columnheader">Status</div>
-          <div role="columnheader">Containers</div>
-          <div role="columnheader">Services</div>
-          <div role="columnheader">Deployed</div>
-          <div role="columnheader">Last operation</div>
+          <div role="columnheader">
+            Containers
+          </div>
+          <div role="columnheader" className={WIDE}>
+            Services
+          </div>
+          <div role="columnheader" className={WIDE}>
+            Deployed
+          </div>
+          <div role="columnheader" className={WIDE}>
+            Last operation
+          </div>
         </div>
 
         <div role="rowgroup">
@@ -137,17 +148,18 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               className={cn(
                 "grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none",
                 GRID,
+                NARROW_GRID,
                 stagger(i).className,
               )}
             >
               <div role="gridcell" className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
-                {s.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
+                {s.containsSelf && <span className="text-xs text-muted-foreground max-md:hidden">· this Rampart</span>}
                 {s.changedSinceDeploy && <span className="shrink-0 text-xs text-severity-medium">changed</span>}
                 {s.overridden && (
                   <span className="flex shrink-0 items-center gap-1 text-xs text-foreground" title={`Past policy ${s.policy}: see the stack for the reason`}>
                     <ShieldAlertIcon aria-hidden="true" className="size-3" />
-                    policy overridden
+                    <span className="max-md:sr-only">policy overridden</span>
                   </span>
                 )}
               </div>
@@ -157,13 +169,13 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               <div role="gridcell" className="font-mono text-xs text-muted-foreground tabular-nums">
                 {s.containers.running}/{s.containers.total}
               </div>
-              <div role="gridcell" className="text-xs text-muted-foreground tabular-nums">
+              <div role="gridcell" className={cn("text-xs text-muted-foreground tabular-nums", WIDE)}>
                 {s.services}
               </div>
-              <div role="gridcell" className="text-xs text-muted-foreground">
+              <div role="gridcell" className={cn("text-xs text-muted-foreground", WIDE)}>
                 <RelativeTime iso={s.deployedAt} fallback="never" />
               </div>
-              <div role="gridcell" className="truncate text-xs">
+              <div role="gridcell" className={cn("truncate text-xs", WIDE)}>
                 {s.lastJob ? <JobLabel job={s.lastJob} /> : <span className="text-muted-foreground">none</span>}
               </div>
             </Link>
@@ -174,18 +186,18 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
           <div role="rowgroup">
             <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
               Not managed by Rampart
-              <span className="font-normal">· compose projects started elsewhere, read-only</span>
+              <span className="font-normal max-md:hidden">· compose projects started elsewhere, read-only</span>
             </div>
             {unmanaged.map((u, i) => (
               <div
                 key={u.name}
                 role="row"
                 style={stagger(stacks.length + i).style}
-                className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, stagger(stacks.length + i).className)}
+                className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, NARROW_GRID, stagger(stacks.length + i).className)}
               >
                 <div role="gridcell" className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-[13px] text-foreground">{u.name}</span>
-                  {u.containsSelf && <span className="text-xs text-muted-foreground">· this Rampart</span>}
+                  {u.containsSelf && <span className="text-xs text-muted-foreground max-md:hidden">· this Rampart</span>}
                 </div>
                 <div role="gridcell">
                   <StackStatusLabel status={u.status} />
@@ -193,9 +205,9 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
                 <div role="gridcell" className="font-mono text-xs text-muted-foreground tabular-nums">
                   {u.containers.running}/{u.containers.total}
                 </div>
-                <div role="gridcell" className="text-xs text-muted-foreground">-</div>
-                <div role="gridcell" className="text-xs text-muted-foreground">-</div>
-                <div role="gridcell" className="text-xs">
+                <div role="gridcell" className={cn("text-xs text-muted-foreground", WIDE)}>-</div>
+                <div role="gridcell" className={cn("text-xs text-muted-foreground", WIDE)}>-</div>
+                <div role="gridcell" className={cn("text-xs", WIDE)}>
                   <Link href={`/env/${envId}/containers`} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                     View containers
                   </Link>

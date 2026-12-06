@@ -21,6 +21,7 @@ import { ArrowDownIcon, ArrowUpIcon, BoxIcon, LayersIcon, SearchIcon } from "luc
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { type NarrowColumns, narrowHidden } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { containerStatsQuery, containersQuery, formatPorts, isRunning } from "@/lib/containers";
@@ -114,6 +115,9 @@ const columns = helper.columns([
 
 /** Column widths (grid template), in column order. */
 const GRID = "grid-cols-[9.5rem_minmax(9rem,1.2fr)_minmax(9rem,1.4fr)_7rem_minmax(7rem,1fr)_8rem_4.5rem_5.5rem_2.5rem]";
+
+/** Phone (below md): state, name and CPU; the detail has the rest, and its actions. */
+const NARROW: NarrowColumns = { keep: ["state", "name", "cpu"], grid: "max-md:grid-cols-[6.5rem_minmax(0,1fr)_3.5rem]" };
 
 const emptyRows: Row[] = [];
 
@@ -268,12 +272,12 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
       <div className="flex-1 overflow-auto" role="grid" aria-label="Containers" aria-rowcount={flat.length}>
         {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box. */}
         <div className="min-w-fit">
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID, NARROW.grid)}>
           {table.getHeaderGroups()[0]?.headers.map((header) => {
             const sortable = header.column.getCanSort();
             const dir = header.column.getIsSorted();
             return (
-              <div key={header.id} role="columnheader" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
+              <div key={header.id} role="columnheader" className={narrowHidden(NARROW, header.column.id)} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
                 {sortable ? (
                   <button type="button" onClick={header.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-foreground">
                     <table.FlexRender header={header} />
@@ -315,12 +319,13 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
                   className={cn(
                     "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                     GRID,
+                    NARROW.grid,
                     enter.className,
                     i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
                   )}
                 >
                   {row.getAllCells().map((cell) => (
-                    <div key={cell.id} role="gridcell" className="flex min-w-0 items-center">
+                    <div key={cell.id} role="gridcell" className={cn("flex min-w-0 items-center", narrowHidden(NARROW, cell.column.id))}>
                       <table.FlexRender cell={cell} />
                     </div>
                   ))}

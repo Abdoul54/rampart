@@ -16,6 +16,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { policyApi } from "@/lib/policies";
 import { postureKeys } from "@/lib/posture";
+import { ListSkeleton } from "@/components/skeletons";
 
 export interface DeployOverride {
   reason: string;
@@ -307,9 +308,7 @@ export function GateDialog({
         ) : error ? (
           <p className="text-sm text-severity-critical">{error}</p>
         ) : (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> Checking…
-          </div>
+          <ListSkeleton label="Checking the stack against its policy" rows={3} columns={2} grid="grid-cols-[5rem_minmax(0,1fr)]" className="rounded-md border border-border" />
         )}
 
         {blocked && overriding && (

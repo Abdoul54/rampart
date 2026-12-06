@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { policiesQuery, policyLabel, weakenings } from "@/lib/policies";
+import { Skeleton } from "@rampart/ui/components/skeleton";
 
 export const FOLLOW = "__follow";
 
@@ -118,7 +119,10 @@ export function AssignPolicyDialog({
               </SelectContent>
             </Select>
           ) : (
-            <Spinner />
+            <div role="status">
+              <span className="sr-only">Loading the policies</span>
+              <Skeleton className="h-8 w-full rounded-md touch:h-11" />
+            </div>
           )}
         </Field>
 

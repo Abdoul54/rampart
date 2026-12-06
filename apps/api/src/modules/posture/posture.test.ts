@@ -526,6 +526,41 @@ describe("events", () => {
     await waitFor(() => spy.mock.calls.length === 3, 2000, "evaluation after reconnect");
   });
 
+  it("tells open pages about every container change, and evaluates only on the ones the rules see", async () => {
+    const h = createHarness();
+    const engine = new FakeEngine();
+    h.docker.set(SOCK, onlineDocker({}, engine));
+    const env = h.environments.create({ name: "alpha", endpoint: SOCK });
+    await h.monitor.check(env);
+    const { PostureEvaluator } = await import("./evaluator.ts");
+    const evaluator = new PostureEvaluator({
+      db: h.db,
+      environments: h.environments,
+      clients: h.clients,
+      selfContainerId: null,
+      log: () => {},
+      debounce: { quietMs: 50, maxWaitMs: 200 },
+    });
+    stops.push(() => evaluator.stop());
+    const changed = vi.fn();
+    evaluator.onContainersChanged = changed;
+    const spy = vi.spyOn(evaluator, "evaluate");
+    await evaluator.syncWatchers();
+    await waitFor(() => spy.mock.calls.length === 1 && changed.mock.calls.length === 1, 2000, "both on connect");
+    expect(changed).toHaveBeenCalledWith(env.id);
+
+    // A stop and a pause change the counts, not the rules' input: pages hear of it (once, debounced), posture doesn't run.
+    for (const action of ["die", "stop", "pause"]) engine.emitEvent(action, "x");
+    await waitFor(() => changed.mock.calls.length === 2, 2000, "one debounced change");
+    await new Promise((r) => setTimeout(r, 150));
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // A start is both.
+    engine.emitEvent("start", "x");
+    await waitFor(() => changed.mock.calls.length === 3 && spy.mock.calls.length === 2, 2000, "start: both");
+  });
+
   it("the watcher backs off and stops cleanly", async () => {
     const engine = new FakeEngine();
     engine.failEvents = new Error("connect ECONNREFUSED");

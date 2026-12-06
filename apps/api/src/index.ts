@@ -132,6 +132,11 @@ images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageI
 const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner });
 
 const sockets = new SocketRegistry({ db });
+// Open pages refetch at once when containers change (overview counts, lists), whoever changed them.
+evaluator.onContainersChanged = (envId) => sockets.notify({ type: "containers", envId }, "containers:read");
+// …and the Activity island sees a deploy or a pull the moment it starts, whoever started it.
+stacks.jobs.onChange = (envId) => sockets.notify({ type: "jobs", envId }, "stacks:read");
+images.jobs.onChange = (envId) => sockets.notify({ type: "jobs", envId }, "images:pull");
 const { settings, access, users } = createUserManagement({ db, auth, sockets });
 users.startSweeper();
 

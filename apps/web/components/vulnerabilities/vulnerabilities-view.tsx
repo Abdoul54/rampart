@@ -12,6 +12,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import {
+  type NarrowColumns,
   ResourceTable,
   resourceColumns,
 } from "@/components/resources/resource-table";
@@ -160,6 +161,8 @@ const columns = col.columns([
 
 const GRID =
   "grid-cols-[minmax(14rem,2fr)_3.5rem_3rem_3rem_3rem_3rem_4rem_6rem_7rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["image", "critical", "high"], grid: "max-md:grid-cols-[minmax(0,1fr)_3rem_3rem]" };
 
 export function VulnerabilitiesView({ envId }: { envId: string }) {
   const router = useRouter();
@@ -263,13 +266,14 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
       )}
 
       {isPending ? (
-        <SkeletonRows label="Loading images and their latest scans" rows={6} columns={5} gridClassName={GRID} />
+        <SkeletonRows label="Loading images and their latest scans" rows={6} columns={5} gridClassName={`${GRID} ${NARROW.grid}`} narrowColumns={NARROW.keep.length} />
       ) : (
         <ResourceTable
           label="Images by vulnerability"
           columns={columns}
           data={rows}
           grid={GRID}
+        narrow={NARROW}
           getRowId={(r) => r.id}
           groupOf={groupOf}
           groups={GROUPS}

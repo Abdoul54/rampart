@@ -35,6 +35,9 @@ import { ChannelStateLabel, type ChannelState, channelState, DeliveryStatusLabel
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const GRID = "grid-cols-[minmax(10rem,1.2fr)_7rem_minmax(10rem,1.4fr)_5rem_9rem_5rem_2rem]";
+/** Phone (below md): name, state and the menu; the channel page has the rest. */
+const NARROW =
+  "max-md:grid-cols-[minmax(0,1fr)_5rem_2.75rem] max-md:[&>:nth-child(2)]:hidden max-md:[&>:nth-child(3)]:hidden max-md:[&>:nth-child(4)]:hidden max-md:[&>:nth-child(5)]:hidden";
 const GROUPS: { state: ChannelState; label: string }[] = [
   { state: "paused", label: "Paused" },
   { state: "active", label: "Active" },
@@ -133,7 +136,7 @@ export function NotificationsSettings() {
           </Empty>
         ) : (
           <div role="grid" aria-label="Notification channels">
-            <div role="row" className={cn("grid h-8 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground", GRID)}>
+            <div role="row" className={cn("grid h-8 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground", GRID, NARROW)}>
               <div role="columnheader">Name</div>
               <div role="columnheader">Type</div>
               <div role="columnheader">Sends to</div>
@@ -154,7 +157,7 @@ export function NotificationsSettings() {
                     <span className="tabular-nums">{rows.length}</span>
                   </div>
                   {rows.map((c) => (
-                    <div key={c.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
+                    <div key={c.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, NARROW)}>
                       <div role="gridcell" className="min-w-0">
                         <Link href={`/settings/notifications/${c.id}`} className="block truncate text-foreground underline-offset-2 hover:underline">
                           {c.name}

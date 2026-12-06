@@ -12,7 +12,7 @@ import { RefreshCwIcon, ShieldIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import { ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
@@ -40,11 +40,11 @@ const columns = col.columns([
       return (
         <span className="flex min-w-0 items-center gap-2">
           <SeverityLabel severity={f.severity} className="sr-only" />
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">{f.ruleId}</span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{f.ruleId}</span>
           <span className="truncate text-foreground">{f.title}</span>
-          {f.violatesPolicy && <span className="shrink-0 text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
-          {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
-          {f.awaitingScan && <span className="shrink-0 text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
+          {f.violatesPolicy && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
+          {f.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
+          {f.awaitingScan && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
         </span>
       );
     },
@@ -71,6 +71,8 @@ const columns = col.columns([
 ]);
 
 const GRID = "grid-cols-[minmax(14rem,2fr)_minmax(10rem,1fr)_6rem_9rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["ruleId", "subject"], grid: "max-md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" };
 
 const STATUS_ITEMS = [
   { value: "open", label: "Open" },
@@ -266,7 +268,7 @@ export function PostureView({ envId }: { envId: string }) {
       </div>
 
       {isPending ? (
-        <SkeletonRows label="Loading findings" rows={6} columns={4} gridClassName={GRID} />
+        <SkeletonRows label="Loading findings" rows={6} columns={4} gridClassName={`${GRID} ${NARROW.grid}`} narrowColumns={NARROW.keep.length} />
       ) : error ? (
         <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>
       ) : (
@@ -275,6 +277,7 @@ export function PostureView({ envId }: { envId: string }) {
           columns={columns}
           data={findings}
           grid={GRID}
+        narrow={NARROW}
           getRowId={(f) => f.id}
           groupOf={groupOf}
           groups={GROUPS}

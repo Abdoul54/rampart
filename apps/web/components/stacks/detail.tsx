@@ -1,7 +1,7 @@
 "use client";
 
 import type { StackDetail, StackJob } from "@rampart/shared";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@rampart/ui/components/tabs";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -19,6 +19,7 @@ import { StackActionBar, useStackActions } from "./actions";
 import { EditorTab } from "./editor-tab";
 import { OutputTab } from "./output-tab";
 import { JobLabel, StackStatusLabel } from "./status";
+import { DetailTabsList } from "@/components/detail-tabs";
 
 const TAB_LABELS: Record<StackTab, string> = {
   services: "Services",
@@ -34,7 +35,9 @@ const CONTAINER_DOT: Record<string, string> = {
   paused: "bg-status-restarting",
 };
 
-const SERVICE_GRID = "grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.4fr)_minmax(12rem,2fr)]";
+/** Phone (below md): the service and its containers; the image is on the container. */
+const SERVICE_GRID =
+  "grid-cols-[minmax(8rem,1fr)_minmax(10rem,1.4fr)_minmax(12rem,2fr)] max-md:grid-cols-[minmax(0,0.7fr)_minmax(0,1.3fr)] max-md:[&>:nth-child(2)]:hidden";
 
 function ServicesTab({ envId, stack }: { envId: string; stack: StackDetail }) {
   if (stack.serviceList.length === 0) return <p className="px-4 py-6 text-sm text-muted-foreground">No services.</p>;
@@ -63,7 +66,7 @@ function ServicesTab({ envId, stack }: { envId: string; stack: StackDetail }) {
               >
                 <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", CONTAINER_DOT[ctr.state] ?? "bg-status-exited")} />
                 <span className="truncate font-mono text-foreground underline-offset-2 hover:underline">{ctr.name}</span>
-                <span className="shrink-0 text-muted-foreground">
+                <span className="shrink-0 text-muted-foreground max-md:shrink max-md:truncate">
                   {ctr.status}
                   {ctr.health && ctr.health !== "none" && ` · ${ctr.health}`}
                 </span>
@@ -228,7 +231,7 @@ export function StackDetailView({
         </div>
 
         <Tabs value={tab} onValueChange={(v) => selectTab(v as StackTab)} className="gap-0">
-          <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-y border-border px-4">
+          <DetailTabsList value={tab} className="border-t">
             {tabs.map((t) => (
               <TabsTrigger key={t} value={t} className="flex-none">
                 {TAB_LABELS[t]}
@@ -237,7 +240,7 @@ export function StackDetailView({
                 )}
               </TabsTrigger>
             ))}
-          </TabsList>
+          </DetailTabsList>
           <TabsContent value="services">
             <ServicesTab envId={envId} stack={stack} />
           </TabsContent>

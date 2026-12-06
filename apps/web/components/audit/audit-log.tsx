@@ -31,7 +31,7 @@ import {
   OUTCOME_LABEL,
   verifyAudit,
 } from "@/lib/audit";
-import { AUDIT_GRID, AuditEntryRow, AuditHeaderRow } from "./entry-row";
+import { AUDIT_GRID, AUDIT_NARROW_GRID, AuditEntryRow, AuditHeaderRow } from "./entry-row";
 import { AuditEntrySheet } from "./entry-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
@@ -252,7 +252,7 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
       <div className="flex-1 overflow-auto" role="grid" aria-label="Audit log">
         <div className="min-w-fit">
         <AuditHeaderRow />
-        {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={AUDIT_GRID} />}
+        {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={`${AUDIT_GRID} ${AUDIT_NARROW_GRID}`} narrowColumns={3} />}
         {error && <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load the audit log.</p>}
         {!isPending &&
           !error &&

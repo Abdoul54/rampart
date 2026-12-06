@@ -4,10 +4,10 @@ import { RULES_BY_ID } from "@rampart/policy";
 import { type ComposeCheckResult, FINDING_SEVERITIES } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
-import { Spinner } from "@rampart/ui/components/spinner";
 import { useState } from "react";
 import { gateSummary } from "@/components/policies/gate-dialog";
 import { CountsText, SeverityLabel } from "./parts";
+import { ListSkeleton } from "@/components/skeletons";
 
 const rank = (s: string) => FINDING_SEVERITIES.indexOf(s as (typeof FINDING_SEVERITIES)[number]);
 
@@ -104,9 +104,7 @@ export function ComposeCheckDialog({ result, error, onClose }: { result: Compose
         ) : error ? (
           <p className="text-sm text-severity-critical">{error}</p>
         ) : (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner /> Checking…
-          </div>
+          <ListSkeleton label="Checking the compose file" rows={3} columns={2} grid="grid-cols-[4.5rem_minmax(0,1fr)]" className="rounded-md border border-border" />
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

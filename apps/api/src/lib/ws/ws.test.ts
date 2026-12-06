@@ -421,6 +421,28 @@ describe("presence socket", () => {
     expect(await admin.closed).toEqual({ code: 4012, reason: "server_shutdown" });
   });
 
+  it("tells only tabs that may read the environment that its containers changed, and nothing more", async () => {
+    const s = await setup({ admin: [{ role: "admin" }], onlyB: [{ role: "viewer", env: "b" }] });
+    const server = await s.h.listen();
+    stops.push(server.close);
+    const url = `${server.ws}/ws/presence`;
+    const admin = opened(await s.h.openSocket(url, { cookie: s.cookie.admin }));
+    const onlyB = opened(await s.h.openSocket(url, { cookie: s.cookie.onlyB }));
+    s.h.sockets.notify({ type: "containers", envId: s.a.id }, "containers:read");
+    s.h.sockets.notify({ type: "containers", envId: s.b.id }, "containers:read");
+    await waitFor(() => admin.json.length === 2 && onlyB.json.length === 1, 1000, "messages");
+    expect(admin.json).toEqual([
+      { type: "containers", envId: s.a.id },
+      { type: "containers", envId: s.b.id },
+    ]);
+    expect(onlyB.json).toEqual([{ type: "containers", envId: s.b.id }]);
+    // A disabled account hears nothing (deny by default, like the routes).
+    s.h.sockets.allowed = (userId) => userId !== s.ids.admin;
+    s.h.sockets.notify({ type: "containers", envId: s.b.id }, "containers:read");
+    await waitFor(() => onlyB.json.length === 2, 1000, "onlyB told");
+    expect(admin.json).toHaveLength(2);
+  });
+
   it("caps tabs per user", async () => {
     const { h, cookie, url } = await presence();
     for (let i = 0; i < 20; i++) opened(await h.openSocket(url, { cookie: cookie.viewer }));

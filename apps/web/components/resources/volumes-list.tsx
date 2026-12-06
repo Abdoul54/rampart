@@ -15,7 +15,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { formatSize, volumeSizesQuery, volumesQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
-import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { type NarrowColumns, isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
 type Row = VolumeSummary & { size: number | null };
@@ -76,6 +76,8 @@ const columns = col.columns([
 ]);
 
 const GRID = "grid-cols-[minmax(12rem,2fr)_minmax(6rem,1fr)_5rem_6rem_7rem_6rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["name", "containers"], grid: "max-md:grid-cols-[minmax(0,1fr)_5.5rem]" };
 
 export function VolumesList({ envId, envName, initial }: { envId: string; envName: string; initial: VolumeSummary[] }) {
   const router = useRouter();
@@ -189,6 +191,7 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
         columns={columns}
         data={data}
         grid={GRID}
+        narrow={NARROW}
         getRowId={(v) => v.name}
         groupOf={groupOf}
         groups={GROUPS}

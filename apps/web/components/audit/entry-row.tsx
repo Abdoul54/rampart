@@ -61,6 +61,10 @@ export function DroppedNote({ dropped }: { dropped: number }) {
 }
 
 export const AUDIT_GRID = "grid-cols-[6.5rem_minmax(8rem,0.9fr)_minmax(12rem,1.3fr)_minmax(8rem,1fr)_8rem_6rem]";
+const COMPACT_GRID = "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]";
+/** Phone (below md): actor, action and outcome; tapping the row opens the entry with the rest. */
+export const AUDIT_NARROW_GRID = "max-md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_5.5rem]";
+const WIDE = "max-md:hidden";
 
 /** One 40px audit row. `compact` drops the environment column (embedded panels). */
 export function AuditEntryRow({
@@ -92,12 +96,13 @@ export function AuditEntryRow({
       style={enter?.style}
       className={cn(
         "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm outline-none",
-        compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
+        compact ? COMPACT_GRID : AUDIT_GRID,
+        AUDIT_NARROW_GRID,
         enter?.className,
         active ? "bg-primary-subtle" : "hover:bg-group-header/60 focus-visible:bg-group-header",
       )}
     >
-      <span role="gridcell" className="truncate text-xs text-muted-foreground">
+      <span role="gridcell" className={cn("truncate text-xs text-muted-foreground", WIDE)}>
         <RelativeTime iso={entry.createdAt} />
       </span>
       <span role="gridcell" className={cn("truncate", entry.actor.kind === "anonymous" ? "text-muted-foreground" : "text-foreground")}>
@@ -105,16 +110,18 @@ export function AuditEntryRow({
       </span>
       <span role="gridcell" className="flex min-w-0 items-center gap-2">
         <span className="truncate font-mono text-xs text-foreground">{entry.action}</span>
-        <DroppedNote dropped={entry.dropped} />
-        {previous && <span className="shrink-0 text-xs text-muted-foreground">previous container</span>}
-        <JobLogLink entry={entry} />
+        <span className="contents max-md:hidden">
+          <DroppedNote dropped={entry.dropped} />
+          {previous && <span className="shrink-0 text-xs text-muted-foreground">previous container</span>}
+          <JobLogLink entry={entry} />
+        </span>
       </span>
       {!compact && (
         <>
-          <span role="gridcell" className="truncate font-mono text-xs text-muted-foreground">
+          <span role="gridcell" className={cn("truncate font-mono text-xs text-muted-foreground", WIDE)}>
             {target ?? "—"}
           </span>
-          <span role="gridcell" className="truncate text-muted-foreground">
+          <span role="gridcell" className={cn("truncate text-muted-foreground", WIDE)}>
             {entry.envName ?? (entry.envId ? entry.envId.slice(0, 8) : "—")}
           </span>
         </>
@@ -128,16 +135,18 @@ export function AuditEntryRow({
 
 export function AuditHeaderRow({ compact = false }: { compact?: boolean }) {
   const cols = compact ? ["Time", "Actor", "Action", "Outcome"] : ["Time", "Actor", "Action", "Target", "Environment", "Outcome"];
+  const phone = new Set(["Actor", "Action", "Outcome"]);
   return (
     <div
       role="row"
       className={cn(
         "sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
-        compact ? "grid-cols-[6.5rem_minmax(7rem,0.8fr)_minmax(10rem,1.4fr)_6rem]" : AUDIT_GRID,
+        compact ? COMPACT_GRID : AUDIT_GRID,
+        AUDIT_NARROW_GRID,
       )}
     >
       {cols.map((c) => (
-        <span key={c} role="columnheader">
+        <span key={c} role="columnheader" className={phone.has(c) ? undefined : WIDE}>
           {c}
         </span>
       ))}

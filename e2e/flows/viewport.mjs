@@ -5,7 +5,9 @@
 // phone the sidebar is a sheet: the menu button opens it, focus stays inside,
 // Escape closes it and gives focus back, following a link closes it, and the
 // Activity island is a pill at the bottom of the screen. The critical chip in
-// the header is clean. Needs a fresh stack (--token, --docker-host).
+// the header is clean. Lists keep their essential columns on the phone (no
+// sideways swipe), a tapped row opens its detail, and sheets take the whole
+// screen. Needs a fresh stack (--token, --docker-host).
 import { sleep, until } from "../lib.mjs";
 
 const IMAGE = "nginx:1.27-alpine";
@@ -185,6 +187,17 @@ export default async function viewport(run) {
       await sleep(400);
       const issues = await page.evaluate(audit, { touch: true });
       run.check(issues.length === 0, `${width}px ${name}: fits${issues.length ? `\n         ${issues.slice(0, 60).join("\n         ")}` : ""}`);
+      if (width === 390) {
+        // Lists keep their essential columns on a phone: the main information needs no sideways swipe.
+        const wide = await page.evaluate(() =>
+          [...document.querySelectorAll("main [role=grid]")]
+            .filter((g) => g.getBoundingClientRect().height > 0)
+            .map((g) => ({ label: g.getAttribute("aria-label"), over: g.scrollWidth - g.clientWidth }))
+            .filter((g) => g.over > 1),
+        );
+        if (await page.locator("main [role=grid]").count())
+          run.check(wide.length === 0, `390px ${name}: the list fits without a sideways swipe${wide.length ? ` (${JSON.stringify(wide)})` : ""}`);
+      }
       await run.shot(page, `${width}-${name}`);
     }
     await page.context().close();
@@ -225,6 +238,39 @@ export default async function viewport(run) {
   await menu.click();
   await sheet.getByRole("link", { name: "Images", exact: true }).click();
   run.check(await until(async () => !(await sheet.isVisible()), 3000, 100), "sheet: a link to the page already open closes it too");
+
+  // On a phone, tapping a row opens its detail (the list shows only the essentials) -----
+  const tapOpens = async (path, rowName, expect, what) => {
+    await phone.goto(`${base}${path}`);
+    const row = phone.locator("main [role=row]").filter({ hasText: rowName }).first();
+    await row.waitFor();
+    await row.tap();
+    run.check(await until(async () => expect.test(new URL(phone.url()).pathname), 10_000, 100), `phone: tapping a row opens ${what}`);
+  };
+  await tapOpens(`${env}/containers`, "a-container-with-a-rather-long-name", /\/containers\/[0-9a-f]{12,}$/, "the container");
+  await tapOpens(`${env}/stacks`, "shop", /\/stacks\/[^/]+$/, "the stack");
+  await tapOpens(`${env}/volumes`, "data", /\/volumes\/data$/, "the volume");
+  /** A sheet opened from a row: on screen, nothing wider than it. */
+  const sheetFits = async (what, shot) => {
+    const dialog = phone.getByRole("dialog").last();
+    await dialog.waitFor();
+    // Its content, not its skeleton.
+    await until(async () => (await dialog.locator("[role=status]").count()) === 0, 10_000, 100);
+    await sleep(400);
+    const box = await dialog.boundingBox();
+    const over = await dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
+    run.check(Boolean(box && box.x >= -0.5 && box.width >= 389.5 && box.x + box.width <= 390.5 && over <= 1), `phone: ${what} takes the whole screen (${JSON.stringify(box)}, ${over}px over)`);
+    await run.shot(phone, shot);
+    await phone.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await phone.goto(`${base}${env}/posture`);
+  const findingRow = phone.locator("main [role=row]").filter({ hasText: "Privileged" }).first();
+  await findingRow.tap();
+  await sheetFits("the finding sheet", "390-finding-sheet");
+  await phone.goto(`${base}/audit`);
+  await phone.locator("main [role=row][tabindex]").first().tap();
+  await sheetFits("the audit entry", "390-audit-entry");
 
   // The critical chip: labelled, clear of the title, a 44px target ------------------------
   await phone.goto(`${base}${env}/containers`);

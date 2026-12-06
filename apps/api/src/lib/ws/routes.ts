@@ -186,7 +186,8 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
 export const PRESENCE_PING_MS = 25_000;
 
 /**
- * Presence: one socket per open tab, carrying nothing but a ping. When this
+ * Presence: one socket per open tab, carrying a ping and "containers changed
+ * in this environment" (SocketRegistry.notify), nothing else. When this
  * process goes away (restart, crash, network) the browser sees it close at
  * once, pauses its requests instead of collecting errors, and reconnects here
  * to learn that the API is back. Without a session it opens and closes at
@@ -206,6 +207,7 @@ function presenceHandler(c: Context<AppEnv>, deps: SocketRouteDeps) {
         userId: user.id,
         sessionId: session.id,
         close: (code, reason) => ws.close(code, reason),
+        send: (data) => ws.send(data),
       });
       timer = setInterval(() => ws.send('{"type":"ping"}'), PRESENCE_PING_MS);
       timer.unref();

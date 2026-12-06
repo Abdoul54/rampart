@@ -109,15 +109,15 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
               <ul>
                 {rows.map((u) => (
                   <li key={u.id} className="border-b border-border">
-                    <Link href={`/settings/users/${u.id}`} className="flex h-10 touch:h-11 items-center gap-4 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none">
-                      <span className="w-40 shrink-0 truncate text-foreground">{u.name}</span>
-                      <span className="w-56 shrink-0 truncate text-xs text-muted-foreground">{u.email}</span>
+                    <Link href={`/settings/users/${u.id}`} className="flex h-10 touch:h-11 items-center gap-4 px-4 text-sm max-md:gap-3 hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none">
+                      <span className="w-40 shrink-0 truncate text-foreground max-md:w-32">{u.name}</span>
+                      <span className="w-56 shrink-0 truncate text-xs text-muted-foreground max-md:hidden">{u.email}</span>
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{grantsSummary(u.grants)}</span>
-                      <span className="w-20 shrink-0 text-xs text-muted-foreground">{u.twoFactorEnabled ? "2FA on" : "No 2FA"}</span>
-                      <span className="w-28 shrink-0 text-xs text-muted-foreground">
+                      <span className="w-20 shrink-0 text-xs text-muted-foreground max-md:hidden">{u.twoFactorEnabled ? "2FA on" : "No 2FA"}</span>
+                      <span className="w-28 shrink-0 text-xs text-muted-foreground max-md:hidden">
                         <RelativeTime iso={u.lastActiveAt} fallback="Never active" />
                       </span>
-                      <span className="w-28 shrink-0">
+                      <span className="w-28 shrink-0 max-md:w-auto">
                         <StatusLabel status={u.status} />
                       </span>
                     </Link>

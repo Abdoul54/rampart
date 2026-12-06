@@ -19,7 +19,12 @@ export interface OpenSocket {
    * and writes exec.ended).
    */
   close: (code: number, reason: "session_revoked" | "permission_revoked" | "server_shutdown") => void | Promise<void>;
+  /** Presence only: push a small message to the tab (see `notify`). */
+  send?: (data: string) => void;
 }
+
+/** What a presence socket may be told. Never data: only that something changed, so the page refetches (with its own permission checks). */
+export type PresenceMessage = { type: "containers" | "jobs"; envId: string };
 
 export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3, jobs: 10, presence: 20 };
 /** Logs, exec and jobs sockets on the whole server. Presence sockets (cheap, one per tab) have their own per-user cap only. */
@@ -80,6 +85,28 @@ export class SocketRegistry {
     if (!this.allowed(socket.userId) || !can(loadRoleAssignments(this.#db, socket.userId), socket.permission, socket.envId ?? null)) {
       socket.close(WS_CLOSE.permissionRevoked, "permission_revoked");
       this.#sockets.delete(socket.id);
+    }
+  }
+
+  /**
+   * Tell open tabs that may read `permission` in `envId` (deny by default:
+   * account allowed and the grant, like every route) that something changed.
+   */
+  notify(message: PresenceMessage, permission: Permission): void {
+    const allowedUsers = new Map<string, boolean>();
+    for (const socket of this.#sockets.values()) {
+      if (socket.kind !== "presence" || !socket.send) continue;
+      let ok = allowedUsers.get(socket.userId);
+      if (ok === undefined) {
+        ok = this.allowed(socket.userId) && can(loadRoleAssignments(this.#db, socket.userId), permission, message.envId);
+        allowedUsers.set(socket.userId, ok);
+      }
+      if (!ok) continue;
+      try {
+        socket.send(JSON.stringify(message));
+      } catch {
+        // Closing: its onClose unregisters it.
+      }
     }
   }
 

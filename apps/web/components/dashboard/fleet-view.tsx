@@ -11,6 +11,7 @@ import { EnvironmentStatusLabel } from "@/components/environments/status";
 import { GradeBadge } from "@/components/posture/parts";
 import { RelativeTime } from "@/components/relative-time";
 import {
+  type NarrowColumns,
   ResourceTable,
   resourceColumns,
 } from "@/components/resources/resource-table";
@@ -196,6 +197,8 @@ const columns = [
 ];
 
 const GRID = "grid-cols-[minmax(14rem,2fr)_9rem_4.5rem_6.5rem_11rem_6rem_7rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["name", "score"], grid: "max-md:grid-cols-[minmax(0,1fr)_6rem]" };
 
 /** Home with two or more environments: one row per environment, worst first. */
 export function FleetView() {
@@ -240,13 +243,14 @@ export function FleetView() {
       <div className="flex flex-1 flex-col overflow-y-auto">
         <OnboardingChecklist />
         {isPending ? (
-          <SkeletonRows label="Loading environments and their scores" rows={3} columns={7} gridClassName={GRID} />
+          <SkeletonRows label="Loading environments and their scores" rows={3} columns={7} gridClassName={`${GRID} ${NARROW.grid}`} narrowColumns={NARROW.keep.length} />
         ) : (
           <ResourceTable
             label="Environments"
             columns={columns}
             data={rows}
             grid={GRID}
+        narrow={NARROW}
             getRowId={(r) => r.id}
             groupOf={groupOf}
             groups={GROUPS}

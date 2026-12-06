@@ -10,6 +10,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Reconnecting: when the API can't be reached (a restart, a crash, the network), a calm "Reconnecting to Rampart…" strip appears at the top of the page. Requests pause instead of failing, so there are no error toasts or failed requests piling up, a link clicked meanwhile opens once Rampart is back, and the strip goes away on its own. A small presence WebSocket (`/ws/presence`, one per tab, signed-in users only) tells the page at once when the API goes away.
 - Score dial: the overview shows the score as a half-ring next to the grade. It sweeps in when the page opens, and summary numbers (the score, the counts in the header, the summary strip, the fleet summary) roll to their new value when they change.
 - The fleet view's rows show each environment's line next to its open findings.
+- Phones and tablets: below 768px the sidebar is a sheet that slides in from the left, opened by a menu button in the page header (focus stays inside it, Escape closes it, and so does following a link), and the main panel takes the whole width. On touch screens every control, row and link is at least 44px, nothing runs off the edge of the screen, and the activity island becomes a pill at the bottom of the screen.
+- On a phone, lists show what tells their rows apart and nothing more: status, name and one key value (state and CPU for containers, severity and subject for findings, actor, action and outcome for the audit log, and so on). Tapping a row opens its page or sheet, which has the rest, so nothing needs a sideways swipe.
+- Live updates: when containers change in an environment (started, stopped, created or removed, through Rampart or not) or a deploy or pull starts or ends, open pages hear about it at once over the presence socket and refetch. The overview's container counts come from the live container list, not the last health check, so they never say "0 running" just after containers started. The socket only says what changed, never the data, and only to users who can read that environment.
 
 ### Changed
 
@@ -20,6 +23,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Lists (containers, stacks, images, volumes, networks, posture, vulnerabilities, audit, fleet): rows enter one after another the first time a list shows its data, and never again: a refetch, a sort, a filter or a new row just appears. Filtering the posture keeps the findings on screen until the new ones arrive, instead of flashing a skeleton.
 - A restarting (or removing) container's status dot pulses; every other dot is still. No pulse with `prefers-reduced-motion`.
 - The summary strips above the lists roll their numbers when they change (counts, sizes, the posture score, critical CVEs, scan progress). Numbers inside rows never move. The posture and vulnerability strips load as skeletons instead of spinners.
+- Detail pages: the tab strip stays at the top while the page scrolls, and on a narrow screen it scrolls sideways instead of running off the edge. Names of environment variables, labels and options are monospace.
+- Loading inside detail pages, sheets and dialogs shows the shape of what's coming instead of a spinner: a container's or stack's findings, an image's scan summary, the finding panel, other images with a CVE, the pre-deploy check, the prune preview, the policy picker and an invite link. Placeholders now also show on sheets and dialogs, where they were the same colour as the background.
+- On a phone, the finding, CVE and audit entry panels take the whole screen, and an unhealthy or starting container shows its health in place of its state so it fits its column.
 
 ### Fixed
 

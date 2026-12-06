@@ -3,7 +3,7 @@
 import type { ContainerDetail, ContainerStats } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Spinner } from "@rampart/ui/components/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components/tabs";
+import { Tabs, TabsContent, TabsTrigger } from "@rampart/ui/components/tabs";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from "lucide-react";
@@ -22,6 +22,7 @@ import { ImageCveSummary } from "@/components/vulnerabilities/image-cve-summary"
 import { LogsTab } from "./logs-tab";
 import { ContainerStateLabel } from "./status";
 import { TerminalTab } from "./terminal-tab";
+import { DetailTabsList } from "@/components/detail-tabs";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -299,13 +300,13 @@ export function ContainerDetailView({
         )}
 
         <Tabs value={shownTab} onValueChange={(v) => selectTab(v as ContainerTab)} className="gap-0">
-          <TabsList variant="line" className="h-10 w-full justify-start gap-2 rounded-none border-b border-border px-4">
+          <DetailTabsList value={shownTab}>
             {tabs.map((t) => (
               <TabsTrigger key={t} value={t} className="flex-none">
                 {TAB_LABELS[t]}
               </TabsTrigger>
             ))}
-          </TabsList>
+          </DetailTabsList>
           <TabsContent value="overview">
             <OverviewTab envId={envId} c={c} />
           </TabsContent>

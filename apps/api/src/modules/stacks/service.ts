@@ -531,6 +531,7 @@ export class StackService {
     const scrub = envScrubber(row.envFile);
 
     const job = this.#jobs.start(
+      envId,
       id,
       kind,
       opts.actor.name,

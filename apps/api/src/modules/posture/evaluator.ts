@@ -23,7 +23,8 @@ import type { DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
-import { Debouncer, EventWatcher } from "./events.ts";
+import { Debouncer, EventWatcher, isPostureEvent, STATE_EVENTS, WATCHED_EVENTS } from "./events.ts";
+
 import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
 import { type NetworkedInspect, verifiedSocketProxies } from "./self-proxy.ts";
 
@@ -36,6 +37,8 @@ import { type NetworkedInspect, verifiedSocketProxies } from "./self-proxy.ts";
 
 export const EVALUATE_INTERVAL_MS = 5 * 60_000;
 export const WATCH_SYNC_MS = 30_000;
+/** Container changes reach open pages after this much quiet (a compose up starts several at once). */
+const CHANGED_DEBOUNCE = { quietMs: 250, maxWaitMs: 1_000 };
 const INSPECT_CONCURRENCY = 8;
 /** At most this many transitions are listed in one audit row (the count is always exact). */
 export const AUDIT_TRANSITIONS_CAP = 200;
@@ -118,7 +121,7 @@ export class PostureEvaluator {
   readonly #states = new Map<string, EnvironmentState>();
   readonly #running = new Map<string, Promise<void>>();
   readonly #rerun = new Set<string>();
-  readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
+  readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer; changed: Debouncer }>();
   readonly #runtimeUsers: MainProcessUsers;
   /** Containers already logged as an unverified socket-proxy claim. */
   readonly #unverifiedLogged = new Set<string>();
@@ -128,6 +131,8 @@ export class PostureEvaluator {
    * Scan results for the image rules (RP-I…), set by the scanner. Images
    * without a finished scan get no facts, so no image findings.
    */
+  /** A container in this environment was created, started, stopped… (debounced). Set at wiring time: tells open pages. */
+  onContainersChanged: (envId: string) => void = () => {};
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
   /** After every successful evaluation (the daily posture snapshot). Errors are logged, never thrown. */
   onEvaluated: (envId: string) => void | Promise<void> = () => {};
@@ -467,20 +472,30 @@ export class PostureEvaluator {
       if (!env || env.endpoint !== w.endpoint) {
         this.#watchers.delete(envId);
         w.debouncer.cancel();
+        w.changed.cancel();
         await w.watcher.stop();
       }
     }
     for (const env of online.values()) {
       if (this.#watchers.has(env.id)) continue;
       const debouncer = new Debouncer(() => void this.evaluate(env.id).catch(() => {}), this.#debounce);
+      // Open pages learn quickly (not posture's 2 s quiet) that containers changed.
+      const changed = new Debouncer(() => this.onContainersChanged(env.id), CHANGED_DEBOUNCE);
       const watcher = new EventWatcher({
         client: this.#clients.get(env),
-        onEvent: () => debouncer.trigger(),
+        filters: { type: ["container"], event: [...WATCHED_EVENTS, ...STATE_EVENTS] },
+        onEvent: ({ action }) => {
+          if (isPostureEvent(action)) debouncer.trigger();
+          changed.trigger();
+        },
         // Events may have been missed while disconnected.
-        onConnect: () => debouncer.trigger(),
+        onConnect: () => {
+          debouncer.trigger();
+          changed.trigger();
+        },
         log: this.#log,
       });
-      this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer });
+      this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer, changed });
       watcher.start();
     }
   }
@@ -502,7 +517,10 @@ export class PostureEvaluator {
     this.#timers = [];
     const watchers = [...this.#watchers.values()];
     this.#watchers.clear();
-    for (const w of watchers) w.debouncer.cancel();
+    for (const w of watchers) {
+      w.debouncer.cancel();
+      w.changed.cancel();
+    }
     await Promise.all(watchers.map((w) => w.watcher.stop()));
     await Promise.allSettled([...this.#running.values()]);
   }
@@ -513,6 +531,7 @@ export class PostureEvaluator {
     if (w) {
       this.#watchers.delete(envId);
       w.debouncer.cancel();
+      w.changed.cancel();
       void w.watcher.stop();
     }
   }

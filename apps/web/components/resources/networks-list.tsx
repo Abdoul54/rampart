@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { networksQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
-import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { type NarrowColumns, isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Built-in"] as const;
@@ -70,6 +70,8 @@ const columns = col.columns([
 ]);
 
 const GRID = "grid-cols-[minmax(12rem,2fr)_minmax(6rem,1fr)_5rem_minmax(8rem,1fr)_7rem_6rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["name", "containers"], grid: "max-md:grid-cols-[minmax(0,1fr)_5.5rem]" };
 
 export function NetworksList({ envId, envName, initial }: { envId: string; envName: string; initial: NetworkSummary[] }) {
   const router = useRouter();
@@ -157,6 +159,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
         columns={columns}
         data={data}
         grid={GRID}
+        narrow={NARROW}
         getRowId={(n) => n.id}
         groupOf={groupOf}
         groups={GROUPS}

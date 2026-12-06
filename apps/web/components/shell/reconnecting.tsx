@@ -1,13 +1,17 @@
 "use client";
 
 import { WS_CLOSE } from "@rampart/shared";
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type ConnectionStatus, connection } from "@/lib/connection";
 import { authClient } from "@/lib/auth-client";
+import { containerKeys } from "@/lib/containers";
+import { dashboardKeys } from "@/lib/dashboard";
+import { stackKeys } from "@/lib/stacks";
 import { useMe } from "@/lib/permissions";
 import { wsUrl } from "@/lib/ws";
+import { resourceKeys } from "@/lib/resources";
 
 // TanStack Query's idea of "online" is Rampart's, not the browser's
 // online/offline events: the browser can be online while Rampart restarts.
@@ -31,6 +35,7 @@ const delay = (attempt: number) => Math.min(10_000, 1000 * 2 ** attempt) * (0.8 
  */
 export function ConnectionWatch() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const userId = useMe().user.id;
   const pending = useRef<string | null>(null);
 
@@ -57,6 +62,28 @@ export function ConnectionWatch() {
         const href = pending.current;
         pending.current = null;
         if (href) router.push(href);
+      };
+      // The API says something changed in an environment, whoever caused it: containers
+      // (Docker events) or jobs (a deploy or a pull started or ended). Whatever is on
+      // screen about it refetches now, not at its next poll. Only "what changed", never data.
+      socket.onmessage = (event) => {
+        let message: { type?: string; envId?: string };
+        try {
+          message = JSON.parse(String(event.data)) as typeof message;
+        } catch {
+          return;
+        }
+        const envId = message.envId;
+        if (typeof envId !== "string") return;
+        if (message.type === "containers") {
+          void queryClient.invalidateQueries({ queryKey: containerKeys.all(envId) });
+          void queryClient.invalidateQueries({ queryKey: stackKeys.list(envId) });
+          void queryClient.invalidateQueries({ queryKey: [...stackKeys.all(envId), "detail"] });
+          void queryClient.invalidateQueries({ queryKey: dashboardKeys.fleet });
+        } else if (message.type === "jobs") {
+          void queryClient.invalidateQueries({ queryKey: stackKeys.list(envId) });
+          void queryClient.invalidateQueries({ queryKey: resourceKeys.pulls(envId) });
+        }
       };
       socket.onclose = (event) => {
         if (ws === socket) ws = null;
@@ -131,7 +158,7 @@ export function ConnectionWatch() {
       document.removeEventListener("click", onClick, true);
       connection.set("online");
     };
-  }, [router, userId]);
+  }, [router, userId, queryClient]);
 
   return null;
 }

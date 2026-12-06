@@ -20,7 +20,7 @@ export function AuditEntrySheet({ entry, onClose }: { entry: AuditEntryView | nu
   const canReadOutput = useCan("stacks:operate", entry?.envId ?? null);
   return (
     <Sheet open={entry !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-lg">
+      <SheetContent side="right" className="w-full gap-0 overflow-x-hidden overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         {entry && (
           <>
             <SheetHeader className="border-b border-border px-4 py-3">

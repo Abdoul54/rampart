@@ -11,16 +11,17 @@ export function Section({ title, children }: { title: string; children: React.Re
   );
 }
 
-export function Row({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+export function Row({ label, children, mono, monoLabel }: { label: string; children: React.ReactNode; mono?: boolean; monoLabel?: boolean }) {
   return (
     <div className="flex min-h-10 items-center gap-4 border-b border-row-divider px-4 py-2 text-sm">
-      <div className="w-44 shrink-0 text-muted-foreground">{label}</div>
+      <div className={monoLabel ? "w-44 shrink-0 font-mono text-xs break-all text-muted-foreground max-md:w-28" : "w-44 shrink-0 break-words text-muted-foreground max-md:w-28"}>{label}</div>
       <div className={mono ? "min-w-0 font-mono text-xs break-all text-foreground" : "min-w-0 text-foreground"}>{children}</div>
     </div>
   );
 }
 
-export const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-muted-foreground">{children}</span>;
+/** A note beside a value: plain text, even in a monospace row (it wraps between words, not inside them). */
+export const Muted = ({ children }: { children: React.ReactNode }) => <span className="font-sans text-muted-foreground [word-break:normal]">{children}</span>;
 
 /** Key/value pairs that may have been redacted (labels, options, env). */
 export function RedactedRows({ items, empty }: { items: (RedactableValue & { key?: string; name?: string })[]; empty: string }) {
@@ -30,7 +31,7 @@ export function RedactedRows({ items, empty }: { items: (RedactableValue & { key
       {items.map((item) => {
         const key = item.key ?? item.name ?? "";
         return (
-          <Row key={key} label={key} mono>
+          <Row key={key} label={key} mono monoLabel>
             {item.value || <Muted>(empty)</Muted>}
             {item.redacted && <Muted> · redacted</Muted>}
           </Row>

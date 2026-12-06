@@ -19,6 +19,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { findingQuery, postureApi, postureKeys, STATUS_LABEL } from "@/lib/posture";
 import { SeverityLabel, StatusLabel } from "./parts";
+import { SheetSkeleton } from "@/components/skeletons";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -317,11 +318,17 @@ export function FindingSheet({ envId, findingId, onClose }: { envId: string; fin
       <SheetContent side="right" className="w-full gap-0 overflow-x-hidden overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         {data ? (
           <FindingBody envId={envId} finding={data} />
-        ) : (
+        ) : error || !isPending ? (
           <SheetHeader className="px-4 py-3">
-            <SheetTitle className="text-sm">{error ? "Finding not found" : "Loading…"}</SheetTitle>
-            <SheetDescription>{error ? "It may belong to another environment." : isPending ? " " : ""}</SheetDescription>
+            <SheetTitle className="text-sm">Finding not found</SheetTitle>
+            <SheetDescription>It may belong to another environment.</SheetDescription>
           </SheetHeader>
+        ) : (
+          <>
+            {/* A dialog needs a name while its content loads. */}
+            <SheetTitle className="sr-only">Loading the finding</SheetTitle>
+            <SheetSkeleton label="Loading the finding" />
+          </>
         )}
       </SheetContent>
     </Sheet>

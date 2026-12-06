@@ -1,12 +1,11 @@
 "use client";
 
-import { Spinner } from "@rampart/ui/components/spinner";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { type FindingFilters, findingsQuery } from "@/lib/posture";
 import { FindingSheet } from "./finding-sheet";
-import { FindingRows, ScoreLine } from "./parts";
+import { FindingRows, FindingRowsSkeleton, ScoreLine } from "./parts";
 
 const LIVE = ["open", "accepted"] as const;
 
@@ -31,11 +30,7 @@ export function SubjectFindings({
   const postureHref = `/env/${envId}/posture${filter.stack ? `?stack=${encodeURIComponent(filter.stack)}` : ""}`;
 
   if (isPending) {
-    return (
-      <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-        <Spinner /> Loading findings…
-      </div>
-    );
+    return <FindingRowsSkeleton showSubject={showSubject} label="Loading findings" />;
   }
   if (error || !data) return <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>;
 

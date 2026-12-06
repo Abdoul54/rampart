@@ -60,7 +60,9 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
 
       <div className="flex-1 overflow-y-auto">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-xs text-muted-foreground">
-          <span className="font-mono text-foreground">{image.id}</span>
+          <span className="max-w-full truncate font-mono text-foreground" title={image.id}>
+            {image.id}
+          </span>
           <span className="tabular-nums">{formatSize(image.size)}</span>
           <span>
             created <RelativeTime iso={image.created} fallback="unknown" />
