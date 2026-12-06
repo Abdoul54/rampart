@@ -49,6 +49,7 @@ export function ContainerStateLabel({
   transit?: ContainerAction | null;
   className?: string;
 }) {
+  const withHealth = health === "unhealthy" || health === "starting";
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground", className)}>
       <StatusDot colour={transit ? "bg-status-restarting" : DOT[state]} changing={transit !== null || PULSE.has(state)} />
@@ -56,9 +57,18 @@ export function ContainerStateLabel({
         TRANSIT[transit]
       ) : (
         <>
-          {LABEL[state]}
-          {health === "unhealthy" && <span className="text-severity-high">· Unhealthy</span>}
-          {health === "starting" && <span>· Starting</span>}
+          {/* On a phone the health stands in for the state, so the label fits its column. */}
+          <span className={cn(withHealth && "max-md:hidden")}>{LABEL[state]}</span>
+          {health === "unhealthy" && (
+            <span className="text-severity-high">
+              <span className="max-md:hidden">· </span>Unhealthy
+            </span>
+          )}
+          {health === "starting" && (
+            <span>
+              <span className="max-md:hidden">· </span>Starting
+            </span>
+          )}
         </>
       )}
     </span>

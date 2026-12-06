@@ -45,6 +45,15 @@ export class Debouncer {
 
 /** Container events that can change what the rules see. */
 export const WATCHED_EVENTS = ["create", "start", "update", "destroy", "rename"] as const;
+const WATCHED = new Set<string>(WATCHED_EVENTS);
+/** Is this event one that can change what the rules see (the rest only change a container's state)? */
+export const isPostureEvent = (action: string) => WATCHED.has(action);
+
+/**
+ * Also followed, for the UI only: a container's state changing (counts on the
+ * overview, the containers list). The posture rules ignore these.
+ */
+export const STATE_EVENTS = ["die", "stop", "kill", "pause", "unpause", "restart", "health_status"] as const;
 
 export interface ContainerEvent {
   action: string;

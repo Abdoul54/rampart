@@ -8,6 +8,7 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
+import { useMemo } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { AuditPanel } from "@/components/audit/audit-panel";
 import { OnboardingChecklist } from "@/components/dashboard/checklist";
@@ -16,6 +17,7 @@ import { WhatChanged } from "@/components/dashboard/what-changed";
 import { OverviewPosture } from "@/components/posture/overview-posture";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
+import { containersQuery } from "@/lib/containers";
 import { environmentApi, environmentKeys, environmentQuery, formatBytes } from "@/lib/environments";
 import { vulnSummaryQuery } from "@/lib/vulnerabilities";
 import { ConnectionError } from "./connection-error";
@@ -24,8 +26,26 @@ import { EnvironmentStatusLabel } from "./status";
 /** On touch, a link in a stat value takes a full 44px line: wrapped, the lines stay a tap apart. */
 const touchLine = "touch:inline-flex touch:min-h-11 touch:items-center";
 
+/**
+ * Counted from the live container list (Docker, refetched the moment the API
+ * sees a container event), not the last health check: the overview never says
+ * "0 running" just after containers started. Until the list loads, and for
+ * someone who can't read containers, the health check's counts stand in.
+ */
 function ContainerCounts({ envId, host }: { envId: string; host: HostInfo }) {
-  const { running, paused, stopped } = host.containers;
+  const canRead = useCan("containers:read", envId);
+  const { data: containers } = useQuery({ ...containersQuery(envId), enabled: canRead });
+  const live = useMemo(() => {
+    if (!containers) return null;
+    let running = 0;
+    let paused = 0;
+    for (const c of containers) {
+      if (c.state === "paused") paused++;
+      else if (c.state === "running" || c.state === "restarting") running++;
+    }
+    return { running, paused, stopped: containers.length - running - paused };
+  }, [containers]);
+  const { running, paused, stopped } = live ?? host.containers;
   const base = `/env/${envId}/containers`;
   const link = "hover:text-foreground hover:underline underline-offset-4";
   return (

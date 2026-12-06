@@ -78,6 +78,9 @@ export class JobRunner<K extends string = string> {
   readonly #now: () => Date;
   readonly #retained: number;
 
+  /** A job in this scope started or finished. Set at wiring time: tells open pages (the Activity island). */
+  onChange: (scope: string) => void = () => {};
+
   constructor(deps: { now?: () => Date; retained?: number } = {}) {
     this.#now = deps.now ?? (() => new Date());
     this.#retained = deps.retained ?? JOBS_RETAINED;
@@ -159,6 +162,7 @@ export class JobRunner<K extends string = string> {
     save();
     const timer = opts.checkpoint ? setInterval(save, opts.checkpoint.everyMs) : undefined;
     timer?.unref();
+    this.#changed(opts.scope);
 
     // Start on the next macrotask: the request's own audit row (written once
     // the handler returns) must come before the job's "finished" row.
@@ -183,10 +187,19 @@ export class JobRunner<K extends string = string> {
         } finally {
           for (const listener of state.listeners) listener({ type: "finished", job: state.job });
           state.listeners.clear();
+          this.#changed(opts.scope);
         }
       });
 
     return state.job;
+  }
+
+  #changed(scope: string): void {
+    try {
+      this.onChange(scope);
+    } catch {
+      // Telling pages is best effort: never a job's problem.
+    }
   }
 
   #subscribe(state: JobState<K> | undefined, listener: (event: JobEvent<JobInfo<K>>) => void): JobSubscription<JobInfo<K>> | null {

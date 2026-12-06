@@ -27,6 +27,8 @@ import { type EditorTarget, ImportPolicyDialog, PolicyEditor } from "./policy-ed
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const GRID = "grid-cols-[minmax(9rem,1fr)_5rem_minmax(14rem,2fr)_minmax(10rem,1.4fr)_2rem]";
+/** Phone (below md): name, mode and the menu; the editor has the rest. */
+const NARROW = "max-md:grid-cols-[minmax(0,1fr)_5rem_2.75rem] max-md:[&>:nth-child(3)]:hidden max-md:[&>:nth-child(4)]:hidden";
 
 /** "Blocks critical, high · 2 rule actions · unscanned images warn". */
 function summary(spec: PolicySpec): string {
@@ -114,7 +116,7 @@ export function PoliciesSettings({ environments }: { environments: { id: string;
               {policies.length} policies
             </div>
             <div role="grid" aria-label="Policies">
-              <div role="row" className={cn("grid h-8 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground", GRID)}>
+              <div role="row" className={cn("grid h-8 items-center gap-3 border-b border-border px-4 text-xs text-muted-foreground", GRID, NARROW)}>
                 <div role="columnheader">Name</div>
                 <div role="columnheader">Mode</div>
                 <div role="columnheader">What it does</div>
@@ -126,7 +128,7 @@ export function PoliciesSettings({ environments }: { environments: { id: string;
               {policies.map((p) => {
                 const editable = canManage && !p.builtIn;
                 return (
-                  <div key={p.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
+                  <div key={p.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID, NARROW)}>
                     <div role="gridcell" className="flex min-w-0 items-center gap-2">
                       <button
                         type="button"

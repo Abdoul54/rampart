@@ -29,6 +29,7 @@ function SkeletonRows({
   columns = 4,
   label,
   gridClassName,
+  narrowColumns,
   className,
 }: {
   rows?: number
@@ -37,6 +38,8 @@ function SkeletonRows({
   label: string
   /** The real list's `grid-cols-[...]` template. Without it, columns share the width. */
   gridClassName?: string
+  /** Below md, only the first this many columns show (the list's phone columns: put their template in `gridClassName` too). */
+  narrowColumns?: number
   className?: string
 }) {
   return (
@@ -51,7 +54,7 @@ function SkeletonRows({
           )}
         >
           {Array.from({ length: columns }, (_, c) => (
-            <div key={c} className={cn("min-w-0", !gridClassName && "flex-1")}>
+            <div key={c} className={cn("min-w-0", !gridClassName && "flex-1", narrowColumns !== undefined && c >= narrowColumns && "max-md:hidden")}>
               <Skeleton style={{ width: `${WIDTHS[(r * 3 + c) % WIDTHS.length]}%` }} />
             </div>
           ))}

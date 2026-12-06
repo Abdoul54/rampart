@@ -3,7 +3,9 @@
 // overview's score dial says the score and grade, a first day says when the
 // trend starts instead of drawing an empty chart, and "What changed" doesn't
 // repeat the Posture list. A container added while the page is open shows up
-// in The Line without a reload, and a phone shows criticals in a chip. With a
+// in The Line without a reload, and the host counts follow containers started
+// or stopped at once (Docker events reach the page over the presence socket).
+// A phone shows criticals in a chip. With a
 // second environment, the home page is the fleet, and global pages sum the
 // counts and take the line and score from the worst environment, named.
 // Needs a fresh stack (--token, --docker-host): it starts nginx containers in
@@ -68,6 +70,21 @@ export default async function overview(run) {
   await visible(header.getByText("Critical", { exact: true }), "header: Critical, with its count");
   await sleep(500);
   await run.shot(page, "02-critical");
+
+  // Host counts follow Docker: a container started behind Rampart's back, or stopped
+  // through Rampart, shows in the overview at once (a container event), not at the
+  // next poll (10 s) or health check (30 s) -------------------------------------------
+  const runningLink = page.locator(`main a[href="/env/${envId}/containers?filter=running"]`).first();
+  const running = async () => Number((await runningLink.innerText()).replace(/\D/g, ""));
+  run.check(await until(async () => (await running()) === 2, 15_000, 250), `overview: 2 running (${await running()})`);
+  let t0 = Date.now();
+  run.docker("run", "-d", "-q", "--name", "third", IMAGE);
+  run.check(await until(async () => (await running()) === 3, 5_000, 100), `overview: a container started outside Rampart counts at once (${Date.now() - t0} ms)`);
+  const third = (await api("GET", `/environments/${envId}/containers`)).body.containers.find((c) => c.name === "third");
+  t0 = Date.now();
+  run.check((await api("POST", `/environments/${envId}/containers/${third.id}/stop`, {})).status === 200, "third stopped through Rampart");
+  run.check(await until(async () => (await running()) === 2, 5_000, 100), `overview: stopping it through Rampart counts at once (${Date.now() - t0} ms)`);
+  run.docker("rm", "-f", "third");
 
   // A phone: no line and no counts, but the criticals in a labelled chip ------------
   await page.setViewportSize({ width: 390, height: 844 });

@@ -15,6 +15,11 @@ export class StackJobs {
     this.#runner = new JobRunner<StackJobKind>(deps);
   }
 
+  /** A job in this environment started or finished (see JobRunner.onChange). */
+  set onChange(fn: (envId: string) => void) {
+    this.#runner.onChange = fn;
+  }
+
   isRunning(stackId: string): boolean {
     return this.#runner.isRunning(stackId);
   }
@@ -24,6 +29,7 @@ export class StackJobs {
   }
 
   start(
+    envId: string,
     stackId: string,
     kind: StackJobKind,
     startedBy: string | null,
@@ -34,7 +40,7 @@ export class StackJobs {
     return this.#runner.start({
       key: stackId,
       kind,
-      scope: "",
+      scope: envId,
       label: stackId,
       startedBy,
       busyMessage: "Another operation is already running on this stack",

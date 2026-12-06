@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ListKeys, SelectButton } from "@/components/bulk/bar";
 import { useBulk } from "@/components/bulk/provider";
 import { EmptyState } from "@/components/empty-state";
-import { isTypingTarget, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { isTypingTarget, type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
@@ -109,6 +109,9 @@ const columns = helper.columns([
 
 /** Column widths (grid template), in column order. */
 const GRID = "grid-cols-[9.5rem_minmax(8.5rem,1.2fr)_minmax(8.5rem,1.4fr)_minmax(6rem,7rem)_minmax(6rem,1fr)_7.5rem_4rem_5rem_2.5rem]";
+
+/** Phone (below md): state, name and CPU; the detail has the rest, and its actions. */
+const NARROW: NarrowColumns = { keep: ["state", "name", "cpu"], grid: "max-md:grid-cols-[6.5rem_minmax(0,1fr)_3.5rem]" };
 
 const emptyRows: Row[] = [];
 
@@ -224,6 +227,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
         columns={columns}
         data={data}
         grid={GRID}
+        narrow={NARROW}
         getRowId={(c) => c.id}
         groupOf={groupByStack ? stackOf : ungrouped}
         groups={groups}

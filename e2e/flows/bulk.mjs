@@ -8,7 +8,7 @@
 // phone are in bulk-lists.
 //
 // Needs a fresh stack (--token, --docker-host): it seeds the stack's own daemon.
-import { bulkHelpers, until } from "../lib.mjs";
+import { bulkHelpers, sleep, until } from "../lib.mjs";
 
 const IMAGE = "alpine:3.22";
 // Stops at once: PID 1 ignores SIGTERM unless it says what to do with it.
@@ -97,9 +97,16 @@ export default async function bulk(run) {
   await run.shot(admin, "03-stop-confirm");
   await admin.keyboard.press("Escape");
   run.check((await dialog(admin).count()) === 0 && (await selected(admin)).length === 8, "Escape closes the dialog and keeps the selection");
+  const otherTab = await admin.context().newPage();
+  await otherTab.goto(`${env}/volumes`);
+  await otherTab.getByRole("grid", { name: "Volumes" }).waitFor();
+  await sleep(1000);
   await stop.click();
   await dialog(admin).getByRole("button", { name: "Stop 6 containers" }).click();
-  run.check(await ok(admin.getByRole("button", { name: /^Activity: Stopping 6 containers/ }).waitFor({ timeout: 5000 })), "the Activity island shows it running");
+  const pill = (page) => page.getByRole("button", { name: /^Activity: Stopping 6 containers/ });
+  run.check(await ok(pill(admin).waitFor({ timeout: 5000 })), "the Activity island shows it running");
+  run.check(await ok(pill(otherTab).waitFor({ timeout: 3000 })), "and so does another tab, at once");
+  await otherTab.close();
   run.check((await selected(admin)).length === 0, "the selection is let go once it started");
   const slow = admin.getByRole("row").filter({ hasText: "job-slow" });
   run.check(await until(async () => (await slow.innerText()).includes("Stopping…"), 8000, 100), "a container on its way says Stopping…");
