@@ -3,8 +3,9 @@
 // overview's score dial says the score and grade, a first day says when the
 // trend starts instead of drawing an empty chart, and "What changed" doesn't
 // repeat the Posture list. A container added while the page is open shows up
-// in The Line without a reload. With a second environment, the home page is
-// the fleet, and global pages count every environment.
+// in The Line without a reload, and a phone shows criticals in a chip. With a
+// second environment, the home page is the fleet, and global pages sum the
+// counts and take the line and score from the worst environment, named.
 // Needs a fresh stack (--token, --docker-host): it starts nginx containers in
 // the stack's own daemon.
 import { sleep, until } from "../lib.mjs";
@@ -68,6 +69,14 @@ export default async function overview(run) {
   await sleep(500);
   await run.shot(page, "02-critical");
 
+  // A phone: no line and no counts, but the criticals in a labelled chip ------------
+  await page.setViewportSize({ width: 390, height: 844 });
+  const chip = header.getByRole("link", { name: /^Open findings/ }).filter({ hasText: "critical" });
+  await visible(chip, "phone: a labelled critical chip");
+  run.check(!(await page.getByTestId("the-line").isVisible()), "phone: The Line is hidden");
+  await run.shot(page, "02b-phone");
+  await page.setViewportSize({ width: 1360, height: 900 });
+
   // A global page counts every environment the user can read -------------------------
   await page.goto(`${base}/audit`);
   await visible(lineLink, "audit: The Line on a page outside an environment");
@@ -80,4 +89,20 @@ export default async function overview(run) {
   await visible(page.getByText("of 2 online", { exact: false }), "fleet: the summary counts both");
   await sleep(300);
   await run.shot(page, "03-fleet");
+
+  // Outside an environment, with two: summed counts, the worst one's line, named --
+  await page.goto(`${base}/audit`);
+  run.check(
+    await until(async () => /worst:/.test(await lineLink.innerText().catch(() => "")), 60_000, 1000),
+    "audit: names the worst environment",
+  );
+  const fleet = (await api("GET", "/fleet")).body.environments.filter((r) => r.score !== null);
+  const worst = [...fleet].sort((a, b) => a.score - b.score)[0];
+  const globalLabel = (await lineLink.getAttribute("aria-label")) ?? "";
+  run.check(globalLabel.includes(`Worst: ${worst.name}, score ${worst.score}`), `audit: the worst one's score (${globalLabel})`);
+  const sum = (s) => fleet.reduce((n, r) => n + r.openFindings[s], 0);
+  run.check(globalLabel.includes(`${sum("critical")} critical`), "audit: the counts are summed over both environments");
+  const globalLength = Math.max(...(await lineStops()));
+  run.check(Math.abs(globalLength - (100 - worst.score) / 100) < 0.02, `audit: The Line is the worst one's distance to 100 (${globalLength.toFixed(3)})`);
+  await run.shot(page, "04-global");
 }

@@ -6,7 +6,8 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ### Added
 
-- The Line: every page header shows the open findings, with their counts after the title and a thin line along its bottom edge. The line's length is the distance to a perfect score, split by severity, so fixing a finding shortens its segment. It covers the current environment, or every environment you can read on pages outside one (audit, settings), and it updates without a reload.
+- The Line: every page header shows the open findings, with their counts after the title and a thin line along its bottom edge. The line's length is the distance to a perfect score, split by severity, so fixing a finding shortens its segment. On pages outside an environment (audit, settings) the counts are summed over every environment you can read, and the line and score are the worst environment's, named ("worst: prod-vps"). It updates without a reload. On narrow screens the line is hidden and a labelled chip shows the criticals, when there are any.
+- Reconnecting: when the API can't be reached (a restart, a crash, the network), a calm "Reconnecting to Rampart…" strip appears at the top of the page. Requests pause instead of failing, so there are no error toasts or failed requests piling up, a link clicked meanwhile opens once Rampart is back, and the strip goes away on its own. A small presence WebSocket (`/ws/presence`, one per tab, signed-in users only) tells the page at once when the API goes away.
 - Score dial: the overview shows the score as a half-ring next to the grade. It sweeps in when the page opens, and summary numbers (the score, the counts in the header, the summary strip, the fleet summary) roll to their new value when they change.
 - The fleet view's rows show each environment's line next to its open findings.
 

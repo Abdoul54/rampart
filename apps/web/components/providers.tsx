@@ -20,6 +20,11 @@ export function Providers({ me, children }: { me: Me; children: React.ReactNode 
             retry: 1,
             refetchIntervalInBackground: false,
           },
+          // Queries pause while the API is unreachable and resume after
+          // (lib/connection.ts). A mutation is something the user just asked
+          // for: it runs, and while reconnecting fails at once with a plain
+          // "try again" instead of firing minutes later.
+          mutations: { networkMode: "always" },
         },
       }),
   );

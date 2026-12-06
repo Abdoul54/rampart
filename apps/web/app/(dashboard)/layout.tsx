@@ -1,6 +1,7 @@
 import { Providers } from "@/components/providers";
 import { PausedChannelsBanner } from "@/components/shell/paused-channels-banner";
 import { QuickTryBanner } from "@/components/shell/quick-try-banner";
+import { ConnectionWatch, ReconnectingStrip } from "@/components/shell/reconnecting";
 import { RouteTransition } from "@/components/shell/route-transition";
 import { Sidebar } from "@/components/shell/sidebar";
 import { TwoFactorBanner, TwoFactorRequired } from "@/components/shell/two-factor-gate";
@@ -24,12 +25,14 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
       <div className="flex h-dvh overflow-hidden">
         <Sidebar me={me} environments={environments} />
         <main className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-panel">
+          <ReconnectingStrip />
           <QuickTryBanner />
           <TwoFactorBanner />
           <PausedChannelsBanner />
           <RouteTransition>{children}</RouteTransition>
         </main>
       </div>
+      <ConnectionWatch />
     </Providers>
   );
 }

@@ -146,6 +146,10 @@ describe("deny by default: every route is guarded", () => {
     // One-time invite/reset links: the token is the credential (rate limited per IP).
     "POST /api/links/preview",
     "POST /api/links/accept",
+    // Presence (one per tab): carries no data. Without a session it opens only to
+    // close with session_revoked, because a refused upgrade (401) looks like an
+    // outage to the browser and the tab would show "Reconnecting" forever.
+    "GET /ws/presence",
     "GET /api/auth/*", // Better Auth: authenticates itself
     "POST /api/auth/*",
     "ALL /api/*", // 404 for unknown API paths (+ API-wide middleware)

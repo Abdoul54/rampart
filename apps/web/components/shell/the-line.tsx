@@ -14,10 +14,14 @@ import { useCan } from "@/lib/permissions";
 import { postureQuery, SEVERITY_BG, SEVERITY_LABEL, SEVERITY_TEXT } from "@/lib/posture";
 
 interface LineData {
+  /** The counts shown: this environment's, or summed over every readable one. */
   counts: SeverityCounts;
-  score: number;
+  /** What the line's length and split come from: this environment, or the worst one. */
+  line: { counts: SeverityCounts; score: number };
   /** Said to screen readers: "in this environment", "in 3 environments". */
   scope: string;
+  /** Outside an environment, with two or more: the one with the lowest score. */
+  worst: string | null;
   href: string;
 }
 
@@ -26,8 +30,10 @@ const MIN_SEGMENT = 0.006;
 
 /**
  * What The Line shows: the current environment's open findings, or on pages
- * outside an environment (audit, settings) those of every environment the
- * user can read. Nothing until there is a score to show.
+ * outside an environment (audit, settings) the counts summed over every
+ * environment the user can read, with the line and score of the worst one
+ * (lowest score; most criticals on a tie), named. A mean would hide the one
+ * that needs attention. Nothing until there is a score to show.
  */
 function useLineData(): LineData | null {
   const { envId } = useParams<{ envId?: string }>();
@@ -38,17 +44,18 @@ function useLineData(): LineData | null {
   if (envId) {
     const d = canPosture ? posture.data : undefined;
     if (!d?.evaluatedAt) return null;
-    return { counts: d.counts, score: d.score, scope: "in this environment", href: `/env/${envId}/posture` };
+    return { counts: d.counts, line: { counts: d.counts, score: d.score }, scope: "in this environment", worst: null, href: `/env/${envId}/posture` };
   }
-  const rows = (fleet.data ?? []).filter((r) => r.openFindings && r.score !== null);
-  if (!rows.length) return null;
+  const rows = (fleet.data ?? []).flatMap((r) => (r.openFindings && r.score !== null ? [{ ...r, openFindings: r.openFindings, score: r.score }] : []));
+  const worst = [...rows].sort((a, b) => a.score - b.score || b.openFindings.critical - a.openFindings.critical)[0];
+  if (!worst) return null;
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
-  for (const r of rows) for (const s of FINDING_SEVERITIES) counts[s] += r.openFindings?.[s] ?? 0;
-  const score = Math.round(rows.reduce((n, r) => n + (r.score ?? 0), 0) / rows.length);
+  for (const r of rows) for (const s of FINDING_SEVERITIES) counts[s] += r.openFindings[s];
   return {
     counts,
-    score,
+    line: { counts: worst.openFindings, score: worst.score },
     scope: rows.length === 1 ? "in this environment" : `in ${rows.length} environments`,
+    worst: rows.length >= 2 ? worst.name : null,
     href: "/",
   };
 }
@@ -75,19 +82,21 @@ export function lineStops(counts: SeverityCounts, score: number): Record<Finding
 /**
  * The Line ("Hold the line"): a 2px strip along the bottom edge of the page
  * header, the open findings by severity, with their counts next to the title
- * so the colour never stands alone. When a finding is fixed its segment
+ * so the colour never stands alone. Below `md` both are hidden and a labelled
+ * chip shows the criticals, when there are any. When a finding is fixed its segment
  * shrinks with a spring; appearing with the page, it is simply there (it is
  * on every page, so it never animates in).
  */
 export function TheLine() {
   const data = useLineData();
   if (!data) return null;
-  const { counts, score, scope, href } = data;
+  const { counts, line, scope, worst, href } = data;
   const present = FINDING_SEVERITIES.filter((s) => counts[s] > 0);
-  const stops = lineStops(counts, score);
-  const spoken = present.length
-    ? `Open findings ${scope}: ${present.map((s) => `${counts[s]} ${s}`).join(", ")}. Score ${score}.`
-    : `No open findings ${scope}.`;
+  const stops = lineStops(line.counts, line.score);
+  const spoken =
+    (present.length
+      ? `Open findings ${scope}: ${present.map((s) => `${counts[s]} ${s}`).join(", ")}.`
+      : `No open findings ${scope}.`) + (worst ? ` Worst: ${worst}, score ${line.score}.` : ` Score ${line.score}.`);
 
   return (
     <>
@@ -107,7 +116,24 @@ export function TheLine() {
             </span>
           ))
         )}
+        {worst && (
+          <span>
+            · worst: <span className="font-mono text-foreground">{worst}</span>
+          </span>
+        )}
       </Link>
+      {/* Narrow screens: no line and no counts, but criticals still show, labelled. */}
+      {counts.critical > 0 && (
+        <Link
+          href={href}
+          aria-label={`${spoken} Open the findings.`}
+          className="ml-1 inline-flex h-5 shrink-0 items-center gap-1.5 rounded-sm border border-border-strong px-1.5 text-xs focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
+        >
+          <RollingNumber value={counts.critical} className="font-medium text-foreground" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-severity-critical" />
+          <span className="text-severity-critical">critical</span>
+        </Link>
+      )}
       <span aria-hidden="true" data-testid="the-line" className="pointer-events-none absolute inset-x-0 -bottom-px hidden h-0.5 overflow-hidden md:block">
         {/* Widest first: each severity covers the one after it up to its own stop. */}
         {[...FINDING_SEVERITIES].reverse().map((s) => (

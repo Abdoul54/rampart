@@ -25,13 +25,13 @@ import type { ImageService } from "../../modules/images/service.ts";
 import type { JobEvent, JobSubscription } from "../jobs.ts";
 import type { StackService } from "../../modules/stacks/service.ts";
 import type { AppEnv } from "../context.ts";
-import { errors } from "../errors.ts";
+import { AppError, errors } from "../errors.ts";
 import { rateLimit } from "../rate-limit.ts";
 import { requirePermission } from "../rbac.ts";
 import { validate } from "../validate.ts";
 import type { OriginPolicy } from "../origin.ts";
 import { requireTrustedOrigin, requireUpgrade, socketCap } from "./guards.ts";
-import type { SocketRegistry } from "./registry.ts";
+import { SOCKET_CAPS, type SocketRegistry } from "./registry.ts";
 
 type UpgradeWebSocket = ReturnType<typeof createNodeWebSocket>["upgradeWebSocket"];
 
@@ -146,6 +146,23 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
     },
   );
 
+  // Presence (any signed-in user; see presenceHandler). The per-user cap
+  // applies only with a session: without one the socket closes itself.
+  app.get(
+    "/ws/presence",
+    requireUpgrade,
+    requireTrustedOrigin(deps.origins),
+    connectLimit,
+    createMiddleware<AppEnv>(async (c, next) => {
+      const user = c.get("user");
+      if (user && sockets.count(user.id, "presence") >= SOCKET_CAPS.presence) {
+        throw new AppError(429, "rate_limited", `Too many open tabs (max ${SOCKET_CAPS.presence})`);
+      }
+      await next();
+    }),
+    (c, next) => upgradeWebSocket(() => presenceHandler(c as Context<AppEnv>, deps))(c as never, next),
+  );
+
   // Output of an image pull (same audience as starting one). Only jobs of this environment.
   app.get(
     "/ws/environments/:envId/images/pulls/:jobId/output",
@@ -163,6 +180,41 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
       return upgradeWebSocket(() => jobOutputHandler(c as Context<AppEnv>, deps, envId, "images:pull", subscribe))(c as never, next);
     },
   );
+}
+
+/** How often a presence socket says it's alive: under the usual 60 s idle timeout of reverse proxies. */
+export const PRESENCE_PING_MS = 25_000;
+
+/**
+ * Presence: one socket per open tab, carrying nothing but a ping. When this
+ * process goes away (restart, crash, network) the browser sees it close at
+ * once, pauses its requests instead of collecting errors, and reconnects here
+ * to learn that the API is back. Without a session it opens and closes at
+ * once with session_revoked: a refused upgrade would look like an outage.
+ */
+function presenceHandler(c: Context<AppEnv>, deps: SocketRouteDeps) {
+  const user = c.get("user");
+  const session = c.get("session");
+  let unregister = () => {};
+  let timer: NodeJS.Timeout | undefined;
+  return {
+    onOpen: (_event: Event, ws: { send(d: string): void; close(code?: number, reason?: string): void }) => {
+      if (!user || !session) return ws.close(WS_CLOSE.sessionRevoked, "session_revoked");
+      unregister = deps.sockets.add({
+        id: randomUUID(),
+        kind: "presence",
+        userId: user.id,
+        sessionId: session.id,
+        close: (code, reason) => ws.close(code, reason),
+      });
+      timer = setInterval(() => ws.send('{"type":"ping"}'), PRESENCE_PING_MS);
+      timer.unref();
+    },
+    onClose: () => {
+      clearInterval(timer);
+      unregister();
+    },
+  };
 }
 
 /** Job output: backlog first, then live lines in batches; closes when the job finishes. */

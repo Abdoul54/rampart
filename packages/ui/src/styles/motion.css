@@ -154,6 +154,19 @@
     animation: chart-reveal var(--duration-slow) var(--ease-out) both;
   }
 
+  /*
+   * A status dot that pulses: only for "restarting" (a container, or Rampart
+   * itself while it reconnects), because the pulse means "this is changing".
+   */
+  .status-pulse {
+    animation: status-pulse 1.6s ease-in-out infinite;
+  }
+
+  /* The reconnecting strip fades in; it leaves at once, when Rampart is back. */
+  .reconnecting-strip {
+    animation: fade-in var(--duration-base) var(--ease-out) both;
+  }
+
   /* Opened by keyboard 100+ times a day (the command palette): no motion at all. */
   [data-motion="none"] {
     transition-duration: 0ms !important;
@@ -202,6 +215,12 @@
   }
 }
 
+@keyframes status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -240,6 +259,9 @@
   }
   .chart-reveal {
     animation-name: fade-out;
+  }
+  .status-pulse {
+    animation: none;
   }
 }
 
