@@ -153,11 +153,17 @@ scanner.onFindingsChanged = (envIds) => {
 images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
 
 const sockets = new SocketRegistry({ db });
+// Open pages refetch at once when containers change (overview counts, lists), whoever changed them.
+evaluator.onContainersChanged = (envId) => sockets.notify({ type: "containers", envId }, "containers:read");
+// …and the Activity island sees a deploy or a pull the moment it starts, whoever started it.
+stacks.jobs.onChange = (envId) => sockets.notify({ type: "jobs", envId }, "stacks:read");
+images.jobs.onChange = (envId) => sockets.notify({ type: "jobs", envId }, "images:pull");
 const { settings, access, users, notices } = createUserManagement({ db, auth, authEvents, sockets });
 users.startSweeper();
 
 // Bulk actions check the user's permission again before each item.
 const bulk = new BulkService({ db, environments, containers, images, volumes, networks, access });
+bulk.jobs.onChange = (envId) => sockets.notify({ type: "jobs", envId }, "containers:read");
 
 // Daily posture snapshots (written after the first evaluation of each UTC day), fleet, what changed, checklist.
 const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, notices });

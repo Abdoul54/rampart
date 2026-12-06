@@ -5,6 +5,7 @@ import type { Finding, FindingSeverity, FindingStatus, Grade, PostureSummary, Sc
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { Skeleton, SkeletonRows } from "@rampart/ui/components/skeleton";
 import { cn } from "@rampart/ui/lib/utils";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -22,9 +23,9 @@ export function SeverityLabel({ severity, className }: { severity: FindingSeveri
   );
 }
 
-export function StatusLabel({ status, until }: { status: FindingStatus; until?: string | null }) {
+export function StatusLabel({ status, until, className }: { status: FindingStatus; until?: string | null; className?: string }) {
   return (
-    <span className={cn("text-xs", status === "open" ? "text-foreground" : status === "fixed" ? "text-status-running" : "text-muted-foreground")}>
+    <span className={cn("text-xs", className, status === "open" ? "text-foreground" : status === "fixed" ? "text-status-running" : "text-muted-foreground")}>
       {STATUS_LABEL[status]}
       {status === "accepted" && until && (
         <span className="text-muted-foreground">
@@ -177,6 +178,28 @@ export function HowCalculated({ summary }: { summary?: PostureSummary }) {
   );
 }
 
+/** FindingRows' columns. Phone (below md): severity and title; the sheet has the rest. */
+export function findingRowsGrid(showSubject: boolean) {
+  return cn(
+    showSubject ? "grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1fr)_7rem_6rem]" : "grid-cols-[5.5rem_minmax(0,2fr)_7rem_6rem]",
+    "max-md:grid-cols-[5rem_minmax(0,1fr)]",
+  );
+}
+
+/** ScoreLine and FindingRows while the findings load. */
+export function FindingRowsSkeleton({ showSubject, label }: { showSubject: boolean; label: string }) {
+  return (
+    <div>
+      <div aria-hidden="true" className="flex h-11 items-center gap-4 border-b border-border px-4">
+        <Skeleton className="w-24" />
+        <Skeleton className="w-24" />
+        <Skeleton className="w-32 max-md:hidden" />
+      </div>
+      <SkeletonRows label={label} rows={3} columns={showSubject ? 5 : 4} gridClassName={findingRowsGrid(showSubject)} narrowColumns={2} />
+    </div>
+  );
+}
+
 /** Dense 40px rows of findings: severity, rule, subject, status, since. */
 export function FindingRows({
   findings,
@@ -199,20 +222,20 @@ export function FindingRows({
             onClick={() => onOpen(f)}
             className={cn(
               "grid h-10 touch:h-11 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
-              showSubject ? "grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1fr)_7rem_6rem]" : "grid-cols-[5.5rem_minmax(0,2fr)_7rem_6rem]",
+              findingRowsGrid(showSubject),
             )}
           >
             <SeverityLabel severity={f.severity} />
             <span className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 font-mono text-xs text-muted-foreground">{f.ruleId}</span>
+              <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{f.ruleId}</span>
               <span className="truncate text-foreground">{f.title}</span>
-              {f.violatesPolicy && <span className="shrink-0 text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
-              {f.exception && <span className="shrink-0 text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
-              {f.awaitingScan && <span className="shrink-0 text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
+              {f.violatesPolicy && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
+              {f.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
+              {f.awaitingScan && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
             </span>
-            {showSubject && <span className="truncate font-mono text-xs text-muted-foreground">{f.subject}</span>}
-            <StatusLabel status={f.status} />
-            <span className="text-xs text-muted-foreground">
+            {showSubject && <span className="truncate font-mono text-xs text-muted-foreground max-md:hidden">{f.subject}</span>}
+            <StatusLabel status={f.status} className="max-md:hidden" />
+            <span className="text-xs text-muted-foreground max-md:hidden">
               <RelativeTime iso={f.statusChangedAt} />
             </span>
           </button>

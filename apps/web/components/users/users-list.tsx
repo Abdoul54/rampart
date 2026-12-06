@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SelectButton } from "@/components/bulk/bar";
 import { EmptyState } from "@/components/empty-state";
-import { ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { dashboardKeys } from "@/lib/dashboard";
@@ -85,6 +85,8 @@ const columns = col.columns([
 ]);
 
 const GRID = "grid-cols-[minmax(9rem,1fr)_minmax(12rem,1.3fr)_minmax(10rem,1.5fr)_4.5rem_7rem_7.5rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["name", "roles", "status"], grid: "max-md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_5rem]" };
 
 const REQUIRE_2FA_ITEMS = REQUIRE_2FA.map((value) => ({ value, label: REQUIRE_2FA_LABEL[value] }));
 /** What the change means for people, said once it's saved. */
@@ -185,6 +187,7 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
         columns={columns}
         data={users}
         grid={GRID}
+        narrow={NARROW}
         getRowId={(u) => u.id}
         groupOf={groupOf}
         groups={GROUPS}

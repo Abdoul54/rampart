@@ -31,6 +31,22 @@ export function resourceColumns<T extends RowData>() {
   return createColumnHelper<ResourceFeatures, T>();
 }
 
+/**
+ * The columns a list keeps on a phone (below md): status, name and one key
+ * value, so the main information needs no sideways swipe. Tapping a row opens
+ * the detail, which has the rest. `grid` is the phone template
+ * (`max-md:grid-cols-[...]`), for the kept columns in column order.
+ */
+export interface NarrowColumns {
+  keep: readonly string[];
+  grid: string;
+}
+
+/** Hides a column below md when the list's phone set doesn't keep it. */
+export function narrowHidden(narrow: NarrowColumns | undefined, columnId: string) {
+  return narrow && !narrow.keep.includes(columnId) ? "max-md:hidden" : undefined;
+}
+
 export function isTypingTarget(target: EventTarget | null) {
   return Boolean(
     (target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]"),
@@ -73,6 +89,7 @@ export function ResourceTable<T extends RowData>({
   onOpen,
   initialSorting,
   empty,
+  narrow,
   resetKey,
   selection,
   nameOf,
@@ -91,6 +108,8 @@ export function ResourceTable<T extends RowData>({
   initialSorting: SortingState;
   /** Shown when there are no rows: an EmptyState (what the list is, and the one action that fills it). */
   empty: React.ReactNode;
+  /** The phone columns (below md); without it, every column shows and the list scrolls sideways in its box. */
+  narrow?: NarrowColumns;
   /** The cursor goes back to the first row when this changes (e.g. the search). */
   resetKey?: string;
   /** Leave out when the user can't do anything with a selection. */
@@ -203,7 +222,7 @@ export function ResourceTable<T extends RowData>({
         <div className="min-w-fit">
           <div
             role="row"
-            className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid, pad)}
+            className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid, narrow?.grid, pad)}
           >
             {selection && (
               <div role="columnheader" className={pickCell}>
@@ -214,7 +233,7 @@ export function ResourceTable<T extends RowData>({
               const sortable = header.column.getCanSort();
               const dir = header.column.getIsSorted();
               return (
-                <div key={header.id} role="columnheader" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
+                <div key={header.id} role="columnheader" className={narrowHidden(narrow, header.column.id)} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
                   {sortable ? (
                     <button type="button" onClick={header.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-foreground">
                       <table.FlexRender header={header} />
@@ -263,6 +282,7 @@ export function ResourceTable<T extends RowData>({
                     className={cn(
                       "relative grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                       grid,
+                      narrow?.grid,
                       pad,
                       enter.className,
                       selected ? "bg-primary-subtle" : "hover:bg-group-header/60",
@@ -275,7 +295,7 @@ export function ResourceTable<T extends RowData>({
                       </div>
                     )}
                     {row.getAllCells().map((cell) => (
-                      <div key={cell.id} role="gridcell" data-column={cell.column.id} className="flex min-w-0 items-center">
+                      <div key={cell.id} role="gridcell" data-column={cell.column.id} className={cn("flex min-w-0 items-center", narrowHidden(narrow, cell.column.id))}>
                         <table.FlexRender cell={cell} />
                       </div>
                     ))}

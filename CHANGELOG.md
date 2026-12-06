@@ -14,12 +14,17 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - **Require 2FA** on the Users page has three choices: **Off**, **Admins only** and **Everyone**. Whoever it applies to gets 72 hours to set it up, as before, and switching from Admins only to Everyone doesn't restart the time admins already have. Every change is in the audit log with the values before and after.
 - **Select several rows and act on them at once** in the lists of containers (start, stop, restart, remove), images, volumes and networks (remove), posture findings (accept the risk, with one reason and expiry) and users (disable). Checkboxes, `Shift` for a range, `x`, ⌘A / Ctrl+A and `Esc`; on a phone, a select mode. Docker actions run in the background, four at a time, with progress in the Activity pill and a result for every item. Removing and disabling list every name and take a typed word. Rampart's own containers and an environment's own agent are always left alone. Each item has its own row in the audit log, next to one for the request and one for the summary. See "Acting on several items at once" in the README.
 - "Turn on two-factor" on the getting-started checklist, and a note on the account page. Each user can dismiss them separately. Once dismissed, or once 2FA is on, they don't come back, on any device.
+- **Live updates:** when containers change in an environment (started, stopped, created or removed, through Rampart or not), or a deploy, a pull or a bulk action starts or ends, open pages hear about it at once and refetch. The overview's container counts come from the live container list, not the last health check, so they never say "0 running" just after containers started. The message only says what changed, never the data, and goes only to users who can read that environment.
+- On a phone, lists show what tells their rows apart and nothing more: status, name and one key value (state and CPU for containers, severity and subject for findings, actor, action and outcome for the audit log, and so on). Tapping a row opens its page or panel, which has the rest, so nothing needs a sideways swipe.
 
 ### Changed
 
 - **New installs no longer require 2FA for admins:** no banner, and nobody is blocked for not having it.
 - In the lists, violet now marks selected rows. The row the keyboard is on (`j`/`k`) has a neutral outline instead.
 - The users list has sortable columns, and `j`/`k` and `Enter` like the other lists.
+- Detail pages: the tab strip stays at the top while the page scrolls, and on a narrow screen it scrolls sideways instead of running off the edge. Names of environment variables, labels and options are monospace.
+- Loading inside detail pages, panels and dialogs shows the shape of what's coming instead of a spinner. The placeholders now also show on panels and dialogs, where they were the same colour as the background.
+- On a phone, the finding, CVE and audit entry panels take the whole screen, and an unhealthy or starting container shows its health in place of its state so it fits its column.
 
 ### Fixed
 

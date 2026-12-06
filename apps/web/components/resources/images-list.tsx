@@ -18,7 +18,7 @@ import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { IMAGES, RemoveBar } from "./remove-bar";
 import { PullDialog } from "./pull-dialog";
-import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { type NarrowColumns, isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Dangling"] as const;
@@ -80,6 +80,8 @@ const columns = col.columns([
 ]);
 
 const GRID = "grid-cols-[minmax(12rem,2fr)_7.5rem_6rem_7rem_8rem]";
+/** Phone (below md): what tells rows apart; the detail has the rest. */
+const NARROW: NarrowColumns = { keep: ["name", "size"], grid: "max-md:grid-cols-[minmax(0,1fr)_5rem]" };
 
 export function ImagesList({ envId, envName, initial }: { envId: string; envName: string; initial: ImageSummary[] }) {
   const router = useRouter();
@@ -227,6 +229,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         columns={columns}
         data={data}
         grid={GRID}
+        narrow={NARROW}
         getRowId={(i) => i.id}
         selection={selection}
         nameOf={(i) => imageDisplayName(i)}

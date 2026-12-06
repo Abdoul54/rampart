@@ -4,13 +4,13 @@ import type { ImagePruneMode } from "@rampart/shared";
 import { Checkbox } from "@rampart/ui/components/checkbox";
 import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
 import { Field, FieldLabel } from "@rampart/ui/components/field";
-import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { formatSize, KIND_LABEL, prunePreviewQuery, type ResourceKind, resourceApi, resourceKeys } from "@/lib/resources";
+import { ListSkeleton } from "@/components/skeletons";
 
 const DESCRIPTION: Record<ResourceKind, string> = {
   images: "Removes images no container uses. Docker has no undo; they can be pulled again.",
@@ -103,11 +103,7 @@ export function PruneDialog({
             )}
           </div>
           <div className="max-h-48 overflow-auto py-1" role="list" aria-label={`${label.many} to remove`}>
-            {isPending && (
-              <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-                <Spinner /> Checking what&apos;s unused…
-              </div>
-            )}
+            {isPending && <ListSkeleton label="Checking what's unused" rows={3} columns={2} grid="grid-cols-[minmax(0,1fr)_4rem]" className="py-0.5 [&>div]:py-1" />}
             {error && (
               <p className="px-3 py-2 text-xs text-severity-critical">
                 {error instanceof ApiRequestError ? error.message : "Couldn't compute the preview"}
