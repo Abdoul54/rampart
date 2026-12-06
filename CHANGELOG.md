@@ -25,6 +25,10 @@ The interface moves, explains itself and keeps what went wrong.
 - Inter uses its optical-size axis, and letter spacing is set per text size.
 - `stacks.job_finished` audit rows for operations cut short by a restart now give their duration up to the last saved output.
 
+### Security
+
+- Dependabot's 27 alerts on the repository (1 critical, 21 high) are all in lint and build tooling. None of those packages ships in the image, and the image's npm packages have no known vulnerabilities. Fixed: eslint 10.16.0, cross-spawn 7.1.2, tar 8.0.2 (build-time file tracing) and esbuild 0.25.12 (a loader drizzle-kit never runs), the last three through scoped pnpm overrides. One low (minimatch 11.0.9, dev only) stays open until its fix is 7 days old. [Dependency alerts vs image scan results](docs/security/dependency-alerts.md) explains what each report covers.
+
 ## 0.4.0 (2026-12-05)
 
 Notifications: hear about what matters without watching the dashboard.

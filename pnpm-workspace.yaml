@@ -20,7 +20,21 @@ minimumReleaseAge: 10080
 trustPolicy: no-downgrade
 # Deliberate, version-pinned exceptions. Each entry must say why; remove it once
 # the version is older than the window.
-minimumReleaseAgeExclude:
-  # Security release (TrieRouter __proto__ method, mount path guard). Downgrading
-  # to satisfy the age rule would reintroduce the vulnerabilities.
-  - hono@4.13.23
+# (hono@4.13.23, the last entry, aged past the window on 2026-12-03 and was removed.)
+minimumReleaseAgeExclude: []
+
+# Security fixes for transitive dependencies whose parents haven't moved yet.
+# None of these packages ship in the image (dev/build tooling only); see
+# docs/security/dependency-alerts.md. Remove an entry once its parent's own
+# range resolves to a fixed version.
+overrides:
+  # eslint 10.16 still allows ^7.0.6; 7.1.1+ fixes the Windows command/argument
+  # injections (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).
+  "cross-spawn@<7.1.1": "7.1.2"
+  # @vercel/nft (build-time file tracing) -> @mapbox/node-pre-gyp asks for tar ^7,
+  # which has 20 advisories fixed only in 8.x. node-pre-gyp loads tar only in its
+  # install/package commands, which nft never runs; tar 8 keeps a CommonJS build.
+  "@mapbox/node-pre-gyp>tar": "8.0.2"
+  # drizzle-kit 0.31 declares the deprecated @esbuild-kit loader (esbuild ~0.18,
+  # GHSA-67mh-4wv8-2f99) without loading it; point it at drizzle-kit's own esbuild.
+  "@esbuild-kit/core-utils>esbuild": "0.25.12"

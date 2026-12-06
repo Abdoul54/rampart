@@ -16,7 +16,7 @@
     "@rampart/eslint-config": "workspace:*",
     "@rampart/typescript-config": "workspace:*",
     "@types/node": "26.4.1",
-    "eslint": "10.9.1",
+    "eslint": "10.16.0",
     "typescript": "7.0.2",
     "vitest": "5.1.1"
   },
