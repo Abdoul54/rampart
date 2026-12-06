@@ -17,6 +17,7 @@ import {
   vulnApi,
   vulnKeys,
 } from "@/lib/vulnerabilities";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const DB_STATE: Record<TrivyDbStatus["state"], string> = {
   ok: "Ready",
@@ -127,9 +128,7 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
       </PageHeader>
       <div className="flex-1 overflow-y-auto">
         {isPending ? (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Loading…
-          </div>
+          <SkeletonRows label="Loading the scanner's status" rows={6} columns={2} />
         ) : error || !data ? (
           <p className="px-4 py-6 text-sm text-severity-critical">
             Couldn&apos;t load the scanner status.

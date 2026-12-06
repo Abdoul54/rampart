@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCan, useMe } from "@/lib/permissions";
 import { pullsQuery } from "@/lib/resources";
-import { stacksQuery } from "@/lib/stacks";
+import { jobLogHref, stacksQuery } from "@/lib/stacks";
 import { scannerStatusQuery } from "@/lib/vulnerabilities";
 
 /**
@@ -83,7 +83,8 @@ function stackActivity(envId: string, s: StackSummary, state: ActivityState): Ac
     verb: (state === "running" ? RUNNING_VERB : state === "succeeded" ? DONE_VERB : FAILED_VERB)[job.kind],
     target: s.name,
     detail: state === "failed" ? job.error : job.startedBy ? `by ${job.startedBy}` : null,
-    href: `/env/${envId}/stacks/${s.id}?tab=output`,
+    // Finished: its kept log (it stays readable after the island folds away).
+    href: state === "running" ? `/env/${envId}/stacks/${s.id}?tab=output` : jobLogHref(envId, s.id, job.id),
     output: { path: `/ws/environments/${envId}/stacks/${s.id}/output`, label: `Output of ${s.name}` },
   };
 }
@@ -122,7 +123,8 @@ function dbActivity(db: ScannerStatus["db"]): Activity | null {
 
 const anyRunning = (jobs: { status: JobStatus }[] | undefined) => Boolean(jobs?.some((j) => j.status === "running"));
 
-export function useActivities(envId: string | null) {
+/** `hold`: the panel is open, so nothing folds away while someone reads it. */
+export function useActivities(envId: string | null, { hold = false }: { hold?: boolean } = {}) {
   const me = useMe();
   const canPull = useCan("images:pull", envId);
   const canStacks = useCan("stacks:read", envId);
@@ -162,6 +164,8 @@ export function useActivities(envId: string | null) {
   // What finished since the last poll: shown briefly with its outcome. Only
   // work seen running in this tab counts, so a page load never replays old jobs.
   const [recent, setRecent] = useState<(Activity & { until: number })[]>([]);
+  const holding = useRef(hold);
+  holding.current = hold;
   const seen = useRef(new Map<string, Activity>());
   useEffect(() => {
     if (!envId) return;
@@ -175,16 +179,28 @@ export function useActivities(envId: string | null) {
       if (done) finished.push({ ...done, until: now + (done.state === "failed" ? SHOW_FAILED_MS : SHOW_DONE_MS) });
     }
     for (const a of running) seen.current.set(a.key, a);
-    if (finished.length) setRecent((r) => [...finished, ...r.filter((x) => x.until > now)]);
+    // While held, what's showing stays, even past its time.
+    if (finished.length) setRecent((r) => [...finished, ...r.filter((x) => holding.current || x.until > now)]);
   }, [envId, running, pulls.data, stacks.data, scanner.data]);
 
-  // Fold finished items away when their time is up.
+  // Fold finished items away when their time is up; not while held, and a
+  // moment's grace after (closing the panel doesn't make things vanish at once).
+  const held = useRef(hold);
   useEffect(() => {
-    if (!recent.length) return;
+    const released = held.current && !hold;
+    held.current = hold;
+    if (!recent.length || hold) return;
+    if (released) {
+      const grace = Date.now() + 2_000;
+      if (recent.some((r) => r.until < grace)) {
+        setRecent((r) => r.map((x) => ({ ...x, until: Math.max(x.until, grace) })));
+        return;
+      }
+    }
     const next = Math.min(...recent.map((r) => r.until));
     const t = setTimeout(() => setRecent((r) => r.filter((x) => x.until > Date.now())), Math.max(0, next - Date.now()));
     return () => clearTimeout(t);
-  }, [recent]);
+  }, [recent, hold]);
 
   // Switching environment: nothing carries over.
   useEffect(() => {

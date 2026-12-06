@@ -10,13 +10,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@rampart/ui/components/dropdown-menu";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
 import { Input } from "@rampart/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DownloadIcon, ShieldCheckIcon, XIcon } from "lucide-react";
+import { DownloadIcon, ScrollTextIcon, ShieldCheckIcon, XIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -32,8 +31,10 @@ import {
   OUTCOME_LABEL,
   verifyAudit,
 } from "@/lib/audit";
-import { AuditEntryRow, AuditHeaderRow } from "./entry-row";
+import { AUDIT_GRID, AuditEntryRow, AuditHeaderRow } from "./entry-row";
 import { AuditEntrySheet } from "./entry-sheet";
+import { EmptyState } from "@/components/empty-state";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const ANY = "__any__";
 
@@ -247,20 +248,24 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Audit log">
         <AuditHeaderRow />
-        {isPending && (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Loading…
-          </div>
-        )}
+        {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={AUDIT_GRID} />}
         {error && <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load the audit log.</p>}
-        {!isPending && entries.length === 0 && (
-          <Empty className="py-16">
-            <EmptyHeader>
-              <EmptyTitle>No entries</EmptyTitle>
-              <EmptyDescription>{hasFilters ? "Nothing matches these filters." : "Nothing has been recorded yet."}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
+        {!isPending &&
+          !error &&
+          entries.length === 0 &&
+          (hasFilters ? (
+            <EmptyState
+              title="No entries match"
+              description="Nothing recorded matches these filters. The log keeps everything, so widen the dates or drop a filter."
+              action={{ label: "Clear filters", onClick: () => router.replace(pathname, { scroll: false }) }}
+            />
+          ) : (
+            <EmptyState
+              icon={<ScrollTextIcon />}
+              title="Nothing recorded yet"
+              description="Every change anyone makes (sign-ins, deploys, stops, accepted risks, setting changes) is recorded here, append-only and hash-chained, so it can't be quietly edited."
+            />
+          ))}
         {entries.map((e) => (
           <AuditEntryRow key={e.id} entry={e} onOpen={setOpen} active={open?.id === e.id} />
         ))}

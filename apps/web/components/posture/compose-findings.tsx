@@ -58,6 +58,9 @@ export function ComposeFindingList({ result }: { result: ComposeCheckResult }) {
                 </button>
                 {open && rule && (
                   <div className="flex flex-col gap-2 px-3 pb-3 text-xs">
+                    <p className="text-foreground">
+                      {rule.summary} <span className="text-muted-foreground">{rule.description}</span>
+                    </p>
                     <p className="text-foreground">{rule.remediation.text}</p>
                     <pre className="overflow-x-auto rounded-md border border-border bg-background p-2 font-mono leading-5 text-foreground">{rule.remediation.compose}</pre>
                   </div>

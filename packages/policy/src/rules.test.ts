@@ -73,6 +73,20 @@ describe("baselines", () => {
     }
   });
 
+  it("every rule explains itself in plain words: what it means, why it matters, how to fix it", () => {
+    // Jargon stays in `technical`; the plain fields are for someone who isn't a security specialist.
+    const jargon = /\b(namespace|capabilit(y|ies)|seccomp|apparmor|setuid|ptrace|CVE)\b/i;
+    for (const r of RULES) {
+      // One short sentence.
+      expect(r.summary, r.id).toMatch(/^[^.]+\.$/);
+      expect(r.summary.length, r.id).toBeLessThanOrEqual(120);
+      for (const text of [r.summary, r.description, r.remediation.text]) {
+        expect(text, r.id).not.toMatch(jargon);
+        expect(text.length, r.id).toBeGreaterThan(20);
+      }
+    }
+  });
+
   it("flags the real default and risky containers", () => {
     const ids = (c: ContainerInspect) => evaluateContainer(c).map((r) => r.ruleId);
     expect(ids(fixture("plain"))).toEqual(["RP-C008", "RP-C009", "RP-C010", "RP-C011", "RP-C012", "RP-C018"]);

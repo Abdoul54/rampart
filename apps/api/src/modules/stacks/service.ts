@@ -33,6 +33,7 @@ import { checkCompose } from "../posture/compose-check.ts";
 import { COMPOSE_QUICK_TIMEOUT_MS, type ComposeRunner } from "./compose.ts";
 import { envScrubber } from "./env-scrub.ts";
 import { checkComposeFile } from "./compose-file.ts";
+import { StackJobLogs } from "./job-logs.ts";
 import type { JobOutcome, StackJobs } from "./jobs.ts";
 
 /** Compose commands per job. `down --volumes` only when asked. */
@@ -121,6 +122,7 @@ export class StackService {
   readonly #clients: DockerClients;
   readonly #runner: ComposeRunner;
   readonly #jobs: StackJobs;
+  readonly #logs: StackJobLogs;
   readonly #stacksDir: string;
   readonly #policies: PolicyService;
   readonly #now: () => Date;
@@ -137,6 +139,8 @@ export class StackService {
     clients: DockerClients;
     runner: ComposeRunner;
     jobs: StackJobs;
+    /** Kept output of finished jobs (default: in this db). */
+    logs?: StackJobLogs;
     stacksDir: string;
     policies: PolicyService;
     now?: () => Date;
@@ -147,6 +151,7 @@ export class StackService {
     this.#clients = deps.clients;
     this.#runner = deps.runner;
     this.#jobs = deps.jobs;
+    this.#logs = deps.logs ?? new StackJobLogs(deps.db);
     this.#stacksDir = deps.stacksDir;
     this.#policies = deps.policies;
     this.#now = deps.now ?? (() => new Date());
@@ -154,6 +159,10 @@ export class StackService {
 
   get jobs(): StackJobs {
     return this.#jobs;
+  }
+
+  get logs(): StackJobLogs {
+    return this.#logs;
   }
 
   /** Whether `docker compose` is installed. Cached for a minute. */
@@ -214,7 +223,8 @@ export class StackService {
       updatedAt: row.updatedAt.toISOString(),
       changedSinceDeploy: row.deployedHash !== null && row.deployedHash !== contentHash(row),
       containsSelf: containers?.some((c) => c.isSelf) ?? false,
-      lastJob: this.#jobs.latest(row.id),
+      // After a restart nothing is in memory: the latest kept log stands in.
+      lastJob: this.#jobs.latest(row.id) ?? this.#logs.latest(row.id),
       policy: state.effective.name,
       overridden: state.deployOverride !== null || state.policyOverride !== null,
     };
@@ -265,6 +275,8 @@ export class StackService {
       envNames: envFileNames(row.envFile ?? ""),
       serviceList,
       policyState: this.#policies.stackPolicy(row).state,
+      // Same audience as the output itself (operators): it can name images, volumes and errors.
+      lastDeploy: opts.canReadFile ? this.#logs.latest(row.id, ["deploy", "redeploy"]) : null,
     };
   }
 
@@ -535,7 +547,14 @@ export class StackService {
         }
         return { status: "succeeded", exitCode: 0 };
       },
-      (finished) => {
+      (finished, output) => {
+        // Keep the output (already scrubbed line by line) so a failure can be read after the job.
+        // Never let a storage problem cost the audit row below.
+        try {
+          this.#logs.save(row, finished, output);
+        } catch (error) {
+          console.error(`stacks: couldn't keep the output of job ${finished.id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
         if (finished.status === "succeeded" && (kind === "deploy" || kind === "redeploy")) {
           this.#db
             .update(schema.stacks)

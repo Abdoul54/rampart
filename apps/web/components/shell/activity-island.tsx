@@ -60,12 +60,12 @@ const phraseText = (a: Activity) => [a.verb, a.target, a.detail].filter(Boolean)
 export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
   const params = useParams<{ envId?: string }>();
   const envId = params.envId ?? fallbackEnvId ?? null;
-  const { running, recent } = useActivities(envId);
+  const [open, setOpen] = useState(false);
+  const { running, recent } = useActivities(envId, { hold: open });
   const items = [...recent, ...running];
   // The pill leads with what just happened (the "done" moment), else what is running.
   const lead = recent[0] ?? running[0] ?? null;
 
-  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLButtonElement>(null);

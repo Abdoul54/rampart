@@ -54,6 +54,7 @@ packages/
 - `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
 - `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
+- `stack_job_logs`: output of finished compose jobs (id = the job id in the audit rows), scrubbed of the stack's .env secrets line by line; the last 10 per stack, 256 KiB each (the end is kept); removed with the stack
 
 ## Modules and build order
 
@@ -101,7 +102,7 @@ Flag on container inspect:
 - image tag `latest` or no tag
 - plaintext secret-looking env vars (`*_PASSWORD`, `*_SECRET`, `*_TOKEN`, `*_KEY`)
 
-Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `description`, `remediation`.
+Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `summary`, `description`, `remediation`, and optionally `technical`. Write `summary` (what it means, one sentence), `description` (why it matters) and `remediation.text` (how to fix it) for someone who isn't a security specialist: no jargon (namespaces, capabilities, seccomp…), a concrete consequence. The precise detail goes in `technical`. A test enforces it.
 
 ## UI design
 
@@ -128,7 +129,8 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
   - Popovers and menus grow from their trigger; dialogs stay centred; sheets enter and leave by the same edge. CSS transitions (interruptible) for overlays, not keyframes.
   - Springs (Motion, `m.*` under `LazyMotion` + `domAnimation`, presets in `packages/ui/src/lib/motion.ts`) only for interruptible or momentum-driven motion. No bounce unless a gesture carried momentum (the Activity island is the one exception). Layout animations (`layout`, `layoutId`) only inside `MotionLayoutProvider` (domMax): today the sidebar indicator and the Activity island.
   - Rolling digits only for summary numbers (score, summary strip, The Line). Never inside table cells or rows that refresh.
-  - Loading is a `Skeleton` in the shape of the content (not a spinner) and says what is loading.
+  - Loading is a `Skeleton` in the shape of the content (not a spinner) and says what is loading; long waits also say roughly how long (the vulnerability DB download). Page navigations show the next page's title and skeleton after 150ms (`RouteTransition`, fed by `onRouterTransitionStart` in `instrumentation-client.ts`). No `loading.tsx`: its Suspense boundary lets the sidebar's queries fill the cache before the streamed page hydrates, which breaks hydration.
+  - Every list has an empty state (`EmptyState`): what the list holds, and the one action that fills it. When filters hide everything, the action clears them instead.
   - `prefers-reduced-motion`: fades stay, movement goes. E2E flows run with reduced motion.
 - **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name before any destructive action (remove, prune, down).
 

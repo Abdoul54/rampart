@@ -3,10 +3,9 @@
 import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@rampart/shared";
 import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import { Button } from "@rampart/ui/components/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@rampart/ui/components/empty";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { PlusIcon, ShieldAlertIcon } from "lucide-react";
+import { LayersIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -15,6 +14,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { stacksQuery } from "@/lib/stacks";
 import { JobLabel, StackStatusLabel } from "./status";
+import { EmptyState } from "@/components/empty-state";
 
 const GRID = "grid-cols-[minmax(10rem,1.4fr)_9rem_6rem_5rem_minmax(8rem,1fr)_minmax(9rem,1fr)]";
 
@@ -124,14 +124,17 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         </div>
 
         {stacks.length === 0 && (
-          <Empty className="py-12">
-            <EmptyHeader>
-              <EmptyTitle>No stacks yet</EmptyTitle>
-              <EmptyDescription>
-                {canManage ? "Create one from a compose file." : "An admin can create stacks from compose files."}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
+          <EmptyState
+            icon={<LayersIcon />}
+            title="No stacks yet"
+            description={
+              <>
+                A stack is a compose file Rampart deploys for you, checking it against the policy first and keeping every deploy&apos;s output.
+                {canManage ? "" : " An admin can create one."}
+              </>
+            }
+            action={canManage ? { label: "Create a stack", href: `/env/${envId}/stacks/new` } : undefined}
+          />
         )}
 
         <div role="rowgroup">

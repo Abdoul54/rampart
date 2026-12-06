@@ -15,6 +15,12 @@ export interface JobOutcome {
   error?: string | undefined;
 }
 
+/** What a job printed: the last JOB_OUTPUT_LINES lines, and how many came before them. */
+export interface JobOutput {
+  lines: readonly string[];
+  dropped: number;
+}
+
 export interface JobContext {
   line: (line: string) => void;
   signal: AbortSignal;
@@ -49,8 +55,8 @@ export interface StartJob<K extends string> {
   /** Message for the 409 when a job with this key is already running. */
   busyMessage?: string;
   work: (ctx: JobContext) => Promise<JobOutcome>;
-  /** Runs once when it settles (audit row, bookkeeping). */
-  onFinished: (job: JobInfo<K>) => void;
+  /** Runs once when it settles (audit row, bookkeeping), with the output it kept. */
+  onFinished: (job: JobInfo<K>, output: JobOutput) => void;
 }
 
 /**
@@ -148,7 +154,7 @@ export class JobRunner<K extends string = string> {
           finishedAt: this.#now().toISOString(),
         };
         try {
-          opts.onFinished(state.job);
+          opts.onFinished(state.job, { lines: state.lines, dropped: state.dropped });
         } finally {
           for (const listener of state.listeners) listener({ type: "finished", job: state.job });
           state.listeners.clear();

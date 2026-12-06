@@ -70,7 +70,7 @@ function RuleTable({ spec, readOnly, onChange }: { spec: PolicySpec; readOnly: b
             <div role="gridcell" className="font-mono text-muted-foreground">
               {rule.id}
             </div>
-            <div role="gridcell" className="truncate text-foreground" title={rule.description}>
+            <div role="gridcell" className="truncate text-foreground" title={rule.summary}>
               {rule.title}
             </div>
             <div role="gridcell">

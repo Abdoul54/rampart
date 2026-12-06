@@ -15,7 +15,7 @@ const MAX_LINES = 5000;
 type Row = { id: number; text: string; skipped?: boolean };
 type Conn = "connecting" | "live" | "done" | "closed";
 
-function duration(job: JobInfo) {
+export function duration(job: JobInfo) {
   if (!job.finishedAt) return null;
   const ms = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
@@ -142,18 +142,24 @@ export function JobOutput({
         }}
       >
         {rows.map((r) => (
-          <div
-            key={r.id}
-            className={cn(
-              "px-4 break-all whitespace-pre-wrap",
-              r.skipped ? "text-severity-medium" : r.text.startsWith("$ ") ? "text-muted-foreground" : r.text.startsWith("error: ") ? "text-severity-critical" : "text-foreground",
-            )}
-          >
-            {r.text || " "}
-          </div>
+          <LogLine key={r.id} text={r.text} skipped={r.skipped} />
         ))}
         {conn === "done" && rows.length === 0 && <div className="px-4 text-muted-foreground">No output.</div>}
       </div>
+    </div>
+  );
+}
+
+/** One output line: commands muted, errors marked. Shared by live and kept output. */
+export function LogLine({ text, skipped = false }: { text: string; skipped?: boolean | undefined }) {
+  return (
+    <div
+      className={cn(
+        "px-4 break-all whitespace-pre-wrap",
+        skipped ? "text-severity-medium" : text.startsWith("$ ") ? "text-muted-foreground" : text.startsWith("error: ") ? "text-severity-critical" : "text-foreground",
+      )}
+    >
+      {text || "\u00a0"}
     </div>
   );
 }

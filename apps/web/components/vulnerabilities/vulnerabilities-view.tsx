@@ -17,7 +17,7 @@ import {
 } from "@/components/resources/resource-table";
 import { ResourcesUnavailable } from "@/components/resources/unavailable";
 import { PageHeader } from "@/components/shell/page-header";
-import { useMe } from "@/lib/permissions";
+import { useCan, useMe } from "@/lib/permissions";
 import {
   imageName,
   VULN_SEVERITY_LABEL,
@@ -25,6 +25,10 @@ import {
   vulnImageHref,
 } from "@/lib/vulnerabilities";
 import { CountCell, ScanStatusLabel } from "./parts";
+import { EmptyState } from "@/components/empty-state";
+import { ScannerDbNotice } from "./db-notice";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { BugIcon } from "lucide-react";
 
 const NO_VULNS = "No known vulnerabilities";
 const NOT_SCANNED = "Not scanned";
@@ -160,6 +164,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const me = useMe();
+  const canPull = useCan("images:pull", envId);
   const { data, isPending, error } = useQuery(vulnerabilitiesQuery(envId));
   const scope = params.get("show") === "all" ? "all" : "in-use";
 
@@ -243,6 +248,8 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
         )}
       </div>
 
+      <ScannerDbNotice />
+
       {data?.unavailable && (
         <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
           Scans can&apos;t run: {data.unavailable}.{" "}
@@ -258,9 +265,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
       )}
 
       {isPending ? (
-        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading images and their latest scans" rows={6} columns={5} gridClassName={GRID} />
       ) : (
         <ResourceTable
           label="Images by vulnerability"
@@ -272,11 +277,21 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
           groups={GROUPS}
           onOpen={(r) => router.push(vulnImageHref(envId, r.id))}
           initialSorting={[{ id: "critical", desc: true }]}
-          emptyTitle={scope === "all" ? "No images" : "No images in use"}
-          emptyDescription={
-            scope === "all"
-              ? "Pull an image to scan it."
-              : "Show all images to see the ones no container uses."
+          empty={
+            scope === "all" || (data?.images.length ?? 0) === 0 ? (
+              <EmptyState
+                icon={<BugIcon />}
+                title="No images to scan"
+                description="Every image on this host is scanned with Trivy for known vulnerabilities (CVEs), once per image digest, and again when the database updates. Pull an image or deploy a stack, and its scan starts on its own."
+                action={canPull ? { label: "Pull an image", href: `/env/${envId}/images?pull=1` } : undefined}
+              />
+            ) : (
+              <EmptyState
+                title="No images in use"
+                description={`No running or stopped container uses any of the ${data?.images.length ?? 0} images here. Their scans are under All images.`}
+                action={{ label: "Show all images", onClick: () => router.replace(`${pathname}?show=all`, { scroll: false }) }}
+              />
+            )
           }
         />
       )}

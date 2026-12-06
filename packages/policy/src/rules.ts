@@ -134,12 +134,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C001",
     title: "Privileged container",
+    summary: "The container runs with every barrier between it and the server switched off.",
     severity: "critical",
     category: "privileges",
-    description:
-      "A privileged container gets every capability, every host device and no seccomp or AppArmor confinement. Root inside it is effectively root on the host.",
+    description: "If anyone takes over the app inside (through a bug or a stolen password), they control the whole server, not just this container: every other container, its data, and the host itself.",
+    technical: "Privileged mode grants every Linux capability and every host device, with no seccomp or AppArmor confinement. Root in the container is effectively root on the host.",
     remediation: {
-      text: "Remove privileged mode. If the workload needs one specific power, add only that capability or device.",
+      text: "Remove `privileged: true`. If the app needed it for one thing, such as a GPU or a low port, grant only that one device or permission instead.",
       compose: "services:\n  app:\n    privileged: false\n    cap_add: [NET_BIND_SERVICE]  # only what it needs\n    devices:\n      - /dev/dri:/dev/dri       # only the device it uses",
     },
     checkContainer: (c) => (c.HostConfig.Privileged ? hit("Runs with --privileged") : null),
@@ -148,12 +149,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C002",
     title: "Docker socket mounted",
+    summary: "The container can control Docker on this server: start, stop and create any container.",
     severity: "critical",
     category: "isolation",
-    description:
-      "Access to the Docker socket is root on the host: the container can start a privileged container that mounts /. Mounting it read-only doesn't help, the API stays fully usable.",
+    description: "Controlling Docker is the same as being the server's administrator: whoever takes over this container can start a new one with the server's whole disk mounted, then read or change anything. Mounting the socket read-only doesn't prevent this.",
+    technical: "The Docker API on /var/run/docker.sock is root-equivalent; `:ro` only stops the socket file being replaced, not API calls.",
     remediation: {
-      text: "Don't mount the socket. If the container needs to read Docker state, give it a socket proxy that only allows the API sections it uses.",
+      text: "Remove the socket mount. If the app only needs to read what's running (a dashboard, a reverse proxy), put a socket proxy in between that allows just those read-only calls.",
       compose:
         "services:\n  app:\n    environment:\n      DOCKER_HOST: tcp://socket-proxy:2375\n  socket-proxy:\n    image: tecnativa/docker-socket-proxy:v0.4.1\n    environment:\n      CONTAINERS: 1   # read-only sections only\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock:ro",
     },
@@ -169,12 +171,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C003",
     title: "Host network",
+    summary: "The container shares the server's network instead of having its own.",
     severity: "high",
     category: "isolation",
-    description:
-      "With the host network the container shares the host's interfaces: it can bind any host port, reach services listening on localhost and sniff traffic with the right capabilities.",
+    description: "It can reach services meant to stay private to the server (admin panels, databases listening on localhost) and open any port. Whoever takes it over gets the server's place on the network.",
+    technical: "Shares the host network namespace: every interface and localhost-bound service, and with NET_RAW or NET_ADMIN, traffic capture.",
     remediation: {
-      text: "Use a bridge network and publish only the ports that need to be reachable.",
+      text: "Remove `network_mode: host` and publish only the ports that must be reachable, ideally bound to 127.0.0.1 behind a reverse proxy.",
       compose: "services:\n  app:\n    # network_mode: host\n    ports:\n      - \"127.0.0.1:8080:8080\"",
     },
     checkContainer: (c) => (c.HostConfig.NetworkMode === "host" ? hit("network_mode: host") : null),
@@ -183,11 +186,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C004",
     title: "Host PID namespace",
+    summary: "The container can see every program running on the server.",
     severity: "high",
     category: "isolation",
-    description: "Sharing the host's PID namespace lets the container see every host process and, as root, signal or trace them.",
+    description: "It can read other programs' command lines, which often include passwords, and if it runs as root it can stop or tamper with them.",
+    technical: "Shares the host PID namespace; as root or with SYS_PTRACE, signals and ptrace reach host processes.",
     remediation: {
-      text: "Remove the host PID namespace. Monitoring agents that need it should run with a reviewed, accepted exception.",
+      text: "Remove `pid: host`. A monitoring agent that genuinely needs it should get an accepted exception with the reason.",
       compose: "services:\n  app:\n    # pid: host",
     },
     checkContainer: (c) => (c.HostConfig.PidMode === "host" ? hit("pid: host") : null),
@@ -196,11 +201,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C005",
     title: "Host IPC namespace",
+    summary: "The container shares the server's inter-process memory.",
     severity: "medium",
     category: "isolation",
-    description: "Sharing the host's IPC namespace exposes host shared memory and semaphores to the container.",
+    description: "Programs on the server or in other containers that use shared memory can have it read or corrupted from this container.",
+    technical: "Shares the host IPC namespace: System V shared memory, semaphores and message queues.",
     remediation: {
-      text: "Remove the host IPC namespace. To share memory between containers, use `ipc: shareable` and `ipc: service:<name>`.",
+      text: "Remove `ipc: host`. If two containers need to share memory, share it between just those two (`ipc: shareable` on one, `ipc: service:<name>` on the other).",
       compose: "services:\n  app:\n    # ipc: host\n    ipc: private",
     },
     checkContainer: (c) => (c.HostConfig.IpcMode === "host" ? hit("ipc: host") : null),
@@ -209,11 +216,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C006",
     title: "Dangerous capability added",
+    summary: "The container was given a special permission that comes close to full control of the server.",
     severity: "high",
     category: "privileges",
-    description: `Some capabilities amount to host-level power: ${DANGEROUS_CAPABILITIES.join(", ")}. SYS_ADMIN alone allows mounting filesystems and escaping in many setups.`,
+    description: "Permissions like these let a program mount disks, reconfigure the network or change kernel settings. If the app is taken over, they are usually enough to break out of the container onto the server.",
+    technical: `Dangerous capabilities: ${DANGEROUS_CAPABILITIES.join(", ")}. SYS_ADMIN alone allows mounting filesystems and, in many setups, escaping the container.`,
     remediation: {
-      text: "Drop the capability. If one is truly needed, keep only it and accept the risk with a reason.",
+      text: "Remove the permission (its `cap_add` entry). If the app really needs one, keep only that one and accept the risk here with the reason.",
       compose: "services:\n  app:\n    cap_drop: [ALL]\n    cap_add: [NET_BIND_SERVICE]  # instead of SYS_ADMIN / NET_ADMIN",
     },
     checkContainer: (c) => {
@@ -228,12 +237,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C007",
     title: "Extra capability added",
+    summary: "The container was given special permissions beyond Docker's defaults.",
     severity: "low",
     category: "privileges",
-    description:
-      "The container adds capabilities beyond Docker's default set. Adding back a default capability after dropping all is fine and isn't reported.",
+    description: "Each extra permission gives someone who takes over the app more to work with. They are often added once for debugging and never removed.",
+    technical: "Capabilities beyond Docker's default set. Adding back a default capability after `cap_drop: [ALL]` isn't reported.",
     remediation: {
-      text: "Check that each added capability is needed, and drop the others.",
+      text: "Check that each `cap_add` entry is still needed and remove the rest. Best: drop all permissions, then add back only what the app uses.",
       compose: "services:\n  app:\n    cap_drop: [ALL]\n    cap_add: [SYS_NICE]  # keep only what's needed",
     },
     checkContainer: (c) => {
@@ -248,12 +258,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C008",
     title: "Runs as root",
+    summary: "The app inside runs as the administrator user, root.",
     severity: "medium",
     category: "privileges",
-    description:
-      "The main process runs as root. Any code execution bug then runs as root inside the container, one step away from the host if another control fails. An image that starts as root and switches to another user before its workload runs (gosu, su-exec, setpriv) passes: on running containers, Rampart checks the user the main process actually runs as.",
+    description: "If a bug lets someone run commands through the app, those commands run as root: they can change anything in the container, and they are one misconfiguration away from the server.",
+    technical: "An image that starts as root and switches user before the app runs (gosu, su-exec, setpriv) passes: on running containers, Rampart checks the user the main process actually runs as.",
     remediation: {
-      text: "Run as an unprivileged user, set in the image (USER) or in compose. Give it ownership of the paths it writes.",
+      text: "Run it as a normal user: set `user:` in the compose file (or USER in the Dockerfile), and give that user the folders the app writes to. Many official images document a non-root user to use.",
       compose: 'services:\n  app:\n    user: "1000:1000"',
     },
     checkContainer: (c, runtime) => {
@@ -275,11 +286,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C009",
     title: "No memory limit",
+    summary: "Nothing stops this container using all of the server's memory.",
     severity: "medium",
     category: "resources",
-    description: "Without a memory limit, one leaking or attacked container can exhaust the host's memory and take every other workload down.",
+    description: "A memory leak, a traffic spike or an attack on this one app can take the memory every other container needs: the whole server slows down, or the system starts killing programs.",
     remediation: {
-      text: "Set a memory limit sized to the workload.",
+      text: "Set a memory limit somewhat above what the app normally uses (the container page shows its current memory).",
       compose: "services:\n  app:\n    mem_limit: 512m\n    # or: deploy.resources.limits.memory: 512M",
     },
     checkContainer: (c) => ((c.HostConfig.Memory ?? 0) > 0 ? null : hit("No memory limit")),
@@ -288,11 +300,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C010",
     title: "No CPU limit",
+    summary: "Nothing stops this container using all of the server's processor time.",
     severity: "low",
     category: "resources",
-    description: "Without a CPU limit, one busy container can starve the others on the host.",
+    description: "When it gets busy, everything else on the server slows down with it.",
     remediation: {
-      text: "Set a CPU limit.",
+      text: "Set a CPU limit sized to what the app needs, for example 1 CPU.",
       compose: 'services:\n  app:\n    cpus: "1.0"\n    # or: deploy.resources.limits.cpus: "1.0"',
     },
     checkContainer: (c) =>
@@ -302,11 +315,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C011",
     title: "No healthcheck",
+    summary: "Docker has no way to tell whether the app is actually working.",
     severity: "low",
     category: "reliability",
-    description: "Without a healthcheck, Docker reports a hung process as running, and restarts or dependent services can't react to it.",
+    description: "If the app hangs, Docker still reports it as running: nothing restarts it, and services that depend on it keep sending it requests.",
     remediation: {
-      text: "Add a healthcheck that exercises the service, in the image (HEALTHCHECK) or in compose.",
+      text: "Add a healthcheck that asks the app a real question, such as fetching a health URL, in the image (HEALTHCHECK) or in the compose file.",
       compose:
         'services:\n  app:\n    healthcheck:\n      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]\n      interval: 30s\n      timeout: 5s\n      retries: 3',
     },
@@ -326,11 +340,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C012",
     title: "Writable root filesystem",
+    summary: "The app can change its own program files while it runs.",
     severity: "low",
     category: "filesystem",
-    description: "A writable root filesystem lets an intruder modify binaries and drop tools. A read-only one, with volumes or tmpfs for the paths that change, limits that.",
+    description: "Someone who takes over the app can replace its programs or leave tools behind. With a read-only filesystem they can only write where you allowed it, and a restart wipes everything else.",
     remediation: {
-      text: "Make the root filesystem read-only, and give writable paths a volume or tmpfs.",
+      text: "Set `read_only: true`, and give the folders the app does write to (temporary files, data, cache) a volume or a tmpfs.",
       compose: "services:\n  app:\n    read_only: true\n    tmpfs:\n      - /tmp\n    volumes:\n      - data:/var/lib/app",
     },
     checkContainer: (c) => (c.HostConfig.ReadonlyRootfs ? null : hit("Root filesystem is writable")),
@@ -339,12 +354,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C013",
     title: "Unpinned image tag",
+    summary: "The image is `latest` or untagged, so the version that runs can change without anyone deciding to.",
     severity: "medium",
     category: "supply-chain",
-    description:
-      "`latest`, or no tag at all, changes under you: a redeploy can pull a different image than the one you reviewed and scanned.",
+    description: "The next pull or redeploy can quietly bring in a different version from the one you tested and scanned, with new bugs or new vulnerabilities.",
     remediation: {
-      text: "Pin a version tag, or a digest for full reproducibility.",
+      text: "Use a version tag (nginx:1.27.3), or a digest to lock the exact image.",
       compose: "services:\n  app:\n    image: nginx:1.27.3\n    # or: nginx@sha256:<digest>",
     },
     checkContainer: (c) => {
@@ -361,12 +376,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C014",
     title: "Secret in an environment variable",
+    summary: "A password, token or key is passed to the container as a plain environment variable.",
     severity: "high",
     category: "secrets",
-    description:
-      "Environment variables are visible to anyone who can inspect the container, and often end up in logs and crash reports. A secret written literally in a compose file also ends up in version control.",
+    description: "Anyone who can view the container's settings can read it, it tends to end up in logs and error reports, and if it's written in the compose file it ends up in version control too.",
+    technical: "A value written literally in the compose file is high; one that comes from the .env or interpolation is low.",
     remediation: {
-      text: "Use Docker secrets, mounted as files, and the image's *_FILE variables. At minimum, move the value out of the compose file into the stack's .env.",
+      text: "Pass it as a Docker secret: a file the app reads, often through a *_FILE variable. At the least, move the value out of the compose file into the stack's .env, which Rampart never shows.",
       compose:
         "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD_FILE: /run/secrets/db_password\n    secrets: [db_password]\nsecrets:\n  db_password:\n    environment: DB_PASSWORD  # from the stack's .env",
     },
@@ -394,11 +410,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C015",
     title: "Sensitive host path mounted",
+    summary: "The container can see part of the server's own system folders.",
     severity: "high",
     category: "isolation",
-    description: `Mounting ${SENSITIVE_HOST_PATHS.join(", ")} (or anything under them) exposes the host's configuration, credentials, kernel interfaces or devices. Read-only mounts of /etc/localtime and /etc/timezone are allowed; the Docker socket is RP-C002.`,
+    description: "These folders hold the server's configuration, passwords, kernel settings or devices. Whoever takes over the container can read them, or change them when the mount is writable.",
+    technical: `Covers ${SENSITIVE_HOST_PATHS.join(", ")} and anything under them. Read-only mounts of /etc/localtime and /etc/timezone are allowed; the Docker socket is RP-C002.`,
     remediation: {
-      text: "Mount only the specific files the container needs, read-only, or use a named volume.",
+      text: "Mount only the specific file the app needs, read-only, or use a named volume instead of a server folder.",
       compose: "services:\n  app:\n    volumes:\n      # - /etc:/host-etc\n      - /etc/localtime:/etc/localtime:ro\n      - app-config:/etc/app",
     },
     checkContainer: (c) => {
@@ -413,12 +431,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C016",
     title: "Seccomp or AppArmor disabled",
+    summary: "A built-in filter that blocks dangerous requests to the server's kernel is switched off.",
     severity: "high",
     category: "isolation",
-    description:
-      "Seccomp and AppArmor block the system calls and file accesses that most container escapes rely on. Running unconfined removes that layer.",
+    description: "Most ways of breaking out of a container rely on exactly the requests this filter blocks. Without it, a single bug in the app is much closer to a takeover of the server.",
+    technical: "seccomp=unconfined or apparmor=unconfined removes the system-call and file-access confinement Docker applies by default.",
     remediation: {
-      text: "Remove the unconfined option. If one system call is missing, use a custom seccomp profile that allows only it.",
+      text: "Remove the `unconfined` option. If the app needs one blocked feature, use a custom profile that allows only that.",
       compose: "services:\n  app:\n    security_opt:\n      # - seccomp=unconfined\n      - seccomp=./seccomp.json\n      - no-new-privileges:true",
     },
     checkContainer: (c) => {
@@ -433,13 +452,15 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C017",
     title: "Database port on all interfaces",
+    summary: "The database can be reached by anyone who can reach the server, not only by your apps.",
     severity: "medium",
     category: "network",
-    description: `A database port (${Object.entries(DATABASE_PORTS)
+    description: "Databases are a favourite target: anyone on the network, or the internet for a public server, can try passwords against it. Docker's published ports also bypass firewalls such as ufw, so a firewall rule may not protect it.",
+    technical: `Checked ports: ${Object.entries(DATABASE_PORTS)
       .map(([p, n]) => `${n} ${p}`)
-      .join(", ")}) is published on every host interface, so anyone who can reach the host can try it. Docker's published ports also bypass host firewalls such as ufw.`,
+      .join(", ")}.`,
     remediation: {
-      text: "Don't publish database ports: services on the same network reach them by name. If the host needs access, bind to 127.0.0.1.",
+      text: "Remove the `ports:` entry: apps in the same stack reach the database by its service name anyway. If something on the server itself needs it, bind it to 127.0.0.1.",
       compose: 'services:\n  db:\n    ports:\n      - "127.0.0.1:5432:5432"',
     },
     checkContainer: (c) => {
@@ -469,12 +490,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-C018",
     title: "no-new-privileges not set",
+    summary: "Programs inside the container are allowed to raise their own permissions.",
     severity: "low",
     category: "privileges",
-    description:
-      "Without no-new-privileges, a process can gain privileges through setuid binaries (su, sudo, ping…) inside the container. A daemon-wide default isn't visible per container, so set it on each one.",
+    description: "Tools like su or sudo, if the image has them, can turn a foothold as a normal user into root inside the container.",
+    technical: "Blocks privilege gain through setuid and setgid binaries. A daemon-wide default isn't visible per container, so Rampart asks for it on each one.",
     remediation: {
-      text: "Set no-new-privileges.",
+      text: "Add `no-new-privileges:true` under `security_opt`. It doesn't change how a normal app behaves.",
       compose: "services:\n  app:\n    security_opt:\n      - no-new-privileges:true",
     },
     checkContainer: (c) => ((c.HostConfig.SecurityOpt ?? []).some((o) => NO_NEW_PRIVILEGES.test(o)) ? null : hit("no-new-privileges isn't set")),
@@ -484,12 +506,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-I001",
     title: "Critical vulnerabilities with a fix",
+    summary: "The image contains software with critical, publicly known security holes, and fixed versions exist.",
     severity: "high",
     category: "supply-chain",
-    description:
-      "The image has critical vulnerabilities that already have a fixed package version. These are the cheapest serious risks to remove: rebuild or update the image.",
+    description: "These are the holes attackers try first, and the cheapest serious risk to remove: a newer version of the image usually fixes them.",
     remediation: {
-      text: "Update to an image tag that includes the fixed packages, or rebuild your image on an updated base and upgrade the packages.",
+      text: "Update to a newer image tag that includes the fixes, or rebuild your own image on an updated base. The image's vulnerability page lists the fixed version of each package.",
       compose: "services:\n  app:\n    image: nginx:1.27.3  # a newer tag with the fixes\n    pull_policy: always",
     },
     checkImage: (f) => (f.criticalFixable.length ? hit(`${f.criticalFixable.length} critical: ${sample(f.criticalFixable)}`) : null),
@@ -497,12 +519,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-I002",
     title: "Critical vulnerabilities without a fix",
+    summary: "The image contains software with critical, publicly known security holes that have no fix yet.",
     severity: "medium",
     category: "supply-chain",
-    description:
-      "The image has critical vulnerabilities with no fixed version yet. Nothing to upgrade today, but check whether the affected package is reachable, and consider a smaller base image without it.",
+    description: "There is nothing to upgrade to today, but the risk is real if the app actually uses the affected software.",
     remediation: {
-      text: "Check if the vulnerable package is used; switch to a minimal or distroless base that doesn't ship it, or accept the CVE with a reason until a fix exists.",
+      text: "Check whether the app uses the affected package. If not, a smaller base image without it removes the risk; otherwise accept it here with a reason and an expiry, so it comes back for review.",
       compose: "services:\n  app:\n    image: gcr.io/distroless/static-debian12  # fewer packages, fewer CVEs",
     },
     checkImage: (f) => (f.criticalUnfixed.length ? hit(`${f.criticalUnfixed.length} critical without a fix: ${sample(f.criticalUnfixed)}`) : null),
@@ -510,11 +532,12 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-I003",
     title: "High vulnerabilities with a fix",
+    summary: "The image contains software with serious, publicly known security holes, and fixed versions exist.",
     severity: "medium",
     category: "supply-chain",
-    description: "The image has high-severity vulnerabilities with a fixed package version available.",
+    description: "Like critical ones, these are well known, and an update removes them.",
     remediation: {
-      text: "Update to an image tag that includes the fixed packages, or rebuild on an updated base.",
+      text: "Update to a newer image tag, or rebuild on an updated base.",
       compose: "services:\n  app:\n    image: nginx:1.27.3  # a newer tag with the fixes",
     },
     checkImage: (f) => (f.highFixable.length ? hit(`${f.highFixable.length} high: ${sample(f.highFixable)}`) : null),
@@ -522,12 +545,13 @@ export const RULES: readonly Rule[] = [
   {
     id: "RP-I004",
     title: "Secret found in the image",
+    summary: "A password, token or key was found inside the image's files.",
     severity: "critical",
     category: "secrets",
-    description:
-      "A file in the image matches a secret pattern (a token, key or password). Anyone who can pull the image can read it, and it stays in the layer history even if a later layer deletes the file. Treat it as leaked.",
+    description: "Anyone who can download the image can read it, and deleting the file in a later build step doesn't remove it from the image's history. Assume it has leaked.",
+    technical: "Matched by Trivy's secret rules; the layer history keeps every file a build step added.",
     remediation: {
-      text: "Rotate the secret, remove it from the build (use build secrets or runtime secrets instead) and rebuild. Deleting it in a later layer isn't enough.",
+      text: "Change (rotate) the secret first. Then take it out of the build, pass it at runtime as a secret instead, and rebuild.",
       compose: "services:\n  app:\n    secrets:\n      - api_token  # mounted at runtime, not baked in\nsecrets:\n  api_token:\n    file: ./api_token.txt",
     },
     checkImage: (f) =>

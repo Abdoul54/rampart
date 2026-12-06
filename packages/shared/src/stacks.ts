@@ -74,6 +74,19 @@ export type StackJobStatus = JobStatus;
 
 export type StackJob = JobInfo<StackJobKind>;
 
+/** A finished job whose output was kept (the last few per stack, size-capped). */
+export interface StackJobRecord extends StackJob {
+  /** Lines kept. */
+  lineCount: number;
+  /** Earlier lines that weren't kept (long outputs keep their end, where errors are). */
+  droppedLines: number;
+}
+
+export interface StackJobLog {
+  job: StackJobRecord;
+  lines: string[];
+}
+
 /** running: every container up; partial: some; stopped: none up; down: no containers; unknown: Docker unreachable. */
 export type StackStatus = "running" | "partial" | "stopped" | "down" | "unknown";
 
@@ -132,6 +145,8 @@ export interface StackDetail extends StackSummary {
   envNames: string[];
   serviceList: StackServiceView[];
   policyState: StackPolicyState;
+  /** The latest finished deploy or redeploy with a kept log; null for viewers. */
+  lastDeploy: StackJobRecord | null;
 }
 
 export interface ComposeAvailability {

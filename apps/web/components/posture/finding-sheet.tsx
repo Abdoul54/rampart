@@ -221,6 +221,12 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
         </Section>
       )}
 
+      {rule && (
+        <Section title="What it means">
+          <p className="text-sm text-foreground">{rule.summary}</p>
+        </Section>
+      )}
+
       <Section title="Evidence">
         <p className="font-mono text-xs break-words text-foreground">{finding.detail}</p>
       </Section>
@@ -250,6 +256,7 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
       {rule && (
         <Section title="Why it matters">
           <p className="text-sm text-foreground">{rule.description}</p>
+          {rule.technical && <p className="mt-2 text-xs text-muted-foreground">{rule.technical}</p>}
         </Section>
       )}
 

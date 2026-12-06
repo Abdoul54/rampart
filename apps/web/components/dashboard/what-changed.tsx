@@ -1,7 +1,6 @@
 "use client";
 
 import type { ChangedFinding, EnvironmentChanges } from "@rampart/shared";
-import { Spinner } from "@rampart/ui/components/spinner";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -10,6 +9,7 @@ import { SeverityLabel } from "@/components/posture/parts";
 import { changesQuery, formatLocal } from "@/lib/dashboard";
 import { findingHref } from "@/lib/posture";
 import { vulnImageHref } from "@/lib/vulnerabilities";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 /** Findings listed per group (worst first); the rest is a link to Posture. */
 const SHOWN = 5;
@@ -111,9 +111,7 @@ export function WhatChanged({ envId }: { envId: string }) {
   let body: ReactNode;
   if (isPending) {
     body = (
-      <div className="flex h-11 items-center gap-2 px-4 text-xs text-muted-foreground">
-        <Spinner /> Loading…
-      </div>
+      <SkeletonRows label="Loading what changed" rows={3} columns={3} />
     );
   } else if (error || !data) {
     body = (

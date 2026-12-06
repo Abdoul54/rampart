@@ -3,8 +3,31 @@
 import type { AuditEntryView, AuditOutcome } from "@rampart/shared";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
 import { cn } from "@rampart/ui/lib/utils";
+import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
-import { actorLabel, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
+import { actorLabel, auditJobLogHref, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
+import { useCan } from "@/lib/permissions";
+
+/**
+ * "Log": the kept output of the stack job this row records (deploys and
+ * their stacks.job_finished). Only for whoever can read job output there.
+ */
+export function JobLogLink({ entry, className }: { entry: AuditEntryView; className?: string }) {
+  const href = auditJobLogHref(entry);
+  const canRead = useCan("stacks:operate", entry.envId);
+  if (!href || !canRead) return null;
+  return (
+    <Link
+      href={href}
+      // Inside a clickable row: open the log, not the entry.
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      className={cn("shrink-0 rounded-sm text-xs text-foreground underline decoration-primary underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring/50", className)}
+    >
+      {entry.action === "stacks.job_finished" ? "Output" : "Log"}
+    </Link>
+  );
+}
 
 const DOT: Record<AuditOutcome, string> = {
   success: "bg-status-running",
@@ -79,6 +102,7 @@ export function AuditEntryRow({
         <span className="truncate font-mono text-xs text-foreground">{entry.action}</span>
         <DroppedNote dropped={entry.dropped} />
         {previous && <span className="shrink-0 text-xs text-muted-foreground">previous container</span>}
+        <JobLogLink entry={entry} />
       </span>
       {!compact && (
         <>

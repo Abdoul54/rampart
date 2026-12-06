@@ -50,6 +50,8 @@ export default async function motionTour(run) {
 
   // Tab indicator ---------------------------------------------------------------
   await nav.getByRole("link", { name: "Containers", exact: true }).click();
+  // The previous page stays mounted (hidden) until the next one commits.
+  await page.waitForURL(/\/containers$/);
   await page.getByText("tour-web", { exact: true }).click();
   await page.waitForURL(/\/containers\/[^/]+$/);
   await sleep(BEAT);
@@ -102,6 +104,14 @@ export default async function motionTour(run) {
     "island: shows the finished job",
   );
   run.check(await until(() => pill.isHidden(), 240_000, 500), "island: folds away when nothing is left");
+
+  // A failed deploy here was once unexplained: its output is kept now, so print it.
+  const job = await stackJob();
+  if (job && job.status !== "succeeded") {
+    const log = await api("GET", `/environments/${envId}/stacks/${stackId}/jobs/${job.id}`);
+    console.log(`  deploy ${job.status} (exit code ${job.exitCode}); its kept output:`);
+    for (const line of log.body?.lines ?? []) console.log(`    | ${line}`);
+  }
   await sleep(BEAT);
 
   // Save the video under a stable name (Playwright writes it when the context closes).

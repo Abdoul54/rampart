@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { channelsQuery, notificationApi, notificationKeys, notificationSettingsQuery } from "@/lib/notifications";
 import { ChannelStateLabel, type ChannelState, channelState, DeliveryStatusLabel, Section } from "./parts";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const GRID = "grid-cols-[minmax(10rem,1.2fr)_7rem_minmax(10rem,1.4fr)_5rem_9rem_5rem_2rem]";
 const GROUPS: { state: ChannelState; label: string }[] = [
@@ -117,9 +118,7 @@ export function NotificationsSettings() {
         )}
 
         {isPending || !channels ? (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Loading…
-          </div>
+          <SkeletonRows label="Loading notification channels" rows={3} columns={4} />
         ) : channels.length === 0 ? (
           <Empty className="border-b border-border py-10">
             <EmptyHeader>

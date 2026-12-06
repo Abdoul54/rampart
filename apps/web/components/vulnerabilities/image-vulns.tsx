@@ -20,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@rampart/ui/components/select";
-import { Spinner } from "@rampart/ui/components/spinner";
 import {
   Tabs,
   TabsContent,
@@ -65,6 +64,9 @@ import {
   VulnCountsText,
   VulnSeverityLabel,
 } from "./parts";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { EmptyState } from "@/components/empty-state";
+import { ScannerDbNotice } from "./db-notice";
 
 const TABS = ["cves", "secrets", "history"] as const;
 type Tab = (typeof TABS)[number];
@@ -280,6 +282,7 @@ const ACCEPTED_ITEMS = [
 ];
 
 function CvesTab({ envId, imageId }: { envId: string; imageId: string }) {
+  const canScan = useCan("scans:run", envId);
   const params = useSearchParams();
   // ⌘K "jump to a CVE" lands here with ?cve=CVE-…: open its panel once the rows load.
   const [open, setOpen] = useState<{ id: string } | { cveId: string } | null>(
@@ -363,22 +366,18 @@ function CvesTab({ envId, imageId }: { envId: string; imageId: string }) {
         )}
       </div>
       {isPending ? (
-        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading this image's vulnerabilities" rows={8} columns={5} />
       ) : error ? (
         <p className="px-4 py-6 text-sm text-severity-critical">
           Couldn&apos;t load vulnerabilities.
         </p>
       ) : !data.scan ? (
-        <Empty className="py-16">
-          <EmptyHeader>
-            <EmptyTitle>Not scanned yet</EmptyTitle>
-            <EmptyDescription>
-              Results appear here after the first scan.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          title="Not scanned yet"
+          description="Trivy checks this image's OS packages and libraries against known vulnerabilities (CVEs). Images are scanned on their own when they're pulled or first seen; this one hasn't been yet. A scan usually takes under a minute."
+        >
+          {canScan && <ScanNowButton envId={envId} imageId={imageId} label="Scan now" />}
+        </EmptyState>
       ) : data.vulnerabilities.length === 0 ? (
         <Empty className="py-16">
           <EmptyHeader>
@@ -426,9 +425,7 @@ function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
         rotate the secret and rebuild without it.
       </p>
       {isPending ? (
-        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading secrets found in this image" rows={3} columns={3} />
       ) : !data?.length ? (
         <Empty className="py-16">
           <EmptyHeader>
@@ -474,7 +471,7 @@ function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
 function HistoryTab({ history }: { history: ScanView[] }) {
   if (!history.length)
     return (
-      <p className="px-4 py-6 text-sm text-muted-foreground">No scans yet.</p>
+      <p className="px-4 py-6 text-sm text-muted-foreground">No scans yet: each scan of this image is listed here, with what it found.</p>
     );
   return (
     <div className="flex-1 overflow-y-auto">
@@ -580,9 +577,7 @@ export function ImageVulnsView({
           backHref={back}
           title={imageId.slice(7, 19)}
         />
-        <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-          <Spinner /> Loading…
-        </div>
+        <SkeletonRows label="Loading the image and its latest scan" rows={6} columns={3} />
       </>
     );
   }
@@ -681,6 +676,7 @@ export function ImageVulnsView({
           )}
         </span>
       </div>
+      <ScannerDbNotice />
       {image.status === "failed" && image.history[0]?.error && (
         <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
           Last scan failed: {image.history[0].error}
