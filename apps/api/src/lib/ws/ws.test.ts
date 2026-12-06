@@ -385,3 +385,46 @@ describe("exec socket", () => {
     expect(engine.shells()[0]?.running).toBe(false);
   });
 });
+
+describe("presence socket", () => {
+  const presence = async (opts: Parameters<typeof setup>[1] = {}) => {
+    const s = await setup({ viewer: [{ role: "viewer" }], admin: [{ role: "admin" }] }, opts);
+    const server = await s.h.listen();
+    stops.push(server.close);
+    return { ...s, url: `${server.ws}/ws/presence` };
+  };
+
+  it("stays open for any signed-in user, and says nothing until the ping", async () => {
+    const { h, cookie, url } = await presence();
+    const s = opened(await h.openSocket(url, { cookie: cookie.viewer }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(s.ws.readyState).toBe(s.ws.OPEN);
+    expect(s.json).toEqual([]);
+    expect(h.sockets.size).toBe(0); // not counted toward the server-wide cap of logs/exec/jobs sockets
+    s.ws.close();
+  });
+
+  it("checks the Origin, and without a session opens only to close with session_revoked", async () => {
+    const { h, cookie, url } = await presence();
+    expect((await h.openSocket(url, { cookie: cookie.viewer, origin: "https://evil.example" })).status).toBe(403);
+    const anonymous = opened(await h.openSocket(url));
+    expect(await anonymous.closed).toEqual({ code: 4001, reason: "session_revoked" });
+  });
+
+  it("closes with session_revoked on sign-out, and with server_shutdown when the API stops", async () => {
+    const { h, cookie, url } = await presence();
+    const viewer = opened(await h.openSocket(url, { cookie: cookie.viewer }));
+    const admin = opened(await h.openSocket(url, { cookie: cookie.admin }));
+    await h.request(h.app, "/api/auth/sign-out", { json: {}, cookie: cookie.viewer });
+    expect(await viewer.closed).toEqual({ code: 4001, reason: "session_revoked" });
+    await h.sockets.closeAll();
+    expect(await admin.closed).toEqual({ code: 4012, reason: "server_shutdown" });
+  });
+
+  it("caps tabs per user", async () => {
+    const { h, cookie, url } = await presence();
+    for (let i = 0; i < 20; i++) opened(await h.openSocket(url, { cookie: cookie.viewer }));
+    expect((await h.openSocket(url, { cookie: cookie.viewer })).status).toBe(429);
+    opened(await h.openSocket(url, { cookie: cookie.admin })).ws.close();
+  });
+});

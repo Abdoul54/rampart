@@ -12,8 +12,8 @@ export function QuickTryBanner() {
   const { dockerAccess } = useMe();
   if (dockerAccess !== "direct-socket") return null;
   return (
-    <div role="status" className="flex h-9 shrink-0 items-center justify-between gap-4 border-b border-row-divider px-4 text-xs text-muted-foreground">
-      <span className="truncate">{QUICK_TRY_NOTE}</span>
+    <div role="status" className="flex min-h-9 shrink-0 items-center justify-between gap-4 border-b border-row-divider px-4 py-1.5 text-xs touch:min-h-11 text-muted-foreground">
+      <span className="md:truncate">{QUICK_TRY_NOTE}</span>
       <a
         href={COMPOSE_INSTALL_URL}
         target="_blank"

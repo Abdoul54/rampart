@@ -19,7 +19,7 @@ export function ChannelTypePicker() {
     <>
       <PageHeader title="Add notification channel" />
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 items-center border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 touch:h-11 items-center border-b border-row-divider px-4 text-xs text-muted-foreground">
           <Link href="/settings/notifications" className="inline-flex items-center gap-1 hover:text-foreground">
             <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
             Notifications
@@ -30,7 +30,7 @@ export function ChannelTypePicker() {
             <li key={t}>
               <Link
                 href={`/settings/notifications/new?type=${t}`}
-                className="flex h-10 items-center gap-4 border-b border-row-divider px-4 text-sm outline-none hover:bg-group-header/60 focus-visible:bg-primary-subtle"
+                className="flex h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4 text-sm outline-none hover:bg-group-header/60 focus-visible:bg-primary-subtle"
               >
                 <span className="w-32 shrink-0 text-foreground">{CHANNEL_TYPE_LABELS[t]}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{TYPE_HINT[t]}</span>

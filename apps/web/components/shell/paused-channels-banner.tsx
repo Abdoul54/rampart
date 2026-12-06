@@ -13,8 +13,8 @@ function Banner() {
   // The notifications pages say it themselves.
   if (!paused || pathname.startsWith("/settings/notifications")) return null;
   return (
-    <div role="status" className="flex h-9 shrink-0 items-center justify-between gap-4 border-b border-row-divider px-4 text-xs text-foreground">
-      <span className="truncate">
+    <div role="status" className="flex min-h-9 shrink-0 items-center justify-between gap-4 border-b border-row-divider px-4 py-1.5 text-xs touch:min-h-11 text-foreground">
+      <span className="md:truncate">
         {paused === 1 ? "A notification channel is" : `${paused} notification channels are`} paused after repeated failed deliveries: nothing is sent to{" "}
         {paused === 1 ? "it" : "them"}.
       </span>

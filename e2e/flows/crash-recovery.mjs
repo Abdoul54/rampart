@@ -1,10 +1,13 @@
 // A crash in the middle of a deploy: the job's output is saved while it runs,
 // so after the API is killed (SIGKILL, no shutdown) and started again, the
 // stack keeps the output up to the last save, marked interrupted, with its
-// audit row closed. Needs a fresh stack (--token) started by e2e/stack.sh:
+// audit row closed. While the API is down the open page says it is
+// reconnecting, sends nothing that could fail (no 500 in the console), and
+// clears the strip on its own when the API is back.
+// Needs a fresh stack (--token) started by e2e/stack.sh:
 // the flow runs `e2e/stack.sh crash-api`. The deploy pulls postgres, slow
 // enough here to be killed mid-pull.
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sleep, until } from "../lib.mjs";
 
@@ -44,8 +47,19 @@ export default async function crashRecovery(run) {
   console.log(`  ..   ${before.lines.length} lines saved; killing the API`);
 
   // The crash: SIGKILL, no shutdown, then a new process on the same data.
-  execFileSync(STACK_SH, ["crash-api"], { stdio: "inherit", timeout: 150_000 });
+  // Meanwhile the open page (the overview) shows the reconnecting strip.
+  const errorsBefore = run.consoleErrors.length;
+  const crash = new Promise((resolve, reject) =>
+    execFile(STACK_SH, ["crash-api"], { timeout: 150_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))),
+  );
+  const strip = page.getByRole("status").filter({ hasText: "Reconnecting to Rampart" });
+  run.check(await strip.waitFor({ timeout: 15_000 }).then(() => true, () => false), "the page says it is reconnecting");
+  await run.shot(page, "00-reconnecting");
+  process.stdout.write(String(await crash));
   run.must(await until(async () => (await api("GET", "/environments")).status === 200, 60_000, 1000), "the API is back, the session still valid");
+  run.check(await strip.waitFor({ state: "hidden", timeout: 30_000 }).then(() => true, () => false), "the strip goes away on its own when the API is back");
+  const outage = run.consoleErrors.slice(errorsBefore).filter((e) => /status of 5\d\d/.test(e));
+  run.check(outage.length === 0, outage.length ? `no 5xx in the console while the API was down: ${outage.join("; ")}` : "no 5xx in the console while the API was down");
 
   const after = await saved();
   run.check(after?.job.status === "interrupted", `kept as interrupted (got ${after?.job.status})`);

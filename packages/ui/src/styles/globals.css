@@ -17,6 +17,18 @@
 
 /* Rampart is dark-only: `dark:` variants always apply (html has class="dark"). */
 @custom-variant dark (&:where(.dark, .dark *));
+/*
+ * Touch-sized: a narrow screen (below md) or a coarse pointer (a tablet held
+ * upright is 768px wide and still a finger). Controls and rows reach 44px.
+ */
+@custom-variant touch {
+  @media (max-width: 47.98rem) {
+    @slot;
+  }
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
 
 /*
  * Design tokens. Source of truth: CLAUDE.md, "UI design".
@@ -196,6 +208,33 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /*
+   * Touch-sized (see the `touch` variant): a link or plain button in the page
+   * that is drawn smaller than 44px still takes a 44px tap, through an
+   * invisible area centred on it. Nothing moves. Primitives (data-slot) size
+   * themselves, rows are already 44px, and a utility (absolute, after:…) wins
+   * over this, since base comes before utilities.
+   */
+  /* Phones: while the Activity pill floats at the bottom, the page ends above it. */
+  @media (max-width: 47.98rem) {
+    :root[data-island] main {
+      padding-bottom: calc(2.75rem + 1rem + env(safe-area-inset-bottom));
+    }
+  }
+  @media (max-width: 47.98rem), (pointer: coarse) {
+    main :is(a[href], button):not([data-slot], [role]) {
+      position: relative;
+    }
+    main :is(a[href], button):not([data-slot], [role])::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      translate: -50% -50%;
+    }
   }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;

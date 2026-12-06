@@ -4,6 +4,7 @@ import type { ContainerStatsLite, ContainerSummary } from "@rampart/shared";
 import { Input } from "@rampart/ui/components/input";
 import { Toggle } from "@rampart/ui/components/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import {
   createColumnHelper,
@@ -134,6 +135,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   const [cursor, setCursor] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stagger = useRowStagger();
 
   const { data: containers } = useQuery({ ...containersQuery(envId), initialData: initial });
   const { data: stats } = useQuery(containerStatsQuery(envId));
@@ -223,7 +225,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   return (
     <>
       <PageHeader title="Containers">
-        <span className="text-xs text-muted-foreground">
+        <span className="max-md:hidden text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </PageHeader>
@@ -243,7 +245,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className="relative ml-auto w-64">
+        <div className="relative w-full md:ml-auto md:w-64">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -264,7 +266,9 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
       </div>
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Containers" aria-rowcount={flat.length}>
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
+        {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box. */}
+        <div className="min-w-fit">
+        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
           {table.getHeaderGroups()[0]?.headers.map((header) => {
             const sortable = header.column.getCanSort();
             const dir = header.column.getIsSorted();
@@ -284,6 +288,48 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
           })}
         </div>
 
+        {sections.map((section) => (
+          <div key={section.stack ?? "all"} role="rowgroup">
+            {section.stack !== null && (
+              <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
+                {section.stack}
+                <span className="tabular-nums">{section.rows.length}</span>
+              </div>
+            )}
+            {section.rows.map((row) => {
+              index += 1;
+              const i = index;
+              const enter = stagger(i);
+              return (
+                <div
+                  key={row.id}
+                  style={enter.style}
+                  ref={(el) => {
+                    rowRefs.current[i] = el;
+                  }}
+                  role="row"
+                  aria-selected={i === active}
+                  tabIndex={-1}
+                  onClick={() => open(row.original.id)}
+                  onMouseMove={() => i !== active && setCursor(i)}
+                  className={cn(
+                    "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                    GRID,
+                    enter.className,
+                    i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
+                  )}
+                >
+                  {row.getAllCells().map((cell) => (
+                    <div key={cell.id} role="gridcell" className="flex min-w-0 items-center">
+                      <table.FlexRender cell={cell} />
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        </div>
         {flat.length === 0 &&
           (containers.length === 0 ? (
             <EmptyState
@@ -305,45 +351,6 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
               }}
             />
           ))}
-
-        {sections.map((section) => (
-          <div key={section.stack ?? "all"} role="rowgroup">
-            {section.stack !== null && (
-              <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
-                {section.stack}
-                <span className="tabular-nums">{section.rows.length}</span>
-              </div>
-            )}
-            {section.rows.map((row) => {
-              index += 1;
-              const i = index;
-              return (
-                <div
-                  key={row.id}
-                  ref={(el) => {
-                    rowRefs.current[i] = el;
-                  }}
-                  role="row"
-                  aria-selected={i === active}
-                  tabIndex={-1}
-                  onClick={() => open(row.original.id)}
-                  onMouseMove={() => i !== active && setCursor(i)}
-                  className={cn(
-                    "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
-                    GRID,
-                    i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
-                  )}
-                >
-                  {row.getAllCells().map((cell) => (
-                    <div key={cell.id} role="gridcell" className="flex min-w-0 items-center">
-                      <table.FlexRender cell={cell} />
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        ))}
       </div>
     </>
   );

@@ -34,10 +34,11 @@ import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useTable, type SortingState } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { useTouchSized } from "@/lib/use-narrow";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { DetailHeader, GoneNotice } from "@/components/resources/detail-parts";
 import {
@@ -167,12 +168,15 @@ function CveTable({
   });
   const rows = table.getRowModel().rows;
   const parentRef = useRef<HTMLDivElement>(null);
+  // Rows are 44px when touch-sized, 40px otherwise.
+  const touch = useTouchSized();
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 40,
+    estimateSize: () => (touch ? 44 : 40),
     overscan: 12,
   });
+  useEffect(() => virtualizer.measure(), [touch, virtualizer]);
   const active = Math.min(cursor, Math.max(rows.length - 1, 0));
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -206,7 +210,7 @@ function CveTable({
       <div
         role="row"
         className={cn(
-          "sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
+          "sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground",
           GRID,
         )}
       >
@@ -250,7 +254,7 @@ function CveTable({
               onClick={() => onOpen(row.original)}
               onMouseMove={() => item.index !== active && setCursor(item.index)}
               className={cn(
-                "absolute inset-x-0 grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                "absolute inset-x-0 grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                 GRID,
                 item.index === active
                   ? "bg-primary-subtle"
@@ -441,7 +445,7 @@ function SecretsTab({ envId, imageId }: { envId: string; imageId: string }) {
           {data.map((s) => (
             <li
               key={s.id}
-              className="grid h-10 grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_7rem] items-center gap-3 border-b border-row-divider px-4 text-sm"
+              className="grid h-10 touch:h-11 grid-cols-[5.5rem_minmax(0,2fr)_minmax(0,1.5fr)_8rem_7rem] items-center gap-3 border-b border-row-divider px-4 text-sm"
             >
               <VulnSeverityLabel severity={s.severity} />
               <span

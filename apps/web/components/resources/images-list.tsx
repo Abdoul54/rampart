@@ -3,6 +3,7 @@
 import { type ImagePullJob, type ImageSummary, imageDisplayName } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Input } from "@rampart/ui/components/input";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLineIcon, PackageIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -152,23 +153,23 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
           >
             <ArrowDownToLineIcon data-icon="inline-start" />
             Pull image
-            <kbd className="ml-1 font-mono text-[10px] text-primary-foreground/70">P</kbd>
+            <kbd className="ml-1 font-mono text-[10px] max-md:hidden text-primary-foreground/70">P</kbd>
           </Button>
         )}
       </PageHeader>
 
       <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
-          <span className="font-medium text-foreground tabular-nums">{images.length}</span> images
+          <RollingNumber value={images.length} className="font-medium text-foreground" /> images
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{formatSize(totals.size)}</span> total
+          <RollingNumber value={formatSize(totals.size)} className="font-medium text-foreground" /> total
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{totals.unused}</span> unused ({formatSize(totals.unusedSize)})
+          <RollingNumber value={totals.unused} className="font-medium text-foreground" /> unused ({formatSize(totals.unusedSize)})
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{totals.dangling}</span> dangling
+          <RollingNumber value={totals.dangling} className="font-medium text-foreground" /> dangling
         </span>
         {running.length > 0 && (
           <span className="ml-auto flex items-center gap-2">
@@ -191,7 +192,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
       </div>
 
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <div className="relative w-72">
+        <div className="relative w-full md:w-72">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -208,7 +209,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </div>

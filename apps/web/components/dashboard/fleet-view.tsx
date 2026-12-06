@@ -1,7 +1,9 @@
 "use client";
 
-import type { FleetRow } from "@rampart/shared";
-import { Spinner } from "@rampart/ui/components/spinner";
+import { FINDING_SEVERITIES, type FleetRow, type SeverityCounts } from "@rampart/shared";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { Skeleton } from "@rampart/ui/components/skeleton";
+import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -21,6 +23,8 @@ import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { ServerIcon } from "lucide-react";
 import { useCan } from "@/lib/permissions";
+import { SEVERITY_BG } from "@/lib/posture";
+import { lineStops } from "@/components/shell/the-line";
 
 const UNREACHABLE = "Unreachable";
 const AT_RISK = "At risk";
@@ -41,6 +45,22 @@ function groupOf(r: FleetRow): string {
 }
 
 const dash = <span className="text-xs text-muted-foreground">—</span>;
+
+/**
+ * The environment's Line, small and still (a table cell never animates): the
+ * distance to a perfect score by severity. The counts next to it carry the
+ * meaning; this only shows the shape.
+ */
+function MiniLine({ counts, score }: { counts: SeverityCounts; score: number }) {
+  const stops = lineStops(counts, score);
+  return (
+    <span aria-hidden="true" className="relative block h-1 w-16 shrink-0 self-center overflow-hidden rounded-full bg-border-strong">
+      {[...FINDING_SEVERITIES].reverse().map((s) => (
+        <span key={s} className={cn("absolute inset-0 origin-left", SEVERITY_BG[s])} style={{ transform: `scaleX(${stops[s]})` }} />
+      ))}
+    </span>
+  );
+}
 const col = resourceColumns<FleetRow>();
 const columns = [
   col.accessor("name", {
@@ -130,6 +150,7 @@ const columns = [
             className="flex items-baseline gap-2 text-xs tabular-nums"
             aria-label={`${total} open: ${f.critical} critical, ${f.high} high, ${f.medium} medium, ${f.low} low`}
           >
+            {i.row.original.score !== null && <MiniLine counts={f} score={i.row.original.score} />}
             <span className="font-mono text-foreground">{total}</span>
             {f.critical > 0 && (
               <span className="text-severity-critical">
@@ -174,7 +195,7 @@ const columns = [
   }),
 ];
 
-const GRID = "grid-cols-[minmax(14rem,2fr)_9rem_4.5rem_6.5rem_9rem_6rem_7rem]";
+const GRID = "grid-cols-[minmax(14rem,2fr)_9rem_4.5rem_6.5rem_11rem_6rem_7rem]";
 
 /** Home with two or more environments: one row per environment, worst first. */
 export function FleetView() {
@@ -194,31 +215,26 @@ export function FleetView() {
         {data ? (
           <>
             <span>
-              <span className="font-mono text-sm font-medium text-foreground tabular-nums">
-                {online}
-              </span>{" "}
+              <RollingNumber value={online} className="font-mono text-sm font-medium text-foreground" />{" "}
               of {rows.length} online
             </span>
             <span>
-              <span
-                className={`font-mono text-sm font-medium tabular-nums ${atRisk ? "text-severity-high" : "text-foreground"}`}
-              >
-                {atRisk}
-              </span>{" "}
+              <RollingNumber value={atRisk} className={`font-mono text-sm font-medium ${atRisk ? "text-severity-high" : "text-foreground"}`} />{" "}
               at risk
             </span>
             <span>
               Critical CVEs{" "}
-              <span
-                className={`font-mono text-sm font-medium tabular-nums ${criticalCves ? "text-severity-critical" : "text-foreground"}`}
-              >
-                {criticalCves}
-              </span>
+              <RollingNumber value={criticalCves} className={`font-mono text-sm font-medium ${criticalCves ? "text-severity-critical" : "text-foreground"}`} />
               <span className="sr-only"> (summed per environment)</span>
             </span>
           </>
         ) : (
-          <Spinner />
+          <span role="status" className="flex items-center gap-5">
+            <span className="sr-only">Loading the fleet summary</span>
+            <Skeleton className="w-20" />
+            <Skeleton className="w-16" />
+            <Skeleton className="w-24" />
+          </span>
         )}
       </div>
       <div className="flex flex-1 flex-col overflow-y-auto">

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon, ShieldIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -22,6 +22,8 @@ import { FindingSheet } from "./finding-sheet";
 import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { StripSkeleton } from "@/components/strip-skeleton";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useCan } from "@/lib/permissions";
 
 const ANY = "__any";
@@ -104,7 +106,9 @@ export function PostureView({ envId }: { envId: string }) {
   const filters = useMemo(() => parseFilters(new URLSearchParams(params)), [params]);
   const openId = params.get("finding");
   const { data: summary } = useQuery(postureQuery(envId));
-  const { data, isPending, error } = useQuery(findingsQuery(envId, filters));
+  // A filter change keeps the rows on screen until the new ones arrive: no
+  // skeleton flash, and the list doesn't stagger in again.
+  const { data, isPending, error } = useQuery({ ...findingsQuery(envId, filters), placeholderData: keepPreviousData });
   const [evaluating, setEvaluating] = useState(false);
 
   function setParam(key: string, value: string | undefined) {
@@ -157,24 +161,24 @@ export function PostureView({ envId }: { envId: string }) {
           <>
             <span className="flex items-center gap-2">
               <span>Score</span>
-              <span className="font-mono text-sm font-medium text-foreground tabular-nums">{summary.score}</span>
+              <RollingNumber value={summary.score} className="font-mono text-sm font-medium text-foreground" />
               <GradeBadge grade={summary.grade} />
               <ScoreBar score={summary.score} className="w-28" />
             </span>
-            <CountsText counts={summary.counts} />
+            <CountsText counts={summary.counts} rolling />
             {(summary.policy.mode === "block" || summary.policyViolations > 0) && (
               <span title="Open findings the environment's or their stack's block policy would stop on deploy. Flagged only: nothing is stopped.">
-                <span className="font-medium text-foreground tabular-nums">{summary.policyViolations}</span> violate the policy
+                <RollingNumber value={summary.policyViolations} className="font-medium text-foreground" /> violate the policy
               </span>
             )}
             <span>
-              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.accepted}</span> accepted
+              <RollingNumber value={summary.statusCounts.accepted} className="font-medium text-foreground" /> accepted
             </span>
             <span>
-              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.fixed}</span> fixed
+              <RollingNumber value={summary.statusCounts.fixed} className="font-medium text-foreground" /> fixed
             </span>
             <span>
-              <span className="font-medium text-foreground tabular-nums">{summary.statusCounts.removed}</span> removed
+              <RollingNumber value={summary.statusCounts.removed} className="font-medium text-foreground" /> removed
             </span>
             {summary.cappedByCritical && <span>Grade capped at {summary.grade} while a critical finding is open</span>}
             <span className="ml-auto">
@@ -182,7 +186,7 @@ export function PostureView({ envId }: { envId: string }) {
             </span>
           </>
         ) : (
-          <Spinner />
+          <StripSkeleton label="Loading the posture score" />
         )}
       </div>
 

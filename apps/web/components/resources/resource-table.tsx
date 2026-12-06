@@ -1,5 +1,6 @@
 "use client";
 
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import {
   type ColumnDef,
@@ -34,6 +35,8 @@ export function isTypingTarget(target: EventTarget | null) {
 /**
  * A dense, sortable list grouped into sections (e.g. In use / Unused), with
  * j/k to move and Enter to open. Rows are 40px; colour only for meaning.
+ * Mount it once the data is there (a SkeletonRows before): the rows stagger in
+ * on that first render only.
  */
 export function ResourceTable<T extends RowData>({
   label,
@@ -64,6 +67,7 @@ export function ResourceTable<T extends RowData>({
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [cursor, setCursor] = useState(0);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stagger = useRowStagger();
   const table = useTable({ features: resourceFeatures, columns, data, getRowId, state: { sorting }, onSortingChange: setSorting });
   const sorted = table.getRowModel().rows;
 
@@ -102,7 +106,9 @@ export function ResourceTable<T extends RowData>({
   let index = -1;
   return (
     <div className="flex-1 overflow-auto" role="grid" aria-label={label} aria-rowcount={flat.length}>
-      <div role="row" className={cn("sticky top-0 z-10 grid h-8 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
+      {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box, not the page. */}
+      <div className="min-w-fit">
+      <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
         {table.getHeaderGroups()[0]?.headers.map((header) => {
           const sortable = header.column.getCanSort();
           const dir = header.column.getIsSorted();
@@ -122,8 +128,6 @@ export function ResourceTable<T extends RowData>({
         })}
       </div>
 
-      {flat.length === 0 && empty}
-
       {sections.map((section) => (
         <div key={section.name} role="rowgroup">
           <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
@@ -133,9 +137,11 @@ export function ResourceTable<T extends RowData>({
           {section.rows.map((row) => {
             index += 1;
             const i = index;
+            const enter = stagger(i);
             return (
               <div
                 key={row.id}
+                style={enter.style}
                 ref={(el) => {
                   rowRefs.current[i] = el;
                 }}
@@ -145,8 +151,9 @@ export function ResourceTable<T extends RowData>({
                 onClick={() => onOpen(row.original)}
                 onMouseMove={() => i !== active && setCursor(i)}
                 className={cn(
-                  "grid h-10 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                  "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                   grid,
+                  enter.className,
                   i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
                 )}
               >
@@ -160,6 +167,8 @@ export function ResourceTable<T extends RowData>({
           })}
         </div>
       ))}
+      </div>
+      {flat.length === 0 && empty}
     </div>
   );
 }

@@ -28,6 +28,8 @@ import { CountCell, ScanStatusLabel } from "./parts";
 import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { StripSkeleton } from "@/components/strip-skeleton";
 import { BugIcon } from "lucide-react";
 
 const NO_VULNS = "No known vulnerabilities";
@@ -191,9 +193,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
           <>
             <span>
               Critical CVEs{" "}
-              <span className="font-mono text-sm font-medium text-foreground tabular-nums">
-                {data.critical.count}
-              </span>
+              <RollingNumber value={data.critical.count} className="font-mono text-sm font-medium text-foreground" />
               {data.critical.count > 0 && (
                 <>
                   {" "}
@@ -205,20 +205,18 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
             {data.initial && (
               <span className="inline-flex items-center gap-1.5 text-foreground">
                 <Spinner className="size-3" />
-                Initial scan: {data.initial.done} of {data.initial.total}
+                Initial scan: <RollingNumber value={data.initial.done} /> of {data.initial.total}
               </span>
             )}
             {!data.initial && scanning > 0 && (
               <span className="inline-flex items-center gap-1.5 text-foreground">
                 <Spinner className="size-3" />
-                {scanning} scanning or queued
+                <RollingNumber value={scanning} /> scanning or queued
               </span>
             )}
             {unscanned > 0 && (
               <span>
-                <span className="font-medium text-foreground tabular-nums">
-                  {unscanned}
-                </span>{" "}
+                <RollingNumber value={unscanned} className="font-medium text-foreground" />{" "}
                 in-use {unscanned === 1 ? "image" : "images"} not scanned
               </span>
             )}
@@ -244,7 +242,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
             </span>
           </>
         ) : (
-          <Spinner />
+          <StripSkeleton label="Loading the vulnerability summary" />
         )}
       </div>
 

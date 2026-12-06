@@ -1,10 +1,13 @@
 import { cn } from "@rampart/ui/lib/utils";
 import Link from "next/link";
+import { MobileMenuButton } from "./mobile-nav";
+import { TheLine } from "./the-line";
 
 /**
  * The bar at the top of every page. With `parent`, it reads as a breadcrumb
  * (Containers / web-1) so a detail page always says where it sits and how to
- * get back.
+ * get back. The Line runs along its bottom edge, with the open findings'
+ * counts after the title.
  */
 export function PageHeader({
   title,
@@ -23,11 +26,14 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="flex h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-4">
-      <div className="flex min-w-0 items-center gap-2 text-sm">
+    // Wraps instead of overflowing: when the actions don't fit beside the title
+    // (a phone, a narrow window), they move to a second row.
+    <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-border px-4">
+      <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
+        <MobileMenuButton />
         {parent && (
           <>
-            <Link href={parent.href} className="shrink-0 rounded-sm text-muted-foreground transition-colors duration-(--duration-base) ease-out hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <Link href={parent.href} className="shrink-0 rounded-sm text-muted-foreground touch:flex touch:min-h-11 touch:items-center transition-colors duration-(--duration-base) ease-out hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {parent.label}
             </Link>
             <span aria-hidden="true" className="text-muted-foreground">
@@ -37,8 +43,9 @@ export function PageHeader({
         )}
         <h1 className={cn("truncate text-sm text-foreground", mono ? "font-mono" : "font-medium")}>{title}</h1>
         {marker && <span className="shrink-0 text-xs text-muted-foreground">· {marker}</span>}
+        <TheLine />
       </div>
-      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+      {children && <div className="flex min-h-11 max-w-full flex-wrap items-center gap-2 touch:py-1.5">{children}</div>}
     </header>
   );
 }

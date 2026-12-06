@@ -35,6 +35,7 @@ import { AUDIT_GRID, AuditEntryRow, AuditHeaderRow } from "./entry-row";
 import { AuditEntrySheet } from "./entry-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 
 const ANY = "__any__";
 
@@ -115,6 +116,8 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, error } = useInfiniteQuery(auditListQuery(filters));
   const { data: actors = [] } = useQuery(auditActorsQuery());
   const entries = data?.pages.flatMap((p) => p.entries) ?? [];
+  // Rows stagger in once, when the first page arrives; "Load more" and new entries just appear.
+  const stagger = useRowStagger(!isPending);
   const hasFilters = Object.keys(filters).length > 0;
 
   async function runVerify() {
@@ -247,6 +250,7 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
       )}
 
       <div className="flex-1 overflow-auto" role="grid" aria-label="Audit log">
+        <div className="min-w-fit">
         <AuditHeaderRow />
         {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={AUDIT_GRID} />}
         {error && <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load the audit log.</p>}
@@ -266,9 +270,10 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
               description="Every change anyone makes (sign-ins, deploys, stops, accepted risks, setting changes) is recorded here, append-only and hash-chained, so it can't be quietly edited."
             />
           ))}
-        {entries.map((e) => (
-          <AuditEntryRow key={e.id} entry={e} onOpen={setOpen} active={open?.id === e.id} />
+        {entries.map((e, i) => (
+          <AuditEntryRow key={e.id} entry={e} onOpen={setOpen} active={open?.id === e.id} enter={stagger(i)} />
         ))}
+        </div>
         {hasNextPage && (
           <div className="flex justify-center py-3">
             <Button variant="ghost" size="sm" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>

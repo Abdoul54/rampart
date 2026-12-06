@@ -43,7 +43,7 @@ function daysOf(from: string, to: string, points: PostureSnapshot[]) {
   return out;
 }
 
-/** The score line, broken at gaps (a lone day draws as a dot through the round line cap). */
+/** The score line, broken at gaps. A day alone between gaps has no line: it is drawn as a dot (`loneDays`). */
 function scorePath(days: { point: PostureSnapshot | null }[]): string {
   let d = "";
   let inRun = false;
@@ -52,13 +52,21 @@ function scorePath(days: { point: PostureSnapshot | null }[]): string {
       inRun = false;
       return;
     }
-    const x = i + 0.5;
-    const y = 100 - point.score;
-    const lone = !days[i - 1]?.point && !days[i + 1]?.point;
-    d += inRun ? ` L ${x} ${y}` : ` M ${x} ${y}${lone ? ` L ${x} ${y}` : ""}`;
+    d += `${inRun ? " L" : " M"} ${i + 0.5} ${100 - point.score}`;
     inRun = true;
   });
   return d.trim();
+}
+
+/**
+ * Days with a snapshot but none the day before or after. The SVG is stretched
+ * to the width (preserveAspectRatio="none"), so a dot drawn in it would be a
+ * sliver: these are drawn in HTML instead, as real dots.
+ */
+function loneDays(days: { point: PostureSnapshot | null }[]) {
+  return days.flatMap(({ point }, i) =>
+    point && !days[i - 1]?.point && !days[i + 1]?.point ? [{ i, score: point.score }] : [],
+  );
 }
 
 function Tooltip({
@@ -131,6 +139,7 @@ function Charts({
   points: PostureSnapshot[];
 }) {
   const days = useMemo(() => daysOf(from, to, points), [from, to, points]);
+  const dots = useMemo(() => loneDays(days), [days]);
   const [active, setActive] = useState<number | null>(null);
   const n = days.length;
   const maxFindings = Math.max(1, ...points.map(total));
@@ -224,6 +233,14 @@ function Charts({
               vectorEffect="non-scaling-stroke"
             />
           </svg>
+          {dots.map(({ i, score }) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              className="pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
+              style={{ left: `${((i + 0.5) / n) * 100}%`, top: `${((100 - score) / 100) * 120}px` }}
+            />
+          ))}
           {/* Open findings by severity, stacked. */}
           <svg
             viewBox={`0 0 ${n} 60`}
@@ -260,6 +277,8 @@ function Charts({
               });
             })}
           </svg>
+          {/* Draws in once, left to right (motion.css, `.chart-reveal`). */}
+          <span aria-hidden="true" className="chart-reveal absolute -inset-x-1 -inset-y-1" />
           {active !== null && (
             <>
               <div
@@ -339,6 +358,22 @@ function Charts({
   );
 }
 
+/**
+ * One snapshot so far (the first day): a 30-day chart would be one dot in a
+ * corner, so say when the trend starts instead. The snapshot's own numbers
+ * aren't repeated: it is the day's first evaluation, and the live score above
+ * may already differ.
+ */
+function FirstSnapshot({ point }: { point: PostureSnapshot }) {
+  return (
+    <p className="flex min-h-11 items-center px-4 py-2 text-xs text-muted-foreground">
+      The trend starts tomorrow. Rampart keeps one snapshot per UTC day, taken
+      at the day&apos;s first evaluation; the first one is from{" "}
+      {formatDay(point.day)}.
+    </p>
+  );
+}
+
 /** Overview: score trend and open findings by severity, from the daily snapshots. */
 export function PostureTrendPanel({ envId }: { envId: string }) {
   const [days, setDays] = useState<30 | 90>(30);
@@ -379,6 +414,8 @@ export function PostureTrendPanel({ envId }: { envId: string }) {
           No history yet: a snapshot is taken once a day, after the first
           evaluation.
         </p>
+      ) : data.points.length === 1 && data.points[0] ? (
+        <FirstSnapshot point={data.points[0]} />
       ) : (
         <Charts from={data.from} to={data.to} points={data.points} />
       )}

@@ -22,6 +22,8 @@ export interface Activity {
   state: ActivityState;
   /** "Pulling", "Deployed", "Deploy failed". */
   verb: string;
+  /** The pill's text when the verb alone is too long for it (the panel and screen readers keep `verb`). */
+  short?: string;
   /** The technical name, set in mono: an image ref, a stack name. */
   target: string | null;
   /** Secondary line: "2 more queued", "by Mira Okafor". */
@@ -113,6 +115,7 @@ function dbActivity(db: ScannerStatus["db"]): Activity | null {
     state: "running",
     // The pill shows only the verb when there is no technical name: say what it is.
     verb: db.downloadedAt ? "Updating the vulnerability database" : "Downloading the vulnerability database",
+    short: db.downloadedAt ? "Updating CVE database" : "Downloading CVE database",
     target: null,
     // A first download is the long one (hundreds of MB); later ones are deltas.
     detail: db.downloadedAt ? null : "first time: a few minutes",
@@ -235,6 +238,7 @@ function resolveFinished(
       ...before,
       state: failed ? "failed" : "succeeded",
       verb: failed ? "Vulnerability database update failed" : "Vulnerability database updated",
+      short: failed ? "CVE database failed" : "CVE database updated",
       detail: failed ? scanner.db.error : null,
     };
   }

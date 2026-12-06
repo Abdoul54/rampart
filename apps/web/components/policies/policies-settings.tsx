@@ -126,7 +126,7 @@ export function PoliciesSettings({ environments }: { environments: { id: string;
               {policies.map((p) => {
                 const editable = canManage && !p.builtIn;
                 return (
-                  <div key={p.id} role="row" className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
+                  <div key={p.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
                     <div role="gridcell" className="flex min-w-0 items-center gap-2">
                       <button
                         type="button"
@@ -227,7 +227,7 @@ export function PoliciesSettings({ environments }: { environments: { id: string;
 function EnvironmentRow({ env, policy, onChange }: { env: { id: string; name: string }; policy: PolicyView | null; onChange: (policyId: string) => void }) {
   const canAssign = useCan("policies:assign", env.id);
   return (
-    <li className="flex h-10 items-center gap-4 border-b border-row-divider px-4 text-sm">
+    <li className="flex h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4 text-sm">
       <Link href={`/env/${env.id}/posture`} className="w-40 shrink-0 truncate font-mono text-xs text-foreground hover:underline">
         {env.name}
       </Link>

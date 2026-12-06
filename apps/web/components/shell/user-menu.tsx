@@ -33,7 +33,7 @@ export function UserMenu({ me }: { me: Me }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left outline-none transition-colors hover:bg-group-header focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-group-header">
+      <DropdownMenuTrigger className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left outline-none touch:h-11 transition-colors hover:bg-group-header focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-group-header">
         <span
           aria-hidden="true"
           className="flex size-6 shrink-0 items-center justify-center rounded-md bg-group-header text-xs font-medium text-foreground uppercase"

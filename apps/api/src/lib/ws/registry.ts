@@ -2,15 +2,17 @@ import { and, type Db, eq, gt, schema } from "@rampart/db";
 import { can, type Permission, WS_CLOSE } from "@rampart/shared";
 import { loadRoleAssignments } from "../session.ts";
 
-export type SocketKind = "logs" | "exec" | "jobs";
+/** `presence`: one per open tab, so the UI knows at once when the API goes away (no data, no environment). */
+export type SocketKind = "logs" | "exec" | "jobs" | "presence";
 
 export interface OpenSocket {
   id: string;
   kind: SocketKind;
   userId: string;
   sessionId: string;
-  envId: string;
-  permission: Permission;
+  /** What the socket reads; a presence socket reads nothing and has neither. */
+  envId?: string;
+  permission?: Permission;
   /**
    * Close the socket with an application close code and reason. May return a
    * promise for work that must finish first (an exec session kills its shell
@@ -19,7 +21,8 @@ export interface OpenSocket {
   close: (code: number, reason: "session_revoked" | "permission_revoked" | "server_shutdown") => void | Promise<void>;
 }
 
-export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3, jobs: 10 };
+export const SOCKET_CAPS: Record<SocketKind, number> = { logs: 10, exec: 3, jobs: 10, presence: 20 };
+/** Logs, exec and jobs sockets on the whole server. Presence sockets (cheap, one per tab) have their own per-user cap only. */
 export const GLOBAL_SOCKET_CAP = 500;
 
 /**
@@ -49,8 +52,11 @@ export class SocketRegistry {
     return n;
   }
 
+  /** Open sockets that count toward GLOBAL_SOCKET_CAP (all but presence). */
   get size(): number {
-    return this.#sockets.size;
+    let n = 0;
+    for (const s of this.#sockets.values()) if (s.kind !== "presence") n++;
+    return n;
   }
 
   add(socket: OpenSocket): () => void {
@@ -70,7 +76,8 @@ export class SocketRegistry {
       this.#sockets.delete(socket.id);
       return;
     }
-    if (!this.allowed(socket.userId) || !can(loadRoleAssignments(this.#db, socket.userId), socket.permission, socket.envId)) {
+    if (!socket.permission) return;
+    if (!this.allowed(socket.userId) || !can(loadRoleAssignments(this.#db, socket.userId), socket.permission, socket.envId ?? null)) {
       socket.close(WS_CLOSE.permissionRevoked, "permission_revoked");
       this.#sockets.delete(socket.id);
     }

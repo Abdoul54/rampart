@@ -46,10 +46,10 @@ function Glyph({ state, className }: { state: ActivityState; className?: string 
 }
 
 /** "Pulling nginx:1.27": the verb in text, the technical name in mono. */
-function Phrase({ a }: { a: Activity }) {
+function Phrase({ a, pill = false }: { a: Activity; pill?: boolean }) {
   return (
     <>
-      <span className="text-foreground">{a.verb}</span>
+      <span className="text-foreground">{pill ? (a.short ?? a.verb) : a.verb}</span>
       {a.target && <span className="font-mono text-muted-foreground"> {a.target}</span>}
     </>
   );
@@ -75,6 +75,15 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
 
   const visible = lead !== null;
   if (!visible && open) setOpen(false);
+
+  // On a phone the pill floats over the bottom of the page: the page keeps room for it (globals.css).
+  useEffect(() => {
+    if (!visible) return;
+    document.documentElement.dataset.island = "";
+    return () => {
+      delete document.documentElement.dataset.island;
+    };
+  }, [visible]);
 
   // Focus follows the surface: into the panel on open, back to the pill on close.
   useEffect(() => {
@@ -118,7 +127,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
             transition={springIsland}
             // z-40 here, not on the panel: this wrapper's transform makes it the
             // stacking context, and the panel overhangs the main area.
-            className="relative z-40 h-9 shrink-0 origin-bottom"
+            className="relative z-40 h-9 shrink-0 origin-bottom touch:h-11"
           >
             <m.div
               ref={panelRef}
@@ -127,7 +136,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
               style={{ borderRadius: open ? 12 : 18 }}
               className={cn(
                 "absolute bottom-0 left-0 overflow-hidden border border-border-strong bg-group-header shadow-popover",
-                open ? "w-[min(30rem,calc(100vw-1rem))] shadow-dialog" : "h-9 w-full",
+                open ? "w-[min(30rem,calc(100vw-1rem))] shadow-dialog" : "h-9 w-full touch:h-11",
               )}
             >
               <AnimatePresence mode="popLayout" initial={false}>
@@ -154,7 +163,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                     </div>
                     <ul className="max-h-50 overflow-y-auto">
                       {items.map((a) => (
-                        <li key={a.key} className="flex h-10 items-center gap-2 border-b border-row-divider pr-1.5 pl-3 last:border-b-0">
+                        <li key={a.key} className="flex h-10 items-center touch:h-11 gap-2 border-b border-row-divider pr-1.5 pl-3 last:border-b-0">
                           <Glyph state={a.state} />
                           <Link
                             href={a.href}
@@ -202,7 +211,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.18 } }}
                       exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                      className="flex h-9 w-full items-center gap-2 rounded-[inherit] px-3 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="flex h-9 w-full items-center gap-2 rounded-[inherit] px-3 touch:h-11 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       <Glyph state={lead.state} />
                       {/* The phrase rolls up when the lead changes (a new job, or one finishing). */}
@@ -216,7 +225,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                             transition={springIsland}
                             className="block truncate"
                           >
-                            <Phrase a={lead} />
+                            <Phrase a={lead} pill />
                           </m.span>
                         </AnimatePresence>
                       </span>

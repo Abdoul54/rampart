@@ -4,6 +4,27 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Added
+
+- The Line: every page header shows the open findings, with their counts after the title and a thin line along its bottom edge. The line's length is the distance to a perfect score, split by severity, so fixing a finding shortens its segment. On pages outside an environment (audit, settings) the counts are summed over every environment you can read, and the line and score are the worst environment's, named ("worst: prod-vps"). It updates without a reload. On narrow screens the line is hidden and a labelled chip shows the criticals, when there are any.
+- Reconnecting: when the API can't be reached (a restart, a crash, the network), a calm "Reconnecting to Rampart…" strip appears at the top of the page. Requests pause instead of failing, so there are no error toasts or failed requests piling up, a link clicked meanwhile opens once Rampart is back, and the strip goes away on its own. A small presence WebSocket (`/ws/presence`, one per tab, signed-in users only) tells the page at once when the API goes away.
+- Score dial: the overview shows the score as a half-ring next to the grade. It sweeps in when the page opens, and summary numbers (the score, the counts in the header, the summary strip, the fleet summary) roll to their new value when they change.
+- The fleet view's rows show each environment's line next to its open findings.
+
+### Changed
+
+- The posture trend draws in from left to right. On an environment's first day it says when the trend starts instead of drawing an empty 30-day chart, and a day with no snapshot on either side shows as a visible dot.
+- "What changed since yesterday" no longer lists every finding and container as new on an environment's first day: it says once that everything is new.
+- The activity pill uses a shorter label for the vulnerability database ("Downloading CVE database"), so it isn't cut off. The panel keeps the full wording.
+- The overview's connection check and the fleet summary load as skeletons instead of spinners.
+- Lists (containers, stacks, images, volumes, networks, posture, vulnerabilities, audit, fleet): rows enter one after another the first time a list shows its data, and never again: a refetch, a sort, a filter or a new row just appears. Filtering the posture keeps the findings on screen until the new ones arrive, instead of flashing a skeleton.
+- A restarting (or removing) container's status dot pulses; every other dot is still. No pulse with `prefers-reduced-motion`.
+- The summary strips above the lists roll their numbers when they change (counts, sizes, the posture score, critical CVEs, scan progress). Numbers inside rows never move. The posture and vulnerability strips load as skeletons instead of spinners.
+
+### Fixed
+
+- Turning two-factor authentication on or off no longer sends you to the login page and back to the overview within half a minute. Better Auth swaps the session for a new one when 2FA changes, and the page's presence socket (unreleased, from this cycle) took the old session's end for a sign-out. It now asks whether the session was replaced and reconnects if so.
+
 ## 0.5.0 (2026-12-06)
 
 The interface moves, explains itself and keeps what went wrong.

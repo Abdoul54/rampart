@@ -154,7 +154,7 @@ export function NotificationsSettings() {
                     <span className="tabular-nums">{rows.length}</span>
                   </div>
                   {rows.map((c) => (
-                    <div key={c.id} role="row" className={cn("grid h-10 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
+                    <div key={c.id} role="row" className={cn("grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm", GRID)}>
                       <div role="gridcell" className="min-w-0">
                         <Link href={`/settings/notifications/${c.id}`} className="block truncate text-foreground underline-offset-2 hover:underline">
                           {c.name}
@@ -308,7 +308,7 @@ function OutboundSettings({ settings }: { settings: NotificationSettingsView }) 
         </p>
         <ul aria-label="Allowed private hosts">
           {settings.privateHosts.map((h) => (
-            <li key={h} className="flex h-10 items-center justify-between gap-4 border-t border-row-divider px-4">
+            <li key={h} className="flex h-10 touch:h-11 items-center justify-between gap-4 border-t border-row-divider px-4">
               <span className="truncate font-mono text-xs text-foreground">{h}</span>
               <Button
                 variant="ghost"
@@ -354,7 +354,7 @@ function OutboundSettings({ settings }: { settings: NotificationSettingsView }) 
         </p>
         <ul aria-label="Always blocked">
           {settings.alwaysBlocked.map((b) => (
-            <li key={b} className="flex h-10 items-center border-t border-row-divider px-4 font-mono text-xs text-muted-foreground">
+            <li key={b} className="flex h-10 touch:h-11 items-center border-t border-row-divider px-4 font-mono text-xs text-muted-foreground">
               <span className="truncate">{b}</span>
             </li>
           ))}

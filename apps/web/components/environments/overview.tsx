@@ -2,6 +2,8 @@
 
 import type { EnvironmentView, HostInfo } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
@@ -19,27 +21,30 @@ import { vulnSummaryQuery } from "@/lib/vulnerabilities";
 import { ConnectionError } from "./connection-error";
 import { EnvironmentStatusLabel } from "./status";
 
+/** On touch, a link in a stat value takes a full 44px line: wrapped, the lines stay a tap apart. */
+const touchLine = "touch:inline-flex touch:min-h-11 touch:items-center";
+
 function ContainerCounts({ envId, host }: { envId: string; host: HostInfo }) {
   const { running, paused, stopped } = host.containers;
   const base = `/env/${envId}/containers`;
   const link = "hover:text-foreground hover:underline underline-offset-4";
   return (
-    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3">
-      <dt className="text-xs text-muted-foreground">
+    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3 touch:gap-0 touch:py-1">
+      <dt className="text-xs text-muted-foreground touch:flex touch:min-h-11 touch:items-center">
         <Link href={base} className={link}>
           Containers
         </Link>
       </dt>
-      <dd className="flex items-baseline gap-1.5">
-        <Link href={`${base}?filter=running`} className="text-base font-medium tabular-nums text-foreground hover:underline underline-offset-4">
-          {running}
+      <dd className="flex items-baseline gap-1.5 touch:min-h-11 touch:items-center">
+        <Link href={`${base}?filter=running`} className={`text-base font-medium tabular-nums text-foreground hover:underline underline-offset-4 ${touchLine}`}>
+          <RollingNumber value={running} />
         </Link>
         <span className="text-xs text-muted-foreground">
-          <Link href={`${base}?filter=running`} className={link}>
+          <Link href={`${base}?filter=running`} className={`${link} ${touchLine}`}>
             running
           </Link>{" "}
           ·{" "}
-          <Link href={`${base}?filter=stopped`} className={link}>
+          <Link href={`${base}?filter=stopped`} className={`${link} ${touchLine}`}>
             {stopped} stopped
           </Link>
           {paused > 0 && ` · ${paused} paused`}
@@ -56,19 +61,19 @@ function CriticalCves({ envId }: { envId: string }) {
   const link = "hover:text-foreground hover:underline underline-offset-4";
   const c = data?.critical;
   return (
-    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3">
-      <dt className="text-xs text-muted-foreground">
+    <div className="flex flex-col gap-0.5 border-r border-border px-4 py-3 touch:gap-0 touch:py-1">
+      <dt className="text-xs text-muted-foreground touch:flex touch:min-h-11 touch:items-center">
         <Link href={href} className={link}>
           Critical CVEs
         </Link>
       </dt>
-      <dd className="flex items-baseline gap-1.5">
+      <dd className="flex items-baseline gap-1.5 touch:min-h-11 touch:items-center">
         {!data || !c ? (
           <span className="text-base font-medium text-muted-foreground">—</span>
         ) : (
           <>
-            <Link href={href} className={`text-base font-medium tabular-nums hover:underline underline-offset-4 ${c.count > 0 ? "text-severity-critical" : "text-foreground"}`}>
-              {c.count}
+            <Link href={href} className={`text-base font-medium tabular-nums hover:underline underline-offset-4 ${touchLine} ${c.count > 0 ? "text-severity-critical" : "text-foreground"}`}>
+              <RollingNumber value={c.count} />
             </Link>
             <span className="text-xs text-muted-foreground">
               {c.count > 0 ? `in ${c.images} ${c.images === 1 ? "image" : "images"}` : "in images in use"}
@@ -84,9 +89,10 @@ function CriticalCves({ envId }: { envId: string }) {
 
 function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
   const canScans = useCan("scans:read", envId);
-  const cells: { label: string; value: string; detail?: string }[] = [
-    { label: "Images", value: String(host.images) },
-    { label: "CPUs", value: String(host.cpus) },
+  // Counts roll when they change; a size is text ("7.5 GiB") and is shown as it is.
+  const cells: { label: string; value: number | string; detail?: string }[] = [
+    { label: "Images", value: host.images },
+    { label: "CPUs", value: host.cpus },
     { label: "Memory", value: formatBytes(host.memoryBytes) },
   ];
   return (
@@ -97,7 +103,9 @@ function SummaryStrip({ envId, host }: { envId: string; host: HostInfo }) {
         <div key={cell.label} className="flex flex-col gap-0.5 border-r border-border px-4 py-3 last:border-r-0">
           <dt className="text-xs text-muted-foreground">{cell.label}</dt>
           <dd className="flex items-baseline gap-1.5">
-            <span className="text-base font-medium tabular-nums text-foreground">{cell.value}</span>
+            <span className="text-base font-medium tabular-nums text-foreground">
+              {typeof cell.value === "number" ? <RollingNumber value={cell.value} /> : cell.value}
+            </span>
             {cell.detail && <span className="text-xs text-muted-foreground">{cell.detail}</span>}
           </dd>
         </div>
@@ -114,7 +122,7 @@ function DetailRows({ rows }: { rows: { label: string; value: React.ReactNode; m
       </h2>
       <dl>
         {rows.map((row) => (
-          <div key={row.label} className="flex h-10 items-center gap-4 border-b border-row-divider px-4 text-sm">
+          <div key={row.label} className="flex h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4 text-sm">
             <dt className="w-40 shrink-0 text-muted-foreground">{row.label}</dt>
             <dd className={row.mono ? "truncate font-mono text-xs text-foreground" : "truncate text-foreground"}>
               {row.value}
@@ -168,9 +176,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
         </div>
 
         {!health && (
-          <div className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Spinner /> Checking the connection…
-          </div>
+          <SkeletonRows label="Checking the connection to this environment" rows={3} columns={2} className="border-t border-border" />
         )}
 
         {health?.error && (
@@ -186,7 +192,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
             </div>
             {canPosture && <OverviewPosture envId={env.id} />}
             {canPosture && <PostureTrendPanel envId={env.id} />}
-            <WhatChanged envId={env.id} />
+            <WhatChanged envId={env.id} createdAt={env.createdAt} />
             <DetailRows
               rows={[
                 { label: "Docker version", value: host.dockerVersion, mono: true },

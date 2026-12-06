@@ -107,6 +107,76 @@
     backdrop-filter: blur(12px) saturate(140%);
   }
 
+  /*
+   * Rolling digits (RollingNumber): each digit is a one-line window onto a
+   * column of 0–9, moved by transform. The digits are generated content, so
+   * they never show up in the page's text. Summary numbers only.
+   */
+  .rolling-digit {
+    display: inline-block;
+    height: 1lh;
+    overflow: hidden;
+  }
+  .rolling-digit-column {
+    display: block;
+    transition: transform var(--duration-slow) var(--ease-out);
+  }
+  .rolling-digit-column::before {
+    content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+    display: block;
+    white-space: pre;
+  }
+  .rolling-digit-static::before {
+    content: attr(data-char);
+    white-space: pre;
+  }
+
+  /*
+   * List rows entering on a list's first load (useRowStagger): each one 30ms
+   * after the one above, rising 4px into place. Never on refetch.
+   */
+  .row-enter {
+    animation: row-enter var(--duration-base) var(--ease-out) both;
+    animation-delay: calc(var(--row, 0) * 30ms);
+  }
+
+  /*
+   * The score dial (ScoreDial): a half-ring whose arc turns into place under a
+   * fixed clip, so the reveal is a rotation, not a redrawn stroke. Sweeps in
+   * once when the dial appears; later changes turn it from where it is.
+   */
+  .score-dial-arc {
+    transform-box: view-box;
+    transform-origin: 38px 38px;
+    transform: rotate(var(--dial-angle));
+    transition: transform var(--duration-slow) var(--ease-out);
+    animation: dial-sweep var(--duration-slow) var(--ease-out) both;
+  }
+
+  /*
+   * Charts draw in once, left to right: a cover in the panel's colour shrinks
+   * toward the right edge (transform only), uncovering the lines and bars.
+   */
+  .chart-reveal {
+    pointer-events: none;
+    background-color: var(--panel);
+    transform-origin: right center;
+    animation: chart-reveal var(--duration-slow) var(--ease-out) both;
+  }
+
+  /*
+   * A status dot that pulses: only for "restarting" (a container, or Rampart
+   * itself while it reconnects), because the pulse means "this is changing".
+   */
+  .status-pulse {
+    animation: status-pulse 1.6s ease-in-out infinite;
+  }
+
+  /* The reconnecting strip fades in; it leaves at once, when Rampart is back. */
+  .reconnecting-strip {
+    animation: fade-in var(--duration-base) var(--ease-out) both;
+  }
+
   /* Opened by keyboard 100+ times a day (the command palette): no motion at all. */
   [data-motion="none"] {
     transition-duration: 0ms !important;
@@ -143,6 +213,43 @@
   }
 }
 
+@keyframes dial-sweep {
+  from {
+    transform: rotate(-180deg);
+  }
+}
+
+@keyframes chart-reveal {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 /* Reduced motion: fewer and gentler, not none. Fades stay, movement goes. */
 @media (prefers-reduced-motion: reduce) {
   .motion-popover:is([data-starting-style], [data-ending-style]),
@@ -159,6 +266,22 @@
   }
   .skeleton::before {
     animation: none;
+  }
+  .rolling-digit-column {
+    transition: none;
+  }
+  .score-dial-arc {
+    transition: none;
+    animation-name: fade-in;
+  }
+  .chart-reveal {
+    animation-name: fade-out;
+  }
+  .status-pulse {
+    animation: none;
+  }
+  .row-enter {
+    animation-name: fade-in;
   }
 }
 

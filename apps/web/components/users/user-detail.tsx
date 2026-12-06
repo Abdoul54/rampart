@@ -100,7 +100,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
       </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex h-10 touch:h-11 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
           <Link href="/settings/users" className="inline-flex items-center gap-1 hover:text-foreground">
             <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
             Users
@@ -140,7 +140,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
           {user.grantsDetail.length === 0 && !adding && <p className="px-4 py-3 text-sm text-muted-foreground">No access: this user sees nothing.</p>}
           <ul>
             {user.grantsDetail.map((g: Grant, i) => (
-              <li key={g.id} className="flex h-10 items-center gap-2 border-b border-row-divider px-4 last:border-b-0">
+              <li key={g.id} className="flex h-10 touch:h-11 items-center gap-2 border-b border-row-divider px-4 last:border-b-0">
                 <GrantFields
                   label={`Grant ${i + 1}`}
                   value={{ role: g.role, environmentId: g.environmentId }}
@@ -157,7 +157,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
               </li>
             ))}
             {adding && (
-              <li className="flex h-10 items-center gap-2 px-4">
+              <li className="flex h-10 touch:h-11 items-center gap-2 px-4">
                 <GrantFields label="New grant" value={adding} onChange={setAdding} />
                 <Button size="sm" disabled={busy === "add"} onClick={() => void run("add", async () => {
                   await userApi.addGrant(user.id, adding);

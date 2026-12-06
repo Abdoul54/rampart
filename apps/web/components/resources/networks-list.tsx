@@ -3,6 +3,7 @@
 import type { NetworkSummary } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Input } from "@rampart/ui/components/input";
+import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useQuery } from "@tanstack/react-query";
 import { SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -118,18 +119,18 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
 
       <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
-          <span className="font-medium text-foreground tabular-nums">{networks.length}</span> networks
+          <RollingNumber value={networks.length} className="font-medium text-foreground" /> networks
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{unused}</span> unused
+          <RollingNumber value={unused} className="font-medium text-foreground" /> unused
         </span>
         <span>
-          <span className="font-medium text-foreground tabular-nums">{networks.filter((n) => n.internal).length}</span> internal
+          <RollingNumber value={networks.filter((n) => n.internal).length} className="font-medium text-foreground" /> internal
         </span>
       </div>
 
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <div className="relative w-72">
+        <div className="relative w-full md:w-72">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -146,7 +147,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="ml-auto text-xs text-muted-foreground">
+        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
           <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
         </span>
       </div>

@@ -109,7 +109,7 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
               <ul>
                 {rows.map((u) => (
                   <li key={u.id} className="border-b border-border">
-                    <Link href={`/settings/users/${u.id}`} className="flex h-10 items-center gap-4 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none">
+                    <Link href={`/settings/users/${u.id}`} className="flex h-10 touch:h-11 items-center gap-4 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none">
                       <span className="w-40 shrink-0 truncate text-foreground">{u.name}</span>
                       <span className="w-56 shrink-0 truncate text-xs text-muted-foreground">{u.email}</span>
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{grantsSummary(u.grants)}</span>
