@@ -58,7 +58,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-motion={motionAttr}
         className={cn(
-          "motion-dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-dialog ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+          "motion-dialog fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl glass-overlay glass-rim p-4 text-sm text-popover-foreground shadow-dialog outline-none sm:max-w-sm",
           className
         )}
         {...props}
@@ -107,7 +107,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t border-foreground/[0.06] bg-foreground/[0.025] p-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}

@@ -83,8 +83,8 @@ export function TerminalTab({ envId, containerId, defaultUser }: { envId: string
     if (!host) return;
     host.innerHTML = "";
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace',
-      fontSize: 13,
+      fontFamily: '"Martian Mono Variable", ui-monospace, monospace',
+      fontSize: 12,
       lineHeight: 1.25,
       cursorBlink: true,
       theme: THEME,
