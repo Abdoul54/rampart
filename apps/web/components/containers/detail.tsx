@@ -16,7 +16,7 @@ import { formatBytes } from "@/lib/environments";
 import { AuditPanel } from "@/components/audit/audit-panel";
 import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
 import { useCan } from "@/lib/permissions";
-import { ContainerActionsMenu } from "./actions";
+import { ContainerActionsMenu, useContainerActions } from "./actions";
 import { SubjectFindings } from "@/components/posture/subject-findings";
 import { ImageCveSummary } from "@/components/vulnerabilities/image-cve-summary";
 import { LogsTab } from "./logs-tab";
@@ -224,6 +224,7 @@ export function ContainerDetailView({
   const canLogs = useCan("containers:logs", envId);
   const canExec = useCan("containers:exec", envId);
   const canPosture = useCan("posture:read", envId);
+  const actions = useContainerActions();
   const allowed: Record<ContainerTab, boolean> = {
     overview: true,
     findings: canPosture,
@@ -263,7 +264,7 @@ export function ContainerDetailView({
         mono
         marker={c.isSelf ? "this Rampart" : undefined}
       >
-        <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} />
+        <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} transit={actions?.transit(c.id) ?? null} />
         <ContainerActionsMenu
           container={{ id: c.id, name: c.name, image: c.image, isSelf: c.isSelf, state: c.state.status }}
           showOpen={false}

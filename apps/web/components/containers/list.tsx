@@ -25,7 +25,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { containerStatsQuery, containersQuery, formatPorts, isRunning } from "@/lib/containers";
 import { formatBytes } from "@/lib/environments";
-import { ContainerActionsMenu } from "./actions";
+import { ContainerActionsMenu, useContainerActions } from "./actions";
 import { ContainerStateLabel } from "./status";
 
 export const CONTAINER_FILTERS = ["all", "running", "stopped", "unhealthy"] as const;
@@ -47,6 +47,12 @@ const matchesFilter: Record<ContainerFilter, (c: ContainerSummary) => boolean> =
 
 type Row = ContainerSummary & { stats: ContainerStatsLite | undefined };
 
+/** The state as Docker last said it, or the action on its way ("Stopping…"). */
+function StateCell({ container }: { container: Row }) {
+  const transit = useContainerActions()?.transit(container.id) ?? null;
+  return <ContainerStateLabel state={container.state} health={container.health} transit={transit} />;
+}
+
 const features = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
@@ -58,7 +64,7 @@ const columns = helper.columns([
   helper.accessor("state", {
     header: "Status",
     sortFn: "alphanumeric",
-    cell: (info) => <ContainerStateLabel state={info.row.original.state} health={info.row.original.health} />,
+    cell: (info) => <StateCell container={info.row.original} />,
   }),
   helper.accessor("name", {
     header: "Name",

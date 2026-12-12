@@ -17,6 +17,7 @@ import {
   SMTP_SECURITY,
   type SmtpSecurity,
 } from "@rampart/shared";
+import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Button } from "@rampart/ui/components/button";
 import { Checkbox } from "@rampart/ui/components/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
@@ -33,7 +34,7 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, ChevronLeftIcon, CopyIcon, EllipsisIcon, PlayIcon, SendIcon, Trash2Icon } from "lucide-react";
+import { ChevronLeftIcon, EllipsisIcon, PlayIcon, SendIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -357,7 +358,6 @@ function EnvironmentPicker({ environments, value, onChange }: { environments: En
 
 /** A generated signing secret, shown once after create. */
 function RevealDialog({ secret, onDone }: { secret: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false);
   return (
     <Dialog open onOpenChange={(open) => !open && onDone()}>
       <DialogContent className="sm:max-w-lg">
@@ -369,19 +369,7 @@ function RevealDialog({ secret, onDone }: { secret: string; onDone: () => void }
         </DialogHeader>
         <div className="flex gap-2">
           <Input readOnly value={secret} aria-label="Signing secret" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              void navigator.clipboard.writeText(secret).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2_000);
-              });
-            }}
-          >
-            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-            {copied ? "Copied" : "Copy"}
-          </Button>
+          <CopyButton text={secret} label="Copy" aria-label="Copy the signing secret" variant="secondary" />
         </div>
         <DialogFooter>
           <Button onClick={onDone}>Done</Button>

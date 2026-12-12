@@ -1,12 +1,11 @@
 "use client";
 
 import type { StackJob, StackJobRecord } from "@rampart/shared";
-import { Button } from "@rampart/ui/components/button";
+import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Skeleton } from "@rampart/ui/components/skeleton";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { duration, JobOutput, LogLine } from "@/components/jobs/job-output";
 import { RelativeTime } from "@/components/relative-time";
@@ -134,8 +133,6 @@ export function OutputTab({
 /** A finished operation's kept output, with when it ran and how it ended. */
 function KeptLog({ envId, stackId, jobId }: { envId: string; stackId: string; jobId: string }) {
   const log = useQuery(stackJobLogQuery(envId, stackId, jobId));
-  const [copied, setCopied] = useState(false);
-
   if (log.isPending) {
     return (
       <div role="status" className="flex flex-col gap-2 px-4 py-3">
@@ -159,18 +156,10 @@ function KeptLog({ envId, stackId, jobId }: { envId: string; stackId: string; jo
   }
 
   const { job, lines } = log.data;
-  const copy = async () => {
-    await navigator.clipboard.writeText(lines.join("\n"));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <KeptHeader job={job}>
-        <Button variant="ghost" size="xs" onClick={() => void copy()} aria-label="Copy the output">
-          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        <CopyButton text={() => lines.join("\n")} label="Copy" aria-label="Copy the output" size="xs" />
       </KeptHeader>
       <div role="log" aria-label="Operation output" className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-5">
         {job.droppedLines > 0 && <LogLine skipped text={`${job.droppedLines} earlier lines not kept (long outputs keep their end)`} />}

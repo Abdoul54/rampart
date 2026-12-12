@@ -12,6 +12,7 @@ import {
   validatePolicy,
 } from "@rampart/policy";
 import { FINDING_SEVERITIES, type FindingSeverity, type PolicyView } from "@rampart/shared";
+import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
 import { Field, FieldDescription, FieldLabel } from "@rampart/ui/components/field";
@@ -24,7 +25,7 @@ import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CopyIcon, DownloadIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { SeverityLabel } from "@/components/posture/parts";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -301,15 +302,7 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
               <>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">rampart/v1: what Export downloads and Import and the CLI read.</span>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="ml-auto"
-                    onClick={() => void navigator.clipboard.writeText(yaml).then(() => toast.add({ title: "YAML copied" }))}
-                  >
-                    <CopyIcon data-icon="inline-start" />
-                    Copy
-                  </Button>
+                  <CopyButton text={yaml} label="Copy" aria-label="Copy the YAML" size="xs" className="ml-auto" />
                   <Button size="xs" variant="ghost" onClick={() => download(spec.name, yaml)}>
                     <DownloadIcon data-icon="inline-start" />
                     Download

@@ -1,5 +1,6 @@
-import type { ContainerHealth, ContainerState } from "@rampart/shared";
+import type { ContainerAction, ContainerHealth, ContainerState } from "@rampart/shared";
 import { cn } from "@rampart/ui/lib/utils";
+import { StatusDot } from "@/components/status-dot";
 
 const DOT: Record<ContainerState, string> = {
   running: "bg-status-running",
@@ -21,25 +22,45 @@ const LABEL: Record<ContainerState, string> = {
   dead: "Dead",
 };
 
+/** An action sent from here and not answered yet: what the container is doing meanwhile. */
+const TRANSIT: Record<ContainerAction, string> = {
+  start: "Starting…",
+  stop: "Stopping…",
+  restart: "Restarting…",
+  kill: "Killing…",
+};
+
 /** Changing right now: the dot pulses (motion.css, `.status-pulse`). Only these. */
 const PULSE: ReadonlySet<ContainerState> = new Set(["restarting", "removing"]);
 
-/** State dot + label (colour is never the only signal), plus health when it matters. */
+/**
+ * State dot + label (colour is never the only signal), plus health when it matters.
+ * `transit`: an action on its way (Stop can take 10 s). The label says what is
+ * happening and the dot pulses until Docker reports the new state.
+ */
 export function ContainerStateLabel({
   state,
   health,
+  transit = null,
   className,
 }: {
   state: ContainerState;
   health?: ContainerHealth;
+  transit?: ContainerAction | null;
   className?: string;
 }) {
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground", className)}>
-      <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", DOT[state], PULSE.has(state) && "status-pulse")} />
-      {LABEL[state]}
-      {health === "unhealthy" && <span className="text-severity-high">· Unhealthy</span>}
-      {health === "starting" && <span>· Starting</span>}
+      <StatusDot colour={transit ? "bg-status-restarting" : DOT[state]} changing={transit !== null || PULSE.has(state)} />
+      {transit ? (
+        TRANSIT[transit]
+      ) : (
+        <>
+          {LABEL[state]}
+          {health === "unhealthy" && <span className="text-severity-high">· Unhealthy</span>}
+          {health === "starting" && <span>· Starting</span>}
+        </>
+      )}
     </span>
   );
 }

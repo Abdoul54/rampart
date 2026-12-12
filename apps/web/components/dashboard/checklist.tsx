@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   dashboardKeys,
   ONBOARDING_LABEL,
@@ -56,6 +56,11 @@ export function OnboardingChecklist() {
     mutationFn: onboardingApi.dismiss,
     onSuccess: (o) => queryClient.setQueryData(dashboardKeys.onboarding, o),
   });
+  // Steps seen undone while this page is open: when one of them turns done,
+  // its check pops in (motion.css, `.check-in`). Done on arrival: just shown.
+  const [seenUndone, setSeenUndone] = useState<ReadonlySet<string>>(() => new Set());
+  const undone = data?.steps.filter((s) => !s.done).map((s) => s.id) ?? [];
+  if (undone.some((id) => !seenUndone.has(id))) setSeenUndone(new Set([...seenUndone, ...undone]));
   if (!data?.visible) return null;
   const done = data.steps.filter((s) => s.done).length;
   return (
@@ -94,13 +99,13 @@ export function OnboardingChecklist() {
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded-full border",
+                  "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors duration-(--duration-base) ease-out",
                   step.done
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border-strong",
                 )}
               >
-                {step.done && <CheckIcon className="size-3" />}
+                {step.done && <CheckIcon className={cn("size-3", seenUndone.has(step.id) && "check-in")} />}
               </span>
               <span
                 className={cn(

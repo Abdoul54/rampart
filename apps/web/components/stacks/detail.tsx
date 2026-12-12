@@ -181,7 +181,7 @@ export function StackDetailView({
         mono
         marker={stack.containsSelf ? "this Rampart" : undefined}
       >
-        <StackStatusLabel status={stack.status} />
+        <StackStatusLabel status={stack.status} job={stack.lastJob} />
         <StackActionBar envId={envId} stack={stack} actions={actions} />
       </PageHeader>
 

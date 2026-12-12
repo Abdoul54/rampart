@@ -1,11 +1,11 @@
 "use client";
 
+import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Alert, AlertDescription } from "@rampart/ui/components/alert";
 import { Button } from "@rampart/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 import { QrCode } from "@/components/users/qr-code";
 import { authClient } from "@/lib/auth-client";
@@ -23,7 +23,6 @@ function errorText(error: { status: number; message?: string | undefined }, fall
 
 /** Shows the backup codes once, with copy. */
 export function BackupCodes({ codes }: { codes: string[] }) {
-  const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-3">
       <ul className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-md border border-border bg-background p-3 font-mono text-sm" aria-label="Backup codes">
@@ -32,18 +31,7 @@ export function BackupCodes({ codes }: { codes: string[] }) {
         ))}
       </ul>
       <div className="flex items-center gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={async () => {
-            await navigator.clipboard.writeText(codes.join("\n"));
-            setCopied(true);
-          }}
-        >
-          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-          {copied ? "Copied" : "Copy codes"}
-        </Button>
+        <CopyButton text={codes.join("\n")} label="Copy codes" variant="secondary" size="sm" />
         <p className="text-xs text-muted-foreground">Shown once. Each code works once, if you lose your authenticator.</p>
       </div>
     </div>

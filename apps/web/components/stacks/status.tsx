@@ -1,5 +1,6 @@
-import type { StackIssue, StackJob, StackStatus } from "@rampart/shared";
+import type { StackIssue, StackJob, StackJobKind, StackStatus } from "@rampart/shared";
 import { cn } from "@rampart/ui/lib/utils";
+import { StatusDot } from "@/components/status-dot";
 import { JOB_LABEL, STATUS_LABEL } from "@/lib/stacks";
 
 const DOT: Record<StackStatus, string> = {
@@ -10,12 +11,28 @@ const DOT: Record<StackStatus, string> = {
   unknown: "bg-status-exited",
 };
 
-/** Dot + label: colour is never the only signal. */
-export function StackStatusLabel({ status, className }: { status: StackStatus; className?: string }) {
+/** What the stack is doing while one of its operations runs. */
+const RUNNING_LABEL: Record<StackJobKind, string> = {
+  deploy: "Deploying…",
+  redeploy: "Redeploying…",
+  pull: "Pulling images…",
+  stop: "Stopping…",
+  start: "Starting…",
+  down: "Taking down…",
+};
+
+/**
+ * Dot + label: colour is never the only signal. While an operation runs
+ * (`job`), the label says which and the dot pulses, instead of showing
+ * "Down" through a whole deploy; when it ends, the dot settles into the
+ * stack's new state.
+ */
+export function StackStatusLabel({ status, job, className }: { status: StackStatus; job?: StackJob | null | undefined; className?: string }) {
+  const running = job?.status === "running" ? job.kind : null;
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground", className)}>
-      <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", DOT[status])} />
-      {STATUS_LABEL[status]}
+      <StatusDot colour={running ? "bg-status-restarting" : DOT[status]} changing={running !== null} />
+      {running ? RUNNING_LABEL[running] : STATUS_LABEL[status]}
     </span>
   );
 }
