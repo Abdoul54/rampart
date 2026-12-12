@@ -8,9 +8,10 @@ import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { type FieldErrors, toFieldErrors } from "@/lib/form";
+import { PasswordInput } from "./password-input";
 
 function messageFor(status: number): string {
   switch (status) {
@@ -28,7 +29,9 @@ function messageFor(status: number): string {
 export function LoginForm({ notice }: { notice?: string | undefined }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Keyed by attempt, so the same message after a second wrong password still answers.
+  const [error, setError] = useState<{ message: string; attempt: number } | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -38,8 +41,8 @@ export function LoginForm({ notice }: { notice?: string | undefined }) {
       email: form.get("email"),
       password: form.get("password"),
     });
-    setError(null);
     if (!parsed.success) {
+      setError(null);
       setFieldErrors(toFieldErrors(parsed.error.issues));
       return;
     }
@@ -49,7 +52,12 @@ export function LoginForm({ notice }: { notice?: string | undefined }) {
     const { data, error: signInError } = await authClient.signIn.email(parsed.data);
     if (signInError) {
       setPending(false);
-      setError(messageFor(signInError.status));
+      setError((e) => ({ message: messageFor(signInError.status), attempt: (e?.attempt ?? 0) + 1 }));
+      // Wrong password is the usual cause: ready to retype it, email kept.
+      if (signInError.status === 401) {
+        passwordRef.current?.focus();
+        passwordRef.current?.select();
+      }
       return;
     }
     if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
@@ -62,10 +70,10 @@ export function LoginForm({ notice }: { notice?: string | undefined }) {
 
   return (
     <form onSubmit={onSubmit} noValidate>
-      <FieldGroup>
+      <FieldGroup className="gap-4">
         {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+          <Alert key={error.attempt} variant="destructive" className="notice-in">
+            <AlertDescription>{error.message}</AlertDescription>
           </Alert>
         )}
         {notice && !error && (
@@ -96,19 +104,19 @@ export function LoginForm({ notice }: { notice?: string | undefined }) {
               Forgot password? See docs
             </Link>
           </div>
-          <Input
+          <PasswordInput
+            ref={passwordRef}
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             required
             aria-invalid={Boolean(fieldErrors.password)}
           />
           <FieldError>{fieldErrors.password}</FieldError>
         </Field>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="mt-1">
           {pending && <Spinner data-icon="inline-start" />}
-          Log in
+          {pending ? "Logging in…" : "Log in"}
         </Button>
       </FieldGroup>
     </form>
