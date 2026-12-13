@@ -12,6 +12,8 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type Duplex, duplexPair, PassThrough } from "node:stream";
 import { serve } from "@hono/node-server";
+import { createServer as createHttpsServer } from "node:https";
+import { createAgents } from "../modules/agents/wire.ts";
 import { WebSocket } from "ws";
 import { SocketRegistry } from "../lib/ws/registry.ts";
 import type { ExecTimeouts } from "../modules/exec/session.ts";
@@ -530,6 +532,12 @@ export function createHarness(
     realOutbound?: boolean;
     /** With realOutbound: addresses the guard lets through (a mock server on loopback). */
     testAllow?: (address: string, port: number) => boolean;
+    /** Where agents reach Rampart by default (BETTER_AUTH_URL when it is https). */
+    agentUrl?: string | null;
+    enrollLimit?: { max: number; windowMs: number };
+    agentConnectLimit?: { max: number; windowMs: number };
+    /** How often open agent tunnels are re-checked. */
+    agentRevalidateMs?: number;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -634,6 +642,23 @@ export function createHarness(
     log: () => {},
   });
   connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
+  // Agents: a short temp dir (unix socket paths are limited to ~100 characters).
+  const agentsData = mkdtempSync(join(tmpdir(), "rp-ag-"));
+  /** The TLS pins Rampart reports; tests set them (listen({ tls }) does). */
+  const tlsState: { pins: string[] | null } = { pins: null };
+  const agentsWiring = createAgents({
+    db,
+    dataDir: agentsData,
+    agentsDir: join(agentsData, "s"),
+    environments,
+    monitor,
+    tlsPins: () => tlsState.pins,
+    defaultUrl: opts.agentUrl === undefined ? "https://rampart.test:9443" : opts.agentUrl,
+    ...(opts.agentRevalidateMs ? { revalidateMs: opts.agentRevalidateMs } : {}),
+    now: () => new Date(clock.now),
+    log: () => {},
+  });
+  agentsWiring.identity.ensure();
   const deps = {
     db,
     config,
@@ -662,6 +687,9 @@ export function createHarness(
     users,
     authEvents,
     notifications: notify.notifications,
+    agents: agentsWiring.agents,
+    enrollLimit: { ...(opts.enrollLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
+    agentConnectLimit: { ...(opts.agentConnectLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     notificationTestLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     linkLimit: { ...(opts.linkLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     passwordLimit: { ...(opts.passwordLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
@@ -681,13 +709,16 @@ export function createHarness(
   const app = createApp(deps);
 
   /** A real HTTP server with WebSockets attached (sockets need a real upgrade). */
-  async function listen() {
-    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+  async function listen(listenOpts: { tls?: { key: string; cert: string } } = {}) {
+    const server = listenOpts.tls
+      ? serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", createServer: createHttpsServer, serverOptions: { key: listenOpts.tls.key, cert: listenOpts.tls.cert } })
+      : serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
     app.injectWebSocket(server);
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     return {
       ws: `ws://127.0.0.1:${port}`,
+      https: `https://127.0.0.1:${port}`,
       server: server as import("node:http").Server,
       close: () =>
         new Promise<void>((resolve) => {
@@ -840,6 +871,9 @@ export function createHarness(
     users,
     notify,
     notifications: notify.notifications,
+    agentsWiring,
+    agents: agentsWiring.agents,
+    tlsState,
     outbound,
     dns,
     box,

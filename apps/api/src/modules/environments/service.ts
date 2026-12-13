@@ -21,6 +21,8 @@ export class EnvironmentService {
   readonly #monitor: HealthMonitor;
   readonly #clients: DockerClients;
   readonly #now: () => Date;
+  /** After an environment is deleted (the agents module closes its tunnel and socket). */
+  onRemoved: ((row: EnvironmentRow) => void) | null = null;
 
   constructor(deps: { db: Db; monitor: HealthMonitor; clients: DockerClients; now?: () => Date }) {
     this.#db = deps.db;
@@ -84,6 +86,9 @@ export class EnvironmentService {
 
   update(id: string, input: { name?: string | undefined; endpoint?: string | undefined }) {
     const current = this.require(id);
+    if (current.type === "agent" && input.endpoint !== undefined && input.endpoint !== current.endpoint) {
+      throw errors.badRequest("An agent environment's endpoint is managed by Rampart: re-enroll the agent instead");
+    }
     if (input.name !== undefined) this.#assertNameFree(input.name, id);
     const endpointChanged = input.endpoint !== undefined && input.endpoint !== current.endpoint;
 
@@ -121,6 +126,7 @@ export class EnvironmentService {
     // user_roles grants scoped to this environment go with it (ON DELETE CASCADE).
     this.#db.delete(schema.environments).where(eq(schema.environments.id, id)).run();
     this.#monitor.forget(id);
+    this.onRemoved?.(current);
     return current;
   }
 

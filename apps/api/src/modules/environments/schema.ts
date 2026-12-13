@@ -1,5 +1,5 @@
 import type { EnvironmentRow } from "@rampart/db";
-import { endpointKind, type EnvironmentView, type HealthSnapshot } from "@rampart/shared";
+import { type AgentView, endpointKind, type EnvironmentView, type HealthSnapshot } from "@rampart/shared";
 
 export {
   createEnvironmentSchema,
@@ -16,18 +16,19 @@ export function redactHealth(snapshot: HealthSnapshot | null, canManage: boolean
 
 export function toEnvironmentView(
   row: EnvironmentRow,
-  opts: { canManage: boolean; health: HealthSnapshot | null },
+  opts: { canManage: boolean; health: HealthSnapshot | null; agent?: AgentView | null },
 ): EnvironmentView {
   return {
     id: row.id,
     name: row.name,
     type: row.type,
-    endpointKind: endpointKind(row.endpoint),
+    endpointKind: endpointKind(row.endpoint, row.type),
     ...(opts.canManage ? { endpoint: row.endpoint } : {}),
     status: row.status,
     lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     health: redactHealth(opts.health, opts.canManage),
+    ...(opts.agent ? { agent: opts.agent } : {}),
   };
 }

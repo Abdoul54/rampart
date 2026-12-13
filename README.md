@@ -201,7 +201,7 @@ That keeps `/data`. Deleting it deletes the database, the audit log, the auth se
 
 ### Backup and restore
 
-The backup command copies the database (SQLite's online backup, safe while Rampart runs), the auth secret and the secret key (it encrypts notification credentials) into `/data/backups/<UTC time>/`. Copy it off the volume: a backup that sits next to the original isn't one.
+The backup command copies the database (SQLite's online backup, safe while Rampart runs), the auth secret, the secret key (it encrypts notification credentials) and Rampart's identity key (agents check it on every connection) into `/data/backups/<UTC time>/`. All of them are secrets: keep the backup where only you can read it. Copy it off the volume: a backup that sits next to the original isn't one.
 
 ```sh
 # Docker Compose
@@ -212,7 +212,7 @@ docker exec rampart drop-privileges 1000:1000 node dist/backup.mjs
 docker cp rampart:/data/backups/<UTC time> ./rampart-backup
 ```
 
-Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Without the secret key, notification channels need their credentials entered again; the same goes for `RAMPART_SECRET_KEY` if you set it. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
+Keep the auth secret with the database: without it sessions end, and 2FA enrolments can't be read (every enrolled user would need `--reset-2fa`). If you set `BETTER_AUTH_SECRET` yourself, there is no secret file and you keep that value instead. Without the secret key, notification channels need their credentials entered again; the same goes for `RAMPART_SECRET_KEY` if you set it. Without the identity key, every agent must be enrolled again. Certificates, the Trivy databases and stack folders aren't backed up: Rampart creates or downloads them again, and rebuilds stack folders on the next deploy.
 
 Restore into a stopped Rampart (with compose; for `docker run`, use `docker stop rampart` and `docker run --rm -i --user 1000:1000 -v rampart_data:/data --entrypoint sh lo119/rampart:0.6 -c '…'` with the same commands, then `docker start rampart`):
 
@@ -224,6 +224,8 @@ docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
   'umask 077 && cat > /data/auth-secret' < rampart-backup/auth-secret
 docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
   'umask 077 && cat > /data/secret-key' < rampart-backup/secret-key
+docker compose run --rm --no-deps -T --entrypoint sh rampart -c \
+  'umask 077 && cat > /data/identity-key' < rampart-backup/identity-key
 docker compose start rampart
 ```
 
@@ -598,7 +600,7 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
     && Math.abs(Date.now() / 1000 - Number(t)) < 300;
   ```
 
-- **Outbound requests (SSRF):** notifications go to public addresses only. Private, loopback, link-local, cloud metadata and other reserved addresses are refused, including IPv4 inside IPv6 forms, after DNS (the connection then goes to the checked address) and on every redirect. Only `307`/`308` redirects are followed (at most 3); others fail. **Private hosts** (on the same page) opens a host name, IP or private range, for a self-hosted ntfy, Gotify, SMTP server or webhook on your network; loopback, link-local and metadata addresses can't be opened. Whatever the list says, the Docker endpoints Rampart talks to (`DOCKER_HOST` or the socket proxy, and every environment's endpoint) and Rampart's own addresses are always blocked; the page lists them. Plain SMTP (no TLS) is only allowed to private hosts on the list.
+- **Outbound requests (SSRF):** notifications go to public addresses only. Private, loopback, link-local, cloud metadata and other reserved addresses are refused, including IPv4 inside IPv6 forms, after DNS (the connection then goes to the checked address) and on every redirect. Only `307`/`308` redirects are followed (at most 3); others fail. **Private hosts** (on the same page) opens a host name, IP or private range, for a self-hosted ntfy, Gotify, SMTP server or webhook on your network; loopback, link-local and metadata addresses can't be opened. Whatever the list says, the Docker endpoints Rampart talks to (`DOCKER_HOST` or the socket proxy, and every environment's endpoint) and Rampart's own addresses are always blocked; the page lists them. Agent environments' endpoints are unix sockets in the data dir (`/data/agents`), which notifications can't address at all: they only open TCP connections to checked addresses. Plain SMTP (no TLS) is only allowed to private hosts on the list.
 - **Audit:** `notifications.channel_create`, `.channel_update` (which fields changed; for credentials only their names), `.channel_delete`, `.channel_resume`, `.channel_test`, `.channel_pause` (by Rampart), `.settings_update`.
 
 ### Deploying with the socket proxy
@@ -624,6 +626,17 @@ pnpm --filter api reset-password <email> --reset-2fa --keep-password   # 2FA rem
 ```
 
 `--reset-2fa` removes the authenticator and backup codes (`user.reset_2fa` in the audit log). If 2FA is required for that user, a new grace period starts at their next sign-in. 2FA secrets are encrypted with the auth secret (`BETTER_AUTH_SECRET`, or the one generated in the data dir). Back it up with the database: if it's lost, every enrolled user has to be reset with `--reset-2fa`.
+
+### Rotate Rampart's identity
+
+Rampart has an identity key (`/data/identity-key`, mode 600, in backups, never returned by the API). Agents pin it when they enroll and check it on every connection, so a copy of it, together with Rampart's TLS key, could pass for Rampart to your agents. If either may have leaked (a lost backup, a compromised data volume), rotate it:
+
+```sh
+pnpm --filter api rotate-identity --yes                               # source checkout
+docker compose exec rampart node dist/rotate-identity.mjs --yes       # the image
+```
+
+It writes a new identity key, revokes every agent's key, deletes unused enrollment tokens and records `agents.identity_rotated` in the audit log (`actor: "cli"`). A running Rampart picks up the new key by itself and closes the agents' tunnels within 30 seconds. Agents refuse the new identity, and Rampart refuses the old agent keys, so nothing reconnects by itself: enroll each agent again from **Environments** with a new token. If the TLS key may have leaked too, replace the certificate (delete `/data/certs/self-signed.*` for the generated one) before enrolling again.
 
 ## Security notes
 

@@ -170,7 +170,7 @@ export function EnvironmentOverview({ initial, canManage }: { initial: Environme
         <div className="flex items-baseline gap-2 px-4 pt-4 pb-3">
           <span className="font-mono text-sm text-foreground">{env.name}</span>
           <span className="text-xs text-muted-foreground">
-            {env.endpointKind === "socket" ? "Docker socket" : "TCP"} · last seen{" "}
+            {env.endpointKind === "agent" ? "Agent" : env.endpointKind === "socket" ? "Docker socket" : "TCP"} · last seen{" "}
             <RelativeTime iso={env.lastSeenAt} />
           </span>
         </div>

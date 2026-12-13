@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
 import { isIP } from "node:net";
 
 /**
@@ -91,6 +91,8 @@ export interface SelfSignedOptions {
   names: string[];
   now: Date;
   days: number;
+  /** Keep this key (PKCS#8 PEM, ECDSA P-256): renewals do, so pinned agents keep trusting it. */
+  privateKeyPem?: string;
 }
 
 export interface SelfSigned {
@@ -114,7 +116,17 @@ export function certificateNames(names: string[]): { dns: string[]; ips: string[
 export function createSelfSigned(opts: SelfSignedOptions): SelfSigned {
   const { dns, ips } = certificateNames(opts.names);
   if (!dns.length && !ips.length) throw new Error("a certificate needs at least one name");
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  // Renewals keep the key (agents pin it); a new certificate gets a new one.
+  let privateKey: KeyObject;
+  if (opts.privateKeyPem) {
+    privateKey = createPrivateKey(opts.privateKeyPem);
+    if (privateKey.asymmetricKeyType !== "ec" || privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+      throw new Error("the key to reuse isn't an ECDSA P-256 key");
+    }
+  } else {
+    privateKey = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+  }
+  const publicKey = createPublicKey(privateKey);
   const spki = publicKey.export({ type: "spki", format: "der" });
 
   const serial = randomBytes(16);

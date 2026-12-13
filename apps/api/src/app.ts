@@ -46,6 +46,9 @@ import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
 import { accountRoutes } from "./modules/account/routes.ts";
+import { agentEnrollRoutes, agentEnvironmentRoutes } from "./modules/agents/routes.ts";
+import type { AgentService } from "./modules/agents/service.ts";
+import { mountAgentSocket } from "./modules/agents/socket.ts";
 import { settingsRoutes } from "./modules/settings/routes.ts";
 import type { SettingsService } from "./modules/settings/service.ts";
 import type { UserAccess } from "./modules/users/access.ts";
@@ -78,6 +81,12 @@ export interface AppDeps {
   access: UserAccess;
   users: UsersService;
   notifications: NotificationService;
+  /** Agent environments: enrollment, the agents' keys, their tunnels. */
+  agents: AgentService;
+  /** Injected in tests. */
+  enrollLimit?: { max: number; windowMs: number; now?: () => number };
+  /** Injected in tests. */
+  agentConnectLimit?: { max: number; windowMs: number; now?: () => number };
   /** Injected in tests. */
   notificationTestLimit?: { max: number; windowMs: number; now?: () => number };
   /** Quick-try mode (Docker socket mounted into Rampart's own container): the UI shows a banner. */
@@ -153,9 +162,12 @@ function buildApi(deps: AppDeps) {
         environments: deps.environments,
         monitor: deps.monitor,
         dockerHost: deps.config.dockerHost,
+        agentView: (envId, opts) => deps.agents.view(envId, opts),
         ...(deps.testConnectionLimit ? { testConnectionLimit: deps.testConnectionLimit } : {}),
       }),
     )
+    .route("/environments", agentEnvironmentRoutes({ agents: deps.agents, monitor: deps.monitor }))
+    .route("/agents", agentEnrollRoutes({ agents: deps.agents, ...(deps.enrollLimit ? { enrollLimit: deps.enrollLimit } : {}) }))
     .route(
       "/environments/:envId/containers",
       containerRoutes({
@@ -246,11 +258,14 @@ export function mountCore(app: Hono<AppEnv>, deps: AppDeps): void {
   });
 }
 
-export function createApp(deps: AppDeps) {
+export function createApp(input: AppDeps) {
+  // One limiter for every anonymous failure (HTTP and agent handshakes).
+  const deps: AppDeps = { ...input, auditLimiter: input.auditLimiter ?? new UnauthenticatedAuditLimiter() };
   const app = new Hono<AppEnv>();
   const ws = createNodeWebSocket({ app });
   // Terminal input is keystrokes and log sockets receive nothing: don't let a
-  // client make the server buffer ws's default 100 MiB per message.
+  // client make the server buffer ws's default 100 MiB per message. Agent
+  // tunnels split their frames to this size too (packages/tunnel).
   ws.wss.options.maxPayload = 64 * 1024;
 
   mountCore(app, deps);
@@ -269,6 +284,15 @@ export function createApp(deps: AppDeps) {
     },
     ...(deps.execTimeouts ? { execTimeouts: deps.execTimeouts } : {}),
     ...(deps.wsConnectLimit ? { connectRateLimit: deps.wsConnectLimit } : {}),
+  });
+
+  mountAgentSocket(app, {
+    db: deps.db,
+    agents: deps.agents,
+    upgradeWebSocket: ws.upgradeWebSocket,
+    auditLimiter: deps.auditLimiter ?? new UnauthenticatedAuditLimiter(),
+    ...(deps.agentConnectLimit ? { connectLimit: deps.agentConnectLimit } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
   });
 
   // Unknown API and socket paths must 404 here, never fall through to the UI proxy.

@@ -16,6 +16,7 @@ import {
   UPGRADE_HEADER,
 } from "./headers.ts";
 import { startHeartbeat } from "./heartbeat.ts";
+import { CONTROL_PINS, CONTROL_PREFIX } from "./protocol.ts";
 import { DEFAULT_LIMITS, TokenBucket, type TunnelLimits } from "./limits.ts";
 
 /** Where the agent's Docker is: its socket, or (tests) a TCP address. */
@@ -51,6 +52,11 @@ export function formatRelayLog(e: RelayLogEntry): string {
 export interface AgentTunnelOptions {
   docker: DockerTarget;
   mode: AgentMode;
+  /**
+   * Rampart sent new TLS pins (POST /_rampart/pins). Return true once the
+   * signature checked out and they are saved; false refuses them.
+   */
+  onPins?: (signed: unknown) => boolean | Promise<boolean>;
   limits?: Partial<TunnelLimits>;
   log?: (entry: RelayLogEntry) => void;
   heartbeat?: { intervalMs?: number; timeoutMs?: number };
@@ -71,7 +77,7 @@ function json(stream: ServerHttp2Stream, status: number, kind: string, message: 
     return;
   }
   stream.respond({ ":status": status, "content-type": "application/json", [TUNNEL_HEADER]: kind });
-  stream.end(JSON.stringify({ message }));
+  stream.end(JSON.stringify({ message, tunnel: kind }));
 }
 
 function headerObject(pairs: [string, string][]): Record<string, string | string[]> {
@@ -84,6 +90,7 @@ function headerObject(pairs: [string, string][]): Record<string, string | string
 }
 
 const STATUS_LINE = /^HTTP\/1\.[01] (\d{3})/;
+const MAX_CONTROL_BODY = 16 * 1024;
 
 /**
  * Serve Docker to Rampart over one tunnel connection (the agent is the
@@ -116,6 +123,37 @@ export function serveAgentTunnel(duplex: Duplex, opts: AgentTunnelOptions): Agen
   const connectDocker = (): net.Socket =>
     "socketPath" in opts.docker ? net.createConnection({ path: opts.docker.socketPath }) : net.createConnection(opts.docker);
 
+  /** Requests for the agent itself, never Docker: only POST /_rampart/pins today. */
+  const control = (stream: ServerHttp2Stream, method: string, target: string) => {
+    if (method !== "POST" || target !== CONTROL_PINS || !opts.onPins) {
+      return json(stream, 404, "refused", "Unknown agent control request");
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    stream.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size <= MAX_CONTROL_BODY) chunks.push(c);
+    });
+    stream.once("end", () => {
+      void (async () => {
+        let accepted = false;
+        try {
+          accepted = size <= MAX_CONTROL_BODY && (await opts.onPins?.(JSON.parse(Buffer.concat(chunks).toString())) ?? false);
+        } catch {
+          accepted = false;
+        }
+        if (accepted) {
+          if (!stream.destroyed && !stream.closed) {
+            stream.respond({ ":status": 204 });
+            stream.end();
+          }
+        } else {
+          json(stream, 400, "refused", "Pins refused: not signed by the Rampart this agent enrolled with");
+        }
+      })();
+    });
+  };
+
   server.on("stream", (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
     const started = now();
     const elapsed = () => Math.round(now() - started);
@@ -130,6 +168,7 @@ export function serveAgentTunnel(duplex: Duplex, opts: AgentTunnelOptions): Agen
       json(stream, status, kind, message);
     };
 
+    if (target.startsWith(CONTROL_PREFIX)) return void control(stream, method, target);
     if (!isPlainTarget(target) || (upgrade !== null && !isHeaderToken(upgrade))) {
       return refuse(403, "refused", "malformed request", null, "Refused by the Rampart agent: malformed request");
     }

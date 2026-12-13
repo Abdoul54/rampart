@@ -5,3 +5,6 @@ export * from "./heartbeat.ts";
 export * from "./limits.ts";
 export * from "./rampart-side.ts";
 export * from "./wire.ts";
+export * from "./agent-client.ts";
+export * from "./identity.ts";
+export * from "./protocol.ts";

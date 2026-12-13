@@ -107,6 +107,29 @@ export class TunnelClient {
     return { stream };
   }
 
+  /** A control request the agent answers itself (/_rampart/…). Resolves with its status, or null when it couldn't be sent. */
+  async control(path: string, body: unknown, timeoutMs = 10_000): Promise<number | null> {
+    const opened = this.request({ ":method": "POST", ":path": path, "content-type": "application/json" });
+    if ("refused" in opened) return null;
+    const { stream } = opened;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        stream.close(http2.constants.NGHTTP2_CANCEL);
+        resolve(null);
+      }, timeoutMs);
+      stream.once("response", (headers) => {
+        clearTimeout(timer);
+        resolve(Number(headers[":status"]));
+        stream.resume();
+      });
+      stream.once("close", () => {
+        clearTimeout(timer);
+        resolve(null);
+      });
+      stream.end(JSON.stringify(body));
+    });
+  }
+
   close(reason = "closed by Rampart"): void {
     this.#reason = reason;
     this.#session.destroy();
@@ -212,7 +235,7 @@ export class LocalEndpoint {
   #reply(res: ServerResponse, status: number, kind: string, message: string): void {
     if (res.headersSent) return void res.destroy();
     res.writeHead(status, { "content-type": "application/json", [TUNNEL_HEADER]: kind });
-    res.end(JSON.stringify({ message }));
+    res.end(JSON.stringify({ message, tunnel: kind }));
   }
 
   #open(headers: OutgoingHttpHeaders): { stream: ClientHttp2Stream } | { refused: TunnelRefusal } {
@@ -256,7 +279,7 @@ export class LocalEndpoint {
     socket.on("error", () => {});
     socket.pause();
     const refuseRaw = (status: number, kind: string, message: string, extra: OutgoingHttpHeaders = {}) => {
-      const body = Buffer.from(JSON.stringify({ message }));
+      const body = Buffer.from(JSON.stringify({ message, tunnel: kind }));
       const headers = { "content-type": "application/json", [TUNNEL_HEADER]: kind, ...extra };
       socket.end(Buffer.concat([Buffer.from(serializeResponseHead(status, http.STATUS_CODES[status] ?? "Error", headers, body), "latin1"), body]));
     };

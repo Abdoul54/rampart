@@ -199,7 +199,10 @@ export function classifyDockerError(error: unknown): { code: ConnectionErrorCode
   const message = String(err?.message ?? error).slice(0, 300);
   const code = typeof err?.code === "string" ? err.code : undefined;
   const status = typeof err?.statusCode === "number" ? err.statusCode : undefined;
+  // An agent environment's local endpoint answers for the tunnel itself (packages/tunnel).
+  const tunnel = (error as { json?: { tunnel?: unknown } } | undefined)?.json?.tunnel;
 
+  if (tunnel === "offline") return { code: "agent_offline", message };
   if (error instanceof DockerTimeoutError || code === "ETIMEDOUT" || /timeout/i.test(message)) {
     return { code: "timeout", message };
   }

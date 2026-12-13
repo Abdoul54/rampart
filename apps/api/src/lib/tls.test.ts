@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RENEW_BEFORE_DAYS, resolveTls, SELF_SIGNED_DAYS, TlsConfigError, watchTls } from "./tls.ts";
+import { spkiPin } from "@rampart/tunnel";
 import { createSelfSigned } from "./x509.ts";
 
 const DAY = 86_400_000;
@@ -34,6 +35,25 @@ describe("resolveTls", () => {
     const renewed = resolveTls({ certsDir, names: ["localhost"], now: () => later });
     expect(renewed.generated).toBe(true);
     expect(renewed.fingerprint256).not.toBe(first.fingerprint256);
+    // Same key: agents pin the public key, so a renewal doesn't cut them off.
+    expect(renewed.spkiPin).toBe(first.spkiPin);
+    expect(readFileSync(renewed.keyPath, "utf8")).toBe(first.key);
+  });
+
+  it("reports the certificate's public-key pin, as agents compute it", () => {
+    const creds = resolveTls({ certsDir: dir(), names: ["localhost"], now: () => NOW });
+    expect(creds.spkiPin).toMatch(/^sha256\/[A-Za-z0-9+/]{43}=$/);
+    expect(creds.spkiPin).toBe(spkiPin(new X509Certificate(creds.cert)));
+  });
+
+  it("renews with a new key when the old one can't be reused", () => {
+    const certsDir = dir();
+    const first = resolveTls({ certsDir, names: ["localhost"], now: () => NOW });
+    writeFileSync(first.keyPath, "not a key", { mode: 0o600 });
+    const later = new Date(first.notAfter.getTime() - (RENEW_BEFORE_DAYS - 1) * DAY);
+    const renewed = resolveTls({ certsDir, names: ["localhost"], now: () => later });
+    expect(renewed.generated).toBe(true);
+    expect(renewed.spkiPin).not.toBe(first.spkiPin);
   });
 
   it("prefers the admin's cert.pem + key.pem in the data folder, and never renews them", () => {

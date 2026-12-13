@@ -21,7 +21,7 @@ if (!process.argv[2]) {
   process.exit(2);
 }
 
-const entries = ["index.mjs", "reset-password.mjs", "backup.mjs"].map((f) => join(apiDir, "dist", f));
+const entries = ["index.mjs", "reset-password.mjs", "backup.mjs", "rotate-identity.mjs"].map((f) => join(apiDir, "dist", f));
 const { fileList, warnings } = await nodeFileTrace(entries, { base: root, processCwd: apiDir });
 // Parse noise from non-JS files packages ship (licenses, .proto) is expected.
 for (const w of warnings) if (!/Failed to resolve dependency|Failed to parse/.test(String(w))) console.warn(`[standalone] ${w}`);

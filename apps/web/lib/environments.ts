@@ -55,6 +55,7 @@ export const CONNECTION_ERROR_LABEL: Record<ConnectionErrorCode, string> = {
   timeout: "Docker didn't answer in time",
   permission_denied: "Permission denied",
   not_docker: "The endpoint answered, but it isn't Docker",
+  agent_offline: "The agent isn't connected",
   unknown: "Connection failed",
 };
 

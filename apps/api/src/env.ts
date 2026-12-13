@@ -123,6 +123,8 @@ export interface Config {
   dockerCli: string;
   /** Working folders for stacks: <dataDir>/stacks/<id>. */
   stacksDir: string;
+  /** Agent environments' local Docker endpoints: <dataDir>/agents/<id>.sock (unix sockets, mode 600). */
+  agentsDir: string;
   /** RAMPART_SECRET_KEY; undefined means "use or create <data>/secret-key". */
   secretKey: string | undefined;
   scanner: ScannerConfig;
@@ -186,6 +188,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     dockerHost: env.DOCKER_HOST,
     dockerCli: env.DOCKER_CLI,
     stacksDir: join(dataDir, "stacks"),
+    agentsDir: join(dataDir, "agents"),
     secretKey: env.RAMPART_SECRET_KEY,
     scanner: {
       trivyBin: env.TRIVY_BIN ?? null,

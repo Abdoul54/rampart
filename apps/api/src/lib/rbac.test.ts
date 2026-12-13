@@ -150,6 +150,10 @@ describe("deny by default: every route is guarded", () => {
     // close with session_revoked, because a refused upgrade (401) looks like an
     // outage to the browser and the tab would show "Reconnecting" forever.
     "GET /ws/presence",
+    // Agents: the enrollment token, then a signed challenge, is the credential
+    // (no session; rate limited per IP; failures audited through the limiter).
+    "POST /api/agents/enroll",
+    "GET /ws/agent",
     "GET /api/auth/*", // Better Auth: authenticates itself
     "POST /api/auth/*",
     "ALL /api/*", // 404 for unknown API paths (+ API-wide middleware)
