@@ -4,7 +4,7 @@
 # TLS (pinned) and never listens: no EXPOSE, no published port.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.6.0 -f docker/agent/Dockerfile -t docker.io/lo119/rampart-agent:0.6.0 .
+#     --build-arg VERSION=0.6.1 -f docker/agent/Dockerfile -t docker.io/lo119/rampart-agent:0.6.1 .
 #
 # The context is the repository (the agent is apps/agent plus packages/tunnel),
 # filtered by the root .dockerignore.

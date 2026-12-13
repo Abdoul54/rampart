@@ -170,7 +170,7 @@ Rampart's agent connects another Docker host to Rampart. It runs on that host ne
 3. Start the agent with [compose.agent.yml](compose.agent.yml) (full mode):
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.0/compose.agent.yml
+   curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.1/compose.agent.yml
    docker compose -f compose.agent.yml up -d
    ```
 

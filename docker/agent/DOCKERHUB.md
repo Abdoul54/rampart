@@ -17,13 +17,13 @@ In Rampart, open **Environments → Add → Agent**. Save the env file it shows 
 ```sh
 docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data lo119/rampart-agent:0.6 enroll
 rm rampart-enroll.env
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.0/compose.agent.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.1/compose.agent.yml
 docker compose -f compose.agent.yml up -d
 ```
 
 The env file keeps the token out of your shell history, and the token is spent in a container that's removed right away. The [README](https://github.com/Abdoul54/rampart#remote-hosts-agent) has the `docker run` variant, read-only mode, repinning after a certificate change, and revoking.
 
-Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.6.0` (immutable), `0.6.0-rN` (weekly rebuilds), `0.6` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.6`.
+Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.6.1` (immutable), `0.6.1-rN` (weekly rebuilds), `0.6` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.6`.
 
 ## Verify the image
 
