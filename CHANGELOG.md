@@ -4,6 +4,14 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.6.0 (2026-12-13)
+
+The Line on every page, chrome in glass, and a first run that fits on one screen.
+
+### Upgrading from 0.5
+
+- **Tags `0.5` and `0.5.x` stay on 0.5.** Switch `0.5` to `0.6` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command. Nothing else to do: there is no migration this time.
+
 ### Added
 
 - The Line: every page header shows the open findings, with their counts after the title and a thin line along its bottom edge. The line's length is the distance to a perfect score, split by severity, so fixing a finding shortens its segment. On pages outside an environment (audit, settings) the counts are summed over every environment you can read, and the line and score are the worst environment's, named ("worst: prod-vps"). It updates without a reload. On narrow screens the line is hidden and a labelled chip shows the criticals, when there are any.
@@ -30,6 +38,11 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 ### Fixed
 
 - Turning two-factor authentication on or off no longer sends you to the login page and back to the overview within half a minute. Better Auth swaps the session for a new one when 2FA changes, and the page's presence socket (unreleased, from this cycle) took the old session's end for a sign-out. It now asks whether the session was replaced and reconnects if so.
+
+### Security
+
+- The last Dependabot alert (minimatch 11.0.9, low, in lint and build tooling only) is fixed with minimatch 11.0.10. None of those packages ships in the image.
+- CVE-2026-116591 (high, `klauspost/compress`) is in two programs the image ships: Trivy 0.76.2 and the docker compose plugin 5.8.0. Both upstreams have released a fix (Trivy 0.77.0, compose 5.8.1 in the docker 29.10.2 CLI image), but neither is old enough yet for the release-age rules that guard the image's supply chain. The release gate accepts the CVE in exactly those two files until 2026-12-20 (compose) and 2026-12-22 (Trivy); a 0.6.1 patch release with both updates follows before then.
 
 ## 0.5.0 (2026-12-06)
 
