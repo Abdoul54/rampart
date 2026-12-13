@@ -586,7 +586,7 @@ Admins only (`users:read`, `users:manage`). ⌘K → "Users", "Invite user", "My
   | Policies and deploys | deploy blocked by policy, break-glass override used, stack or environment policy weakened |
   | Audit integrity | audit chain verification failed |
   | Operations | environment offline / back online, scanner DB update failing, notification channel paused |
-  | Access and accounts | new admin grant, 2FA reset, user disabled, repeated failed sign-ins (5 for one account in 15 minutes) or a 2FA lockout |
+  | Access and accounts | new admin grant, 2FA reset, user disabled, repeated failed sign-ins (5 for one account in 15 minutes) or a 2FA lockout, an agent connecting from an address it hasn't used before |
 
   The environment filter applies to events that belong to one environment; audit, scanner and account events are always sent. Repeats of the same event (same finding, same image, same account) are sent once within a window. Critical events and account security events skip the digest and go at once.
 - **Links** use `BETTER_AUTH_URL`. When it isn't set, messages are sent without links, and the page says so.

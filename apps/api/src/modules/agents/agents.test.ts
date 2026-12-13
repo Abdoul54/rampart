@@ -646,3 +646,104 @@ describe("rotating Rampart's identity", () => {
     expect((await enroll(h, enrollBody(enrollment.token, newKey()))).status).toBe(401);
   });
 });
+
+describe("auditing agent connections", () => {
+  const connections = (h: Harness) => h.auditRows().filter((r) => r.action === "agents.connected");
+
+  it("audits the first connection after enrollment, not routine reconnects", async () => {
+    const rig = await tlsRig();
+    const { environment, key, result } = await enrolled(rig);
+    const first = await connect(rig, environment.id, key, result.identityPublicKey);
+    expect(connections(rig.h)).toHaveLength(1);
+    expect(connections(rig.h)[0]).toMatchObject({
+      userId: null,
+      targetRef: environment.id,
+      ip: "203.0.113.10",
+      metadata: { reasons: ["first_connection"], address: "203.0.113.10", knownAddresses: ["203.0.113.10"], keyFingerprint: fingerprint(key.publicKey), agentMode: "full" },
+    });
+
+    first.close();
+    await first.closed;
+    for (let i = 0; i < 3; i++) (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    expect(connections(rig.h)).toHaveLength(1);
+  });
+
+  it("audits and notifies a connection from an address the agent hasn't used, once per address", async () => {
+    const rig = await tlsRig();
+    const facts: { type: string; address?: string; known?: string[] }[] = [];
+    const forward = rig.h.agents.notify;
+    rig.h.agents.notify = (fact) => {
+      facts.push(fact as never);
+      forward?.(fact);
+    };
+    const res = await rig.h.request(rig.h.app, "/api/notifications/channels", {
+      json: { name: "sec", type: "webhook", events: ["agent.new_address"], secrets: { url: "https://hooks.example.com/rampart" } },
+      cookie: rig.cookie,
+    });
+    expect(res.status).toBe(201);
+
+    const { environment, key, result } = await enrolled(rig);
+    (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    expect(facts).toEqual([]);
+
+    rig.h.network.clientIp = "198.51.100.77";
+    (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    expect(facts).toEqual([{ type: "agent.new_address", envId: environment.id, address: "198.51.100.77", known: ["203.0.113.10"], hostname: "edge-1", keyFingerprint: fingerprint(key.publicKey) }]);
+    expect(connections(rig.h).map((r) => (r.metadata as { reasons: string[] }).reasons)).toEqual([["first_connection"], ["new_address"]]);
+    expect(connections(rig.h)[1]).toMatchObject({ ip: "198.51.100.77", metadata: { address: "198.51.100.77", knownAddresses: ["203.0.113.10"] } });
+
+    // Back on the first address: known, so routine.
+    rig.h.network.clientIp = null;
+    (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    expect(connections(rig.h)).toHaveLength(2);
+
+    // Delivered as a high-severity event (passes a channel's quiet default).
+    await rig.h.notifications.tick();
+    const [payload] = JSON.parse(rig.h.outbound.requests[0]?.body ?? "{}").events ?? [];
+    expect(payload).toMatchObject({ type: "agent.new_address", severity: "high", environment: { id: environment.id, name: "edge" } });
+    expect(JSON.stringify(payload)).toContain("198.51.100.77");
+  });
+
+  it("flags a first connection from somewhere other than where the token was spent", async () => {
+    const rig = await tlsRig();
+    const { environment, key, result } = await enrolled(rig);
+    const facts: unknown[] = [];
+    rig.h.agents.notify = (fact) => void facts.push(fact);
+    rig.h.network.clientIp = "198.51.100.5";
+    (await connect(rig, environment.id, key, result.identityPublicKey)).close();
+    expect(connections(rig.h)[0]?.metadata).toMatchObject({ reasons: ["first_connection", "new_address"], knownAddresses: ["203.0.113.10"] });
+    expect(facts).toHaveLength(1);
+  });
+
+  it("groups IPv6 by /64, keeps the 16 most recent addresses, and starts over at re-enrollment", async () => {
+    const h = createHarness();
+    const cookie = await adminCookie(h);
+    const { environment, enrollment } = await createAgentEnv(h, cookie);
+    cleanups.push(() => h.agentsWiring.tunnels.stop());
+    expect((await enroll(h, enrollBody(enrollment.token, newKey()))).status).toBe(201);
+    const facts: { address: string }[] = [];
+    h.agents.notify = (fact) => void facts.push(fact as never);
+    const record = (ip: string) => h.agents.recordConnection(environment.id, FACTS, TUNNEL_PROTOCOL, ip);
+
+    expect(record("2001:db8:1:2::10")).toEqual({ first: true, newAddress: true });
+    // Same /64, another interface id (a privacy address): known.
+    expect(record("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toEqual({ first: false, newAddress: false });
+    expect(facts.map((f) => f.address)).toEqual(["2001:0db8:0001:0002::/64"]);
+
+    for (let i = 1; i <= 16; i++) record(`198.51.100.${i}`);
+    const seen = h.db.select().from(schema.agents).where(eq(schema.agents.environmentId, environment.id)).get()?.seenAddresses ?? [];
+    expect(seen).toHaveLength(16);
+    expect(seen[0]?.key).toBe("198.51.100.16");
+    // The oldest fell off the list: it counts as new again.
+    expect(seen.map((a) => a.key)).not.toContain("203.0.113.10");
+    expect(record("203.0.113.10").newAddress).toBe(true);
+    expect(record("198.51.100.16").newAddress).toBe(false);
+
+    // A new key starts a new history.
+    const { enrollment: next } = await (await h.request(h.app, `/api/environments/${environment.id}/agent/enrollment`, { json: { trust: "system" }, cookie })).json();
+    expect((await enroll(h, enrollBody(next.token, newKey()), "192.0.2.50")).status).toBe(201);
+    expect(record("192.0.2.50")).toEqual({ first: true, newAddress: false });
+    expect(record("198.51.100.16")).toEqual({ first: false, newAddress: true });
+  });
+});

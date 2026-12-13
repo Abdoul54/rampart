@@ -13,6 +13,7 @@ export { migrationsFolder, runMigrations, schemaVersion } from "./migrate.ts";
 export { seedRoles } from "./seed.ts";
 export * as schema from "./schema/index.ts";
 export type { EnvironmentRow } from "./schema/environments.ts";
+export type { AgentRow, SeenAddress } from "./schema/agents.ts";
 export type { FindingEventRow, FindingRow } from "./schema/posture.ts";
 export type { PolicyOverrideKind, PolicyOverrideRow, PolicyRow } from "./schema/policies.ts";
 export type { UserLinkKind, UserLinkRow } from "./schema/users.ts";

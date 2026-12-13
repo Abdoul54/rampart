@@ -26,7 +26,23 @@ export const agents = sqliteTable("agents", {
   hostname: text("hostname"),
   remoteAddress: text("remote_address"),
   lastConnectedAt: integer("last_connected_at", { mode: "timestamp_ms" }),
+  /** First connection since the key was enrolled (null until then): that one is audited. */
+  firstConnectedAt: integer("first_connected_at", { mode: "timestamp_ms" }),
+  /**
+   * Addresses this agent has connected from (IPv6 by /64), most recently
+   * used first, at most 16: a connection from any other is audited and
+   * notified (agent.new_address). Reset at enrollment to the address the
+   * token was spent from.
+   */
+  seenAddresses: text("seen_addresses", { mode: "json" }).$type<SeenAddress[]>().notNull().default([]),
 });
+
+export interface SeenAddress {
+  /** The address, or its /64 for IPv6; "unknown" when the socket gave none. */
+  key: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
 
 export type AgentRow = typeof agents.$inferSelect;
 

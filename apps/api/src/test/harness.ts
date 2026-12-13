@@ -641,11 +641,12 @@ export function createHarness(
     now: () => new Date(clock.now),
     log: () => {},
   });
-  connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
   // Agents: a short temp dir (unix socket paths are limited to ~100 characters).
   const agentsData = mkdtempSync(join(tmpdir(), "rp-ag-"));
   /** The TLS pins Rampart reports; tests set them (listen({ tls }) does). */
   const tlsState: { pins: string[] | null } = { pins: null };
+  /** The client address requests without x-test-ip appear to come from (agents can't set headers). */
+  const network: { clientIp: string | null } = { clientIp: null };
   const agentsWiring = createAgents({
     db,
     dataDir: agentsData,
@@ -659,6 +660,7 @@ export function createHarness(
     log: () => {},
   });
   agentsWiring.identity.ensure();
+  connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents: agentsWiring.agents, authEvents });
   const deps = {
     db,
     config,
@@ -701,7 +703,7 @@ export function createHarness(
     auditLimiter: new UnauthenticatedAuditLimiter({ now: () => clock.now }),
     // Tests pick the "socket" IP with x-test-ip; real deployments use the socket.
     resolveClientIp: (c: { req: { header: (n: string) => string | undefined } }) =>
-      c.req.header("x-test-ip") ?? TEST_IP,
+      c.req.header("x-test-ip") ?? network.clientIp ?? TEST_IP,
     now: () => new Date(clock.now),
     ...(opts.dockerAccess ? { dockerAccess: opts.dockerAccess } : {}),
   };
@@ -874,6 +876,7 @@ export function createHarness(
     agentsWiring,
     agents: agentsWiring.agents,
     tlsState,
+    network,
     outbound,
     dns,
     box,

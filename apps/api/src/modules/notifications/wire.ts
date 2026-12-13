@@ -4,6 +4,7 @@ import { dockerEndpointTargets, OutboundGuard, type ProtectedTarget, type Resolv
 import { guardedRequest } from "../../lib/outbound/http.ts";
 import { guardedSendMail } from "../../lib/outbound/smtp.ts";
 import type { SecretBox } from "../../lib/secret-box.ts";
+import type { AgentService } from "../agents/service.ts";
 import type { HealthMonitor } from "../environments/health.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PolicyService } from "../policies/service.ts";
@@ -94,6 +95,7 @@ export function connectNotificationSources(
     stacks: StackService;
     policies: PolicyService;
     users: UsersService;
+    agents?: AgentService | undefined;
     authEvents?: AuthEvents | undefined;
   },
 ): void {
@@ -111,6 +113,7 @@ export function connectNotificationSources(
   sources.stacks.notify = n.emit;
   sources.policies.notify = n.emit;
   sources.users.notify = n.emit;
+  if (sources.agents) sources.agents.notify = n.emit;
   if (sources.authEvents) {
     sources.authEvents.signInFailed = (info) => n.logins.signInFailed(info);
     sources.authEvents.twoFactorFailed = () => n.logins.twoFactorFailed();

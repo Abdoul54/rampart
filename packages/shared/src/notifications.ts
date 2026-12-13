@@ -26,6 +26,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   "security.2fa_reset",
   "security.user_disabled",
   "security.failed_logins",
+  "agent.new_address",
   "notifications.channel_paused",
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
@@ -165,6 +166,14 @@ export const NOTIFICATION_EVENTS: Record<NotificationEventType, NotificationEven
     group: "access",
     severity: "high",
     scoped: false,
+    urgent: true,
+  },
+  "agent.new_address": {
+    label: "Agent connected from a new address",
+    description: "An agent connected from an address it hasn't used before: expected if the host moved, otherwise its key may be in someone else's hands.",
+    group: "access",
+    severity: "high",
+    scoped: true,
     urgent: true,
   },
   "notifications.channel_paused": {

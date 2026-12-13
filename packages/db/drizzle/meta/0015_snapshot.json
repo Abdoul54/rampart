@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a6e9c795-43cb-43f8-8179-4e5981ccc18f",
+  "id": "fe528490-f711-4d74-8823-0e387f566eb5",
   "prevId": "50596f1c-3402-4b78-b892-d3d51ea87bd0",
   "tables": {
     "audit_log": {
@@ -3183,6 +3183,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "first_connected_at": {
+          "name": "first_connected_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "seen_addresses": {
+          "name": "seen_addresses",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
         }
       },
       "indexes": {},

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, type Db, type EnvironmentRow, eq, gt, isNotNull, isNull, schema } from "@rampart/db";
+import { and, type Db, type EnvironmentRow, eq, gt, isNotNull, isNull, schema, type SeenAddress } from "@rampart/db";
 import { DEFAULT_POLICY_ID } from "@rampart/policy";
 import {
   type AgentEnrollmentView,
@@ -25,11 +25,20 @@ import {
   verifySignature,
 } from "@rampart/tunnel";
 import { errors } from "../../lib/errors.ts";
+import { limiterKey } from "../audit/limiter.ts";
+import { writeAuditInTransaction } from "../audit/service.ts";
+import type { NotificationFact } from "../notifications/facts.ts";
 import type { RampartIdentity } from "./identity.ts";
 import type { TunnelInfo, TunnelRegistry } from "./tunnels.ts";
 
 /** Every token failure gets the same answer: which check failed is not the caller's business. */
 const BAD_TOKEN = "This enrollment token isn't valid: it may be mistyped, used or expired. Create a new one in Rampart.";
+
+/** Addresses remembered per agent (most recently used first). */
+export const MAX_SEEN_ADDRESSES = 16;
+
+/** What an agent's address is remembered as: the address itself, or its /64 for IPv6 (privacy addresses rotate inside it). */
+export const addressKey = (ip: string | null): string => limiterKey(ip);
 
 /** Compared against when no row matches, so a wrong id costs the same time as a wrong secret. */
 const DUMMY_HASH = hashTokenSecret(randomBytes(32).toString("base64url"));
@@ -75,6 +84,8 @@ export class AgentService {
   readonly #now: () => Date;
   /** Agents refused for their protocol, for the UI (live state, not stored). */
   readonly #incompatible = new Map<string, number>();
+  /** Notifications (agent.new_address); wired by connectNotificationSources. */
+  notify: ((fact: NotificationFact) => void) | null = null;
 
   constructor(deps: AgentServiceDeps) {
     this.#db = deps.db;
@@ -221,6 +232,10 @@ export class AgentService {
           keyFingerprint,
           enrolledAt: now,
           revokedAt: null,
+          // A new key starts a new history: its first connection is audited,
+          // and the address the token was spent from is the one it knows.
+          firstConnectedAt: null,
+          seenAddresses: [{ key: addressKey(ip), firstSeenAt: now.toISOString(), lastSeenAt: now.toISOString() }],
           ...this.#facts(req.agent, req.protocol, ip),
         };
         tx.insert(schema.agents)
@@ -299,13 +314,72 @@ export class AgentService {
     };
   }
 
-  /** What the agent said about itself on this connection (display only). */
-  recordConnection(envId: string, facts: AgentFacts, protocol: number, ip: string | null): void {
-    this.#db
-      .update(schema.agents)
-      .set({ ...this.#facts(facts, protocol, ip), lastConnectedAt: this.#now() })
-      .where(eq(schema.agents.environmentId, envId))
-      .run();
+  /**
+   * What the agent said about itself on this connection (display only), and
+   * where it came from. Routine reconnects leave no audit row; the first
+   * connection after an enrollment does, and so does a connection from an
+   * address this agent hasn't used (IPv6 by /64), which is also notified
+   * (agent.new_address): a copied key shows up from somewhere new.
+   */
+  recordConnection(envId: string, facts: AgentFacts, protocol: number, ip: string | null): { first: boolean; newAddress: boolean } {
+    const now = this.#now();
+    const key = addressKey(ip);
+    const outcome = this.#db.transaction(
+      (tx) => {
+        const agent = tx.select().from(schema.agents).where(eq(schema.agents.environmentId, envId)).get();
+        if (!agent) return null;
+        const known = agent.seenAddresses ?? [];
+        const previous = known.find((a) => a.key === key);
+        const first = agent.firstConnectedAt === null;
+        const newAddress = !previous;
+        const seen: SeenAddress[] = [
+          { key, firstSeenAt: previous?.firstSeenAt ?? now.toISOString(), lastSeenAt: now.toISOString() },
+          ...known.filter((a) => a.key !== key),
+        ].slice(0, MAX_SEEN_ADDRESSES);
+        tx.update(schema.agents)
+          .set({ ...this.#facts(facts, protocol, ip), lastConnectedAt: now, firstConnectedAt: agent.firstConnectedAt ?? now, seenAddresses: seen })
+          .where(eq(schema.agents.environmentId, envId))
+          .run();
+        if (first || newAddress) {
+          writeAuditInTransaction(
+            tx,
+            {
+              action: "agents.connected",
+              userId: null,
+              targetType: "environment",
+              targetRef: envId,
+              envId,
+              ip,
+              metadata: {
+                reasons: [...(first ? ["first_connection"] : []), ...(newAddress ? ["new_address"] : [])],
+                address: key,
+                knownAddresses: known.map((a) => a.key),
+                keyFingerprint: agent.keyFingerprint,
+                agentVersion: facts.version,
+                agentMode: facts.mode,
+                hostname: facts.hostname || null,
+                outcome: "success",
+              },
+            },
+            now,
+          );
+        }
+        return { first, newAddress, known: known.map((a) => a.key), keyFingerprint: agent.keyFingerprint };
+      },
+      { behavior: "immediate" },
+    );
+    if (!outcome) return { first: false, newAddress: false };
+    if (outcome.newAddress) {
+      this.notify?.({
+        type: "agent.new_address",
+        envId,
+        address: key,
+        known: outcome.known,
+        hostname: facts.hostname || null,
+        keyFingerprint: outcome.keyFingerprint,
+      });
+    }
+    return { first: outcome.first, newAddress: outcome.newAddress };
   }
 
   #facts(facts: AgentFacts, protocol: number, ip: string | null) {

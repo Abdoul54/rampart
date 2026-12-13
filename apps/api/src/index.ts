@@ -167,7 +167,7 @@ const notify = createNotifications({
   inContainer: selfContainerId !== null,
   listenPorts: config.listeners.map((l) => l.port),
 });
-connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
+connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents, authEvents });
 // In the image, this process runs the Next.js UI server and keeps it running
 // (CLAUDE.md rule 8). In development `next dev` runs on its own.
 const nextUrl = new URL(config.nextInternalUrl);

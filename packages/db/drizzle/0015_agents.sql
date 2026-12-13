@@ -24,5 +24,7 @@ CREATE TABLE `agents` (
 	`hostname` text,
 	`remote_address` text,
 	`last_connected_at` integer,
+	`first_connected_at` integer,
+	`seen_addresses` text DEFAULT '[]' NOT NULL,
 	FOREIGN KEY (`environment_id`) REFERENCES `environments`(`id`) ON UPDATE no action ON DELETE cascade
 );
