@@ -38,6 +38,8 @@ interface ContainerActions {
   act: (container: ActionTarget, action: ContainerAction) => void;
   remove: (container: ActionTarget) => void;
   pending: (id: string) => boolean;
+  /** The action on its way for this container, if any (its status label says so). */
+  transit: (id: string) => ContainerAction | null;
 }
 
 const Ctx = createContext<ContainerActions | null>(null);
@@ -45,6 +47,9 @@ const Ctx = createContext<ContainerActions | null>(null);
 export function useContainerActions(): ContainerActions | null {
   return useContext(Ctx);
 }
+
+/** How long a finished action waits for the refreshed state before its label clears anyway. */
+const REFRESH_CAP_MS = 8_000;
 
 type Dialog = { kind: "self"; container: ActionTarget; action: ContainerAction } | { kind: "remove"; container: ActionTarget } | null;
 
@@ -54,19 +59,25 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [inFlight, setInFlight] = useState<ReadonlyMap<string, ContainerAction>>(new Map());
   const [dialog, setDialog] = useState<Dialog>(null);
   const [force, setForce] = useState(false);
   const [removeVolumes, setRemoveVolumes] = useState(false);
 
+  // Resolves once the lists and the detail show Docker's answer, or after
+  // REFRESH_CAP_MS when the API is slow to say (the label must not stick).
   const refresh = useCallback(
-    (env: string) => queryClient.invalidateQueries({ queryKey: containerKeys.all(env) }),
+    (env: string) =>
+      Promise.race([
+        queryClient.invalidateQueries({ queryKey: containerKeys.all(env) }).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, REFRESH_CAP_MS)),
+      ]),
     [queryClient],
   );
 
   const perform = useCallback(
     async (env: string, container: ActionTarget, action: ContainerAction, withForce: boolean) => {
-      setPendingIds((s) => new Set(s).add(container.id));
+      setInFlight((m) => new Map(m).set(container.id, action));
       try {
         const result = await containerApi.act(env, container.id, action, withForce);
         toast.add({
@@ -81,12 +92,14 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
         });
         if (withForce) throw error;
       } finally {
-        setPendingIds((s) => {
-          const next = new Set(s);
+        // "Stopping…" holds until the new state is on screen: clearing it
+        // first would flash the old "Running" back for a moment.
+        await refresh(env);
+        setInFlight((m) => {
+          const next = new Map(m);
           next.delete(container.id);
           return next;
         });
-        void refresh(env);
       }
     },
     [refresh],
@@ -96,7 +109,8 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
     if (!envId) return null;
     return {
       envId,
-      pending: (id) => pendingIds.has(id),
+      pending: (id) => inFlight.has(id),
+      transit: (id) => inFlight.get(id) ?? null,
       act: (container, action) => {
         if (container.isSelf && action !== "start") setDialog({ kind: "self", container, action });
         else void perform(envId, container, action, false);
@@ -107,7 +121,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
         setDialog({ kind: "remove", container });
       },
     };
-  }, [envId, pendingIds, perform]);
+  }, [envId, inFlight, perform]);
 
   return (
     <Ctx.Provider value={value}>

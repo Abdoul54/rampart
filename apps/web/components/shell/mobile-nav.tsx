@@ -64,7 +64,7 @@ export function SidebarFrame({ children, island, footer }: { children: React.Rea
 
   if (!narrow || !nav) {
     return (
-      <aside className="hidden w-56 shrink-0 flex-col md:flex">
+      <aside className="glass-thin glass-rim relative my-2 mr-2 ml-2 hidden w-56 shrink-0 flex-col rounded-xl md:flex">
         {children}
         <div className="mt-auto flex flex-col gap-1.5 p-2">
           {island}

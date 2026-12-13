@@ -135,7 +135,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
               transition={springIsland}
               style={{ borderRadius: open ? 12 : 18 }}
               className={cn(
-                "absolute bottom-0 left-0 overflow-hidden border border-border-strong bg-group-header shadow-popover",
+                "glass-overlay glass-rim absolute bottom-0 left-0 overflow-hidden shadow-popover",
                 open ? "w-[min(30rem,calc(100vw-1rem))] shadow-dialog" : "h-9 w-full touch:h-11",
               )}
             >

@@ -19,7 +19,7 @@ export function PageHeader({
   title: string;
   /** The list this page belongs to. */
   parent?: { href: string; label: string };
-  /** Technical names (container, image, stack) are set in JetBrains Mono. */
+  /** Technical names (container, image, stack) are set in the mono face (Martian Mono). */
   mono?: boolean;
   /** A short note after the title, e.g. "this Rampart". */
   marker?: React.ReactNode;

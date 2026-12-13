@@ -1,0 +1,139 @@
+/*
+ * Liquid glass (CLAUDE.md, "Materials"). Chrome floats; content doesn't.
+ *
+ *   light field   a dim violet/indigo glow fixed behind the hull: glass needs
+ *                 something lit behind it to read as glass.
+ *   glass-thin    the sidebar: a floating pane, the light field showing through.
+ *   glass-slab    the main panel: thick glass, 92% opaque, so rows, logs and
+ *                 editors keep their contrast and long lists pay for no blur.
+ *   glass-overlay menus, selects, dialogs, sheets, ⌘K, toasts, the island:
+ *                 blurred over whatever moves behind them.
+ *   glass-control outline/secondary buttons, inputs, toggles: a translucent
+ *                 fill lit along its top edge (no blur: it sits on the slab).
+ *   glass-rim     the specular edge, brightest at the top left where the light
+ *                 comes from, fading round the sides. Needs a positioned element.
+ *
+ * Gradients appear only here: the light field and the glass's own sheen and
+ * rim. Never on text, never as a fill on content, never in severity colours.
+ *
+ * Reduced transparency, higher contrast, or no backdrop-filter: every surface
+ * turns solid and the rim becomes a plain border.
+ */
+
+@layer base {
+  /* Each glow fades on an eased curve (full, half, faint, none), so no edge shows. */
+  :root {
+    --light-violet-half: color-mix(in oklab, var(--light-violet) 45%, transparent);
+    --light-violet-faint: color-mix(in oklab, var(--light-violet) 14%, transparent);
+    --light-indigo-half: color-mix(in oklab, var(--light-indigo) 45%, transparent);
+    --light-indigo-faint: color-mix(in oklab, var(--light-indigo) 14%, transparent);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(44rem 68rem at -10% 4%, var(--light-violet), var(--light-violet-half) 32%, var(--light-violet-faint) 58%, transparent 92%),
+      radial-gradient(40rem 44rem at 6% 112%, var(--light-indigo), var(--light-indigo-half) 32%, var(--light-indigo-faint) 58%, transparent 92%),
+      radial-gradient(68rem 52rem at 108% 118%, var(--light-indigo), var(--light-indigo-half) 32%, var(--light-indigo-faint) 58%, transparent 92%);
+  }
+}
+
+@utility glass-thin {
+  background-color: color-mix(in oklab, var(--panel) 46%, transparent);
+  /* Lensing: light gathers along the top of the pane and thins out below. */
+  background-image:
+    radial-gradient(120% 40% at 30% 0%, rgb(230 234 240 / 0.07), transparent 70%),
+    linear-gradient(180deg, rgb(230 234 240 / 0.03), transparent 30%);
+  box-shadow: var(--shadow-glass);
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background-color: var(--panel);
+    background-image: none;
+  }
+}
+
+@utility glass-slab {
+  background-color: color-mix(in oklab, var(--panel) 89%, transparent);
+  background-image: linear-gradient(180deg, rgb(230 234 240 / 0.02), transparent 12rem);
+  box-shadow: var(--shadow-glass);
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background-color: var(--panel);
+    background-image: none;
+  }
+}
+
+@utility glass-overlay {
+  background-color: color-mix(in oklab, var(--group-header) 74%, transparent);
+  background-image: linear-gradient(180deg, rgb(230 234 240 / 0.05), transparent 3rem);
+  backdrop-filter: blur(24px) saturate(170%);
+  /* No backdrop-filter (an old engine): it can't blur, so it is solid. */
+  @supports not (backdrop-filter: blur(1px)) {
+    background-color: var(--group-header);
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background-color: var(--group-header);
+    background-image: none;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-control {
+  background-color: rgb(230 234 240 / 0.045);
+  box-shadow:
+    inset 0 1px 0 0 rgb(230 234 240 / 0.08),
+    inset 0 0 0 1px rgb(230 234 240 / 0.07);
+  &:hover,
+  &[aria-expanded="true"] {
+    background-color: rgb(230 234 240 / 0.08);
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background-color: var(--group-header);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+}
+
+@utility glass-rim {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      155deg,
+      rgb(230 234 240 / 0.42),
+      rgb(230 234 240 / 0.1) 22%,
+      rgb(230 234 240 / 0.04) 58%,
+      rgb(230 234 240 / 0.18)
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+      background: var(--border-strong);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  body::before {
+    display: none;
+  }
+}
+
+/* A glow placed behind one pane that floats alone (the sign-in screens). */
+@utility light-behind {
+  background: radial-gradient(
+    34rem 26rem at 50% 30%,
+    var(--light-violet-half),
+    var(--light-violet-faint) 48%,
+    transparent 88%
+  );
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    display: none;
+  }
+}

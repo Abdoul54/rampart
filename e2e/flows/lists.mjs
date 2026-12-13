@@ -1,6 +1,7 @@
 // The lists: rows enter one after another on a list's first load and never
 // again (a refetch, a filter or a new row just appears), a restarting
-// container's dot pulses and the others don't, summary strips show their
+// container's dot pulses and the others don't, a container being stopped
+// says "Stopping…" until Docker reports it exited, summary strips show their
 // numbers once in the page text (rolling digits), and nothing loads behind a
 // spinner. Needs a fresh stack (--token, --docker-host): it starts containers
 // in the stack's own daemon.
@@ -54,6 +55,26 @@ export default async function lists(run) {
   );
   await run.shot(page, "01-containers");
   run.docker("rm", "-f", "flappy");
+
+  // An action on its way says so, until Docker's answer is on screen -----------------
+  // sh as PID 1 ignores SIGTERM: Stop waits out Docker's 10 s timeout.
+  run.docker("run", "-d", "-q", "--name", "slow", "alpine:3.22", "sh", "-c", "while true; do sleep 1; done");
+  const slow = page.getByRole("row").filter({ hasText: "slow" }).first();
+  const slowState = async () => (await slow.getByRole("gridcell").first().innerText()).trim();
+  run.must(await until(async () => (await slowState()) === "Running", 20_000, 300), "containers: the slow container is listed as Running");
+  await slow.getByRole("button", { name: "Actions for slow" }).click();
+  await page.getByRole("menuitem", { name: "Stop", exact: true }).click();
+  run.check(await until(async () => (await slowState()) === "Stopping…", 2000, 50), "containers: Stop says Stopping… at once");
+  run.check((await slow.locator(".status-pulse").count()) === 1, "containers: the dot of a container being stopped pulses");
+  // Sampled until it lands: never back to Running in between.
+  const seen = ["Stopping…"];
+  await until(async () => {
+    const state = await slowState();
+    if (seen.at(-1) !== state) seen.push(state);
+    return state === "Exited";
+  }, 20_000, 100);
+  run.check(seen.join(" → ") === "Stopping… → Exited", `containers: Stopping… goes straight to Exited (${seen.join(" → ")})`);
+  run.check((await slow.locator(".status-pulse").count()) === 0, "containers: the dot is still once it has stopped");
 
   // A list behind a skeleton (posture): the stagger waits for the rows ---------------
   run.check(

@@ -27,7 +27,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        default: "glass-control",
         line: "gap-1 bg-transparent",
       },
     },
@@ -51,7 +51,7 @@ const indicatorClass = cn(
   // Line: a 2px bar on the list's bottom border.
   "group-data-[variant=line]/tabs-list:h-0.5 group-data-[variant=line]/tabs-list:bg-foreground group-data-[variant=line]/tabs-list:[translate:var(--active-tab-left)_calc(var(--active-tab-top)+var(--active-tab-height)+3px)]",
   // Default: the raised pill behind the active tab.
-  "group-data-[variant=default]/tabs-list:h-(--active-tab-height) group-data-[variant=default]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:border group-data-[variant=default]/tabs-list:border-input group-data-[variant=default]/tabs-list:bg-input/30 group-data-[variant=default]/tabs-list:shadow-sm"
+  "group-data-[variant=default]/tabs-list:h-(--active-tab-height) group-data-[variant=default]/tabs-list:rounded-md group-data-[variant=default]/tabs-list:bg-foreground/[0.09] group-data-[variant=default]/tabs-list:shadow-[inset_0_1px_0_0_rgb(230_234_240/0.12)]"
 )
 
 function TabsList({

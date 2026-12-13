@@ -2,6 +2,7 @@
 
 import { RULES_BY_ID } from "@rampart/policy";
 import { ACCEPT_DEFAULT_DAYS, type FindingDetail } from "@rampart/shared";
+import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/components/field";
@@ -11,7 +12,6 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
@@ -26,26 +26,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h3 className="mb-2 text-xs text-muted-foreground">{title}</h3>
       {children}
     </section>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Copy snippet"
-      className="absolute top-1.5 right-1.5"
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-    >
-      {copied ? <CheckIcon /> : <CopyIcon />}
-    </Button>
   );
 }
 
@@ -267,7 +247,7 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
             <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 pr-10 font-mono text-xs leading-5 text-foreground">
               {rule.remediation.compose}
             </pre>
-            <CopyButton text={rule.remediation.compose} />
+            <CopyButton text={rule.remediation.compose} aria-label="Copy snippet" className="absolute top-1.5 right-1.5" />
           </div>
         </Section>
       )}

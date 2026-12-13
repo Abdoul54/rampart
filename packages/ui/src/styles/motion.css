@@ -86,7 +86,7 @@
 
   /*
    * The scrim under dialogs, sheets and the command palette: dims to focus and
-   * blurs lightly. One of the two places translucency is allowed (CLAUDE.md).
+   * blurs lightly (CLAUDE.md, "Materials").
    */
   .scrim {
     background-color: color-mix(in oklab, var(--background) 45%, transparent);
@@ -100,7 +100,7 @@
 
   /*
    * A list's sticky column header: rows blur as they pass under it instead of
-   * vanishing behind a solid strip. The other place translucency is allowed.
+   * vanishing behind a solid strip (CLAUDE.md, "Materials").
    */
   .material-bar {
     background-color: color-mix(in oklab, var(--panel) 80%, transparent);
@@ -172,6 +172,59 @@
     animation: status-pulse 1.6s ease-in-out infinite;
   }
 
+  /*
+   * A status that has just landed: a container done stopping or starting, a
+   * stack done deploying. While it was changing its dot pulsed; when Docker
+   * reports the new state, the dot takes its new colour at once (a cross-fade
+   * would pass through a muddy in-between) and settles with one small
+   * contraction, so the change registers at a glance. Once, never on load.
+   */
+  .status-land {
+    animation: status-land var(--duration-slow) var(--ease-out);
+  }
+
+  /*
+   * Copy → Copied: both states are stacked in one grid cell, so the button
+   * keeps its width, and they cross over in place. The icon also grows in
+   * from half size; the text only fades (it stays crisp).
+   */
+  .swap {
+    display: inline-grid;
+  }
+  .swap > * {
+    grid-area: 1 / 1;
+    transition-property: opacity, transform;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  /*
+   * Two words on one spot are mush mid-fade: the leaving state is gone in half
+   * the time, and the arriving one starts as it goes.
+   */
+  .swap > [data-off] {
+    opacity: 0;
+    transition-duration: calc(var(--duration-fast) / 2);
+  }
+  .swap > :not([data-off]) {
+    transition-delay: calc(var(--duration-fast) / 2);
+  }
+  .swap-icon > [data-off] {
+    transform: scale(0.5);
+  }
+
+  /* A getting-started step done while the page is open: its check pops in. */
+  .check-in {
+    animation: check-in var(--duration-base) var(--ease-out) both;
+  }
+
+  /*
+   * An error or notice that answers a submit: it drops in 4px. Keyed on the
+   * attempt, so a second wrong password answers again instead of sitting still.
+   */
+  .notice-in {
+    animation: notice-in var(--duration-base) var(--ease-out) both;
+  }
+
   /* The reconnecting strip fades in; it leaves at once, when Rampart is back. */
   .reconnecting-strip {
     animation: fade-in var(--duration-base) var(--ease-out) both;
@@ -232,6 +285,26 @@
   }
 }
 
+@keyframes status-land {
+  from {
+    transform: scale(1.75);
+  }
+}
+
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
 @keyframes status-pulse {
   50% {
     opacity: 0.35;
@@ -277,10 +350,18 @@
   .chart-reveal {
     animation-name: fade-out;
   }
-  .status-pulse {
+  .status-pulse,
+  .status-land {
     animation: none;
   }
-  .row-enter {
+  .swap-icon > [data-off] {
+    transform: none;
+  }
+  .check-in {
+    animation-name: fade-in;
+  }
+  .row-enter,
+  .notice-in {
     animation-name: fade-in;
   }
 }

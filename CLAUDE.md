@@ -106,9 +106,9 @@ Each rule has: `id`, `title`, `severity` (critical | high | medium | low), `summ
 
 ## UI design
 
-Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, status), not decoration.
+Dark, dense, quiet, with chrome in liquid glass: the controls float as glass above an opaque content slab. Colour is reserved for meaning (risk, status), not decoration.
 
-- **Fonts:** Inter for the UI (13px base, 500 for emphasis). JetBrains Mono for anything technical: container names, images, digests, CVE IDs, ports, env names. Both are self-hosted via Fontsource (`@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`, imported in `packages/ui/src/styles/globals.css`). Never use `next/font/google` or any Google Fonts URL: no third-party requests at build or runtime, and builds must work offline.
+- **Fonts:** Onest for the UI (13px base, 500 for emphasis). Martian Mono for anything technical: container names, images, digests, CVE IDs, ports, env names, set at `font-stretch: 87.5%` (its width axis) so names fit dense rows; xterm can't stretch, so the terminal uses it at 12px. Both are self-hosted via Fontsource (`@fontsource-variable/onest`, `@fontsource-variable/martian-mono/standard.css`, imported in `packages/ui/src/styles/globals.css`). Never use `next/font/google` or any Google Fonts URL: no third-party requests at build or runtime, and builds must work offline.
 - **Colours ("Deep hull"):** tokens live in `packages/ui/src/styles/globals.css`; use the tokens, never raw hex in components (xterm's theme is the one copy, it can't read CSS variables).
   - Surfaces: background `#06080C`, main panel `#0B0F15`, group header `#10151D`
   - Borders: `#18202B` (strong `#243041`), row divider `#121821` between 40px list rows
@@ -120,11 +120,16 @@ Linear-inspired: dark, dense, quiet. Colour is reserved for meaning (risk, statu
   - Any new text colour must pass 4.5:1 on every surface it can sit on (including `#1B1A37`). Check it before adding it.
 - **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
-- **Layout:** sidebar (nav + ⌘K search) and a main panel inset with a 12px radius and 1px border. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
+- **Layout:** two floating panes over the light field, both with a 16px radius (`--radius-panel`) and a specular rim instead of a border: the sidebar (nav + ⌘K search) in thin glass, and the main panel as the slab. Below `md` the slab is the whole screen and the sidebar a sheet. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
 - **The Line:** `PageHeader` carries it on every page: the open findings' counts after the title and a 2px line along the bottom edge, as long as the distance to a perfect score and split by severity (`lineStops`). It covers the current environment; outside one, the counts are summed over readable environments and the length and score come from the worst one, named (never a mean). Below `md`: no line, a labelled critical chip when criticals > 0. The overview shows the score as a dial (`ScoreDial`) instead of a bar.
 - **Unreachable API:** the presence socket (`/ws/presence`, `ConnectionWatch`) drives TanStack's `onlineManager`. While reconnecting, queries pause, `guardedFetch` refuses requests without sending them, clicked links wait, and `ReconnectingStrip` says so. Never show raw 500s or error toasts for an outage.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
-- **No:** gradients, emoji, glassmorphism, coloured left-border cards, big rounded "SaaS" cards. One narrow exception to "no translucency": a light blur on a list's sticky column header, where rows scroll under it (`.material-bar`), and on the scrim under dialogs, sheets and ⌘K (`.scrim`). Both turn solid under `prefers-reduced-transparency` and `prefers-contrast: more`.
+- **Materials (liquid glass):** utilities in `packages/ui/src/styles/glass.css`; use them, never ad-hoc translucency. Chrome floats, content doesn't.
+  - Light field: a dim violet/indigo glow fixed behind the hull (`--light-violet`, `--light-indigo`), so glass has something lit behind it.
+  - `glass-thin`: the sidebar. `glass-slab`: the main panel, 92% opaque so rows, logs, terminal and editors keep 4.5:1 and long lists pay for no blur. `glass-overlay`: menus, selects, dialogs, sheets, ⌘K, toasts and the Activity island, blurred over what moves behind them. `glass-control`: outline/secondary buttons, toggles and the tab list (a translucent fill, lit along the top). `glass-rim`: the specular edge (needs a positioned element). The primary button stays solid violet with a lit top edge. Also `.material-bar` (sticky column headers) and `.scrim`.
+  - Content is never glass: rows, tables, logs, editors and the terminal sit on the slab.
+  - Every material turns solid under `prefers-reduced-transparency` and `prefers-contrast: more` (and overlays without `backdrop-filter` support), with the rim as a plain border.
+- **No:** emoji, coloured left-border cards, big rounded "SaaS" cards, decorative gradients. Gradients exist only in the light field and the glass's own sheen and rim: never on text, never as a fill on content, never in severity colours.
 - **Motion:** tokens and surface classes live in `packages/ui/src/styles/motion.css` and `globals.css`; use them, never inline curves or durations.
   - Decide first whether it should move: anything opened by keyboard or used 100+ times a day (⌘K, shortcuts, j/k) has no animation. Motion has a purpose (feedback, where something came from, a state change), never decoration.
   - Only `transform` and `opacity`. Curves: `ease-out` (`--ease-out`, the strong curve) for enter/exit, `--ease-drawer` for sheets, never `ease-in`. Durations: 120 / 180 / 240 ms (`--duration-fast|base|slow`); exits are quicker than entrances.

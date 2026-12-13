@@ -152,7 +152,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
                 )}
               </div>
               <div role="gridcell">
-                <StackStatusLabel status={s.status} />
+                <StackStatusLabel status={s.status} job={s.lastJob} />
               </div>
               <div role="gridcell" className="font-mono text-xs text-muted-foreground tabular-nums">
                 {s.containers.running}/{s.containers.total}

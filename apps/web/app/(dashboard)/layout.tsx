@@ -27,8 +27,8 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
       <MobileNavProvider>
         <div className="flex h-dvh overflow-hidden">
           <Sidebar me={me} environments={environments} />
-          {/* Inset panel from md up; below it, the whole screen. */}
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-panel md:my-2 md:mr-2 md:rounded-xl md:border md:border-border">
+          {/* The slab: thick glass, inset from md up; below it, the whole screen. */}
+          <main className="glass-slab md:glass-rim relative flex min-w-0 flex-1 flex-col overflow-hidden md:my-2 md:mr-2 md:rounded-xl">
             <ReconnectingStrip />
             <QuickTryBanner />
             <TwoFactorBanner />

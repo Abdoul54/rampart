@@ -3,8 +3,8 @@
 import { type LinkPreview, passwordSchema } from "@rampart/shared";
 import { Alert, AlertDescription } from "@rampart/ui/components/alert";
 import { Button } from "@rampart/ui/components/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/components/field";
-import { Input } from "@rampart/ui/components/input";
+import { FieldGroup } from "@rampart/ui/components/field";
+import { Skeleton } from "@rampart/ui/components/skeleton";
 import { Spinner } from "@rampart/ui/components/spinner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { linkApi } from "@/lib/users";
 import { AuthHeading } from "./auth-heading";
+import { NewPasswordFields } from "./new-password-fields";
 
 /**
  * Invite and password reset links: /invite#<token>, /reset-password#<token>.
@@ -26,7 +27,7 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; attempt: number } | null>(null);
   const [pending, setPending] = useState(false);
   // Read the fragment once: the effect can run twice (Strict Mode in dev), and the
   // first run has already removed it from the address bar.
@@ -53,7 +54,7 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     event.preventDefault();
     const parsed = passwordSchema.safeParse(password);
     if (!parsed.success) return setErrors({ password: parsed.error.issues[0]?.message ?? "Invalid password" });
-    if (password !== confirm) return setErrors({ confirm: "The passwords don't match" });
+    if (password !== confirm) return setErrors({ confirm: "Passwords don't match" });
     if (!token) return;
     setErrors({});
     setError(null);
@@ -64,7 +65,10 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     } catch (e) {
       setPending(false);
       if (e instanceof ApiRequestError && e.code === "link_invalid") setInvalid(e.message);
-      else setError(e instanceof ApiRequestError ? e.message : "Couldn't save the password. Try again.");
+      else {
+        const message = e instanceof ApiRequestError ? e.message : "Couldn't save the password. Try again.";
+        setError((prev) => ({ message, attempt: (prev?.attempt ?? 0) + 1 }));
+      }
     }
   }
 
@@ -86,7 +90,17 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
     return (
       <>
         <AuthHeading title={title} />
-        <Spinner />
+        {/* The form's shape while the link is checked: two fields and the button. */}
+        <div role="status" className="flex flex-col gap-4">
+          <span className="sr-only">Checking your link</span>
+          {[0, 1].map((i) => (
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="w-20" />
+              <Skeleton className="h-8 w-full rounded-lg touch:h-11" />
+            </div>
+          ))}
+          <Skeleton className="mt-1 h-8 w-full rounded-lg touch:h-11" />
+        </div>
       </>
     );
   }
@@ -101,27 +115,32 @@ export function LinkAcceptForm({ kind }: { kind: "invite" | "password_reset" }) 
         }
       />
       <form onSubmit={submit} noValidate>
-        <FieldGroup>
+        <FieldGroup className="gap-4">
           {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
+            <Alert key={error.attempt} variant="destructive" className="notice-in">
+              <AlertDescription>{error.message}</AlertDescription>
             </Alert>
           )}
           {/* Lets password managers save the right account. */}
           <input type="email" name="email" autoComplete="username" value={preview.email} readOnly hidden />
-          <Field data-invalid={Boolean(errors.password)}>
-            <FieldLabel htmlFor="new-password">Password (at least 12 characters)</FieldLabel>
-            <Input id="new-password" type="password" autoComplete="new-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={Boolean(errors.password)} />
-            <FieldError>{errors.password}</FieldError>
-          </Field>
-          <Field data-invalid={Boolean(errors.confirm)}>
-            <FieldLabel htmlFor="confirm-password">Repeat password</FieldLabel>
-            <Input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={Boolean(errors.confirm)} />
-            <FieldError>{errors.confirm}</FieldError>
-          </Field>
-          <Button type="submit" disabled={pending}>
+          <NewPasswordFields
+            ids={{ password: "new-password", confirm: "confirm-password" }}
+            password={password}
+            confirm={confirm}
+            onPasswordChange={(v) => {
+              setPassword(v);
+              setErrors(({ confirm: c }) => ({ confirm: c }));
+            }}
+            onConfirmChange={(v) => {
+              setConfirm(v);
+              setErrors(({ password: p }) => ({ password: p }));
+            }}
+            errors={errors}
+            autoFocus
+          />
+          <Button type="submit" disabled={pending} className="mt-1">
             {pending && <Spinner data-icon="inline-start" />}
-            {kind === "invite" ? "Create account" : "Set password"}
+            {kind === "invite" ? (pending ? "Creating account…" : "Create account") : pending ? "Saving password…" : "Set password"}
           </Button>
         </FieldGroup>
       </form>

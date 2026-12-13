@@ -151,7 +151,7 @@ export default async function users2fa(run) {
   await olive.fill("#new-password", "short");
   await olive.fill("#confirm-password", "short");
   await join.click();
-  run.check(await until(async () => /at least 12/i.test(await bodyText(olive)), 4000), "passwords under 12 characters are refused");
+  run.check(await until(async () => (await olive.locator("#new-password").getAttribute("aria-invalid")) === "true" && /at least 12/i.test(await bodyText(olive)), 4000), "passwords under 12 characters are refused");
   await olive.fill("#new-password", OLIVE.password);
   await olive.fill("#confirm-password", OLIVE.password);
   await run.shot(olive, "07-accept");

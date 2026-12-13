@@ -48,7 +48,7 @@ export function TwoFactorForm() {
 
   return (
     <form onSubmit={submit} noValidate>
-      <FieldGroup>
+      <FieldGroup className="gap-4">
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>

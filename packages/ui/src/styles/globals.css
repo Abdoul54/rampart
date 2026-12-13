@@ -5,12 +5,15 @@
 @import "./shadcn.css";
 /* Transitions, materials and skeletons (CLAUDE.md, "Motion"). */
 @import "./motion.css";
+/* Liquid glass: the light field and the glass surfaces (CLAUDE.md, "Materials"). */
+@import "./glass.css";
 /*
  * Self-hosted fonts (Fontsource): no third-party requests, builds work offline.
- * Inter with the optical-size axis: text cuts at 13px, display cuts on titles.
+ * Onest for the UI. Martian Mono for anything technical, with its width axis
+ * (standard.css): set a little narrow so names and digests fit dense rows.
  */
-@import "@fontsource-variable/inter/opsz.css";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/onest";
+@import "@fontsource-variable/martian-mono/standard.css";
 
 @source "../../../../apps/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
@@ -93,7 +96,15 @@
   --ring: var(--primary);
 
   --radius: 6px;
-  --radius-panel: 12px;
+  /* Floating panes (sidebar, main panel, overlays): rounder, as glass is. */
+  --radius-panel: 16px;
+
+  /*
+   * The light field behind the glass: the brand violet and a deeper indigo,
+   * dim enough that text on any glass above it keeps its contrast.
+   */
+  --light-violet: color-mix(in oklab, var(--primary) 50%, transparent);
+  --light-indigo: color-mix(in oklab, #3d2bb8 38%, transparent);
 
   /*
    * Motion durations. UI motion stays under 300ms; leaving is quicker than
@@ -156,14 +167,14 @@
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: var(--radius-panel);
 
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /*
  * Dense type scale: 13px is the UI base, so `text-sm` = 13px. Tracking is set
  * per size, never one value: slightly open at 12px for legibility, tighter as
- * text grows (the opsz axis does the rest).
+ * text grows.
  */
 @theme {
   --text-xs: 12px;
@@ -191,6 +202,8 @@
    */
   --shadow-popover: inset 0 1px 0 0 rgb(230 234 240 / 0.04), 0 2px 6px -2px rgb(2 4 8 / 0.5), 0 12px 32px -8px rgb(2 4 8 / 0.72);
   --shadow-dialog: inset 0 1px 0 0 rgb(230 234 240 / 0.05), 0 4px 12px -4px rgb(2 4 8 / 0.6), 0 24px 64px -12px rgb(2 4 8 / 0.8);
+  /* Floating panes: a soft drop under the glass (the rim draws the edge). */
+  --shadow-glass: 0 1px 2px 0 rgb(2 4 8 / 0.4), 0 16px 48px -16px rgb(2 4 8 / 0.7);
 }
 
 /*
@@ -238,6 +251,14 @@
   }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  /* Martian Mono is wide: a narrower cut keeps technical names in their columns. */
+  .font-mono,
+  code,
+  kbd,
+  samp,
+  pre {
+    font-stretch: 87.5%;
   }
   /* No orphaned last word in titles. */
   h1,

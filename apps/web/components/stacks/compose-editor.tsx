@@ -23,7 +23,7 @@ import { useEffect, useRef } from "react";
 const theme = EditorView.theme(
   {
     "&": { backgroundColor: "#0F1011", color: "#E4E5E8", fontSize: "12px", height: "100%" },
-    ".cm-scroller": { fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace', lineHeight: "1.6" },
+    ".cm-scroller": { fontFamily: '"Martian Mono Variable", ui-monospace, monospace', fontStretch: "87.5%", lineHeight: "1.6" },
     ".cm-content": { caretColor: "#5E64E6", padding: "8px 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#5E64E6" },
     "&.cm-focused": { outline: "none" },
