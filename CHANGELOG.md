@@ -4,6 +4,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Fixed
+
+- On a short window, the sidebar's links no longer run off the bottom: the list of pages scrolls on its own, with the logo, search and environment switcher above it and your account menu below.
+
 ## 0.6.0 (2026-12-13)
 
 The Line on every page, chrome in glass, and a first run that fits on one screen.
