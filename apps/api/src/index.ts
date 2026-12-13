@@ -125,6 +125,8 @@ if (setupToken) {
 
 const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId });
 const posture = new PostureService({ db, environments, clients, evaluator });
+// An agent environment's own agent gets the verified socket exception (it reported its container on connect).
+evaluator.connectedAgent = (envId) => agents.tunnels.connected(envId)?.containerId ?? null;
 
 const scanner = new ScannerService({
   db,

@@ -10,6 +10,8 @@ export interface TunnelInfo {
   keyFingerprint: string;
   /** Rampart's identity the agent verified on this connection. */
   identityFingerprint: string;
+  /** The container the agent says it runs in (verified posture exception). */
+  containerId: string | null;
   connectedAt: Date;
 }
 

@@ -155,6 +155,55 @@ The host is Docker's name for the server (or `localhost` on Docker Desktop), and
 
 Everything Rampart keeps is in `/data`: the SQLite database, the generated auth secret, the certificates, stack working folders and the Trivy databases. Docker stays the source of truth for containers, images, volumes and networks.
 
+### Remote hosts (agent)
+
+Rampart's agent connects another Docker host to Rampart. It runs on that host next to its Docker socket and dials out to Rampart over TLS. It never listens, so the host needs no open port, only a way to reach Rampart (port 9443, or your reverse proxy).
+
+1. In Rampart, open **Environments → Add → Agent**, name the host and enter the address it reaches Rampart at. Rampart shows an env file with its address, its TLS key pin, its identity and a one-time enrollment token. Save it on the host as `rampart-enroll.env`.
+2. On that host, enroll, then delete the file:
+
+   ```sh
+   docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data lo119/rampart-agent:0.6 enroll
+   rm rampart-enroll.env
+   ```
+
+3. Start the agent with [compose.agent.yml](compose.agent.yml) (full mode):
+
+   ```sh
+   curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.0/compose.agent.yml
+   docker compose -f compose.agent.yml up -d
+   ```
+
+   Or with `docker run` (read-only mode here; leave out `-e RAMPART_AGENT_MODE=read-only` for full mode):
+
+   ```sh
+   docker run -d --name rampart-agent --restart=unless-stopped --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges --memory 128m --cpus 0.5 -v /var/run/docker.sock:/var/run/docker.sock -v rampart-agent:/data -e RAMPART_AGENT_MODE=read-only lo119/rampart-agent:0.6
+   ```
+
+The environment turns online in Rampart within seconds. `docker logs rampart-agent` (or `docker compose -f compose.agent.yml logs agent`) says what the agent is doing, and why when it can't connect.
+
+**The enrollment token** works once and expires after an hour. Pasted into a command line, it would still land in your shell history, so the env file keeps it out of it. The token is spent in a container that's removed right away, so it never stays in the agent's own configuration either, where `docker inspect` would show it. Enrolling creates the agent's key (`/data/agent-key`, mode 600, it never leaves the host), and the `rampart-agent` volume keeps the key and the enrollment. A new token enrolls the agent again, with a new key: run step 2 with it, then restart the agent.
+
+**Modes.** The agent enforces its mode itself, with an allow-list of Docker API calls. Rampart only shows the mode and disables what the agent would refuse.
+
+- `full` (default): Rampart can manage the host's containers, images, volumes, networks and stacks, and open terminals. **That is root-equivalent control of the host**: whoever controls Rampart controls it.
+- `read-only`: Rampart can list and inspect, read logs, events and stats, and export images to scan them. The agent refuses everything else (create, start, stop, exec, pull, prune, delete…), even if Rampart asks. Use it where you only need to watch.
+
+In both modes it never relays secrets, configs, swarm, plugins, builds or registry logins, and it caps open streams, message size and request rate. It logs every request that changes something, and every refusal, to its own output, so you can audit the host without trusting Rampart: `[relay] relayed stream=7 POST "/containers/3f…/stop" status=204 ms=412`. Bodies, query strings and headers are never logged.
+
+**Trust.** The agent pins Rampart's TLS public key (a renewed certificate keeps it) and Rampart's identity key, and Rampart pins the agent's key: on every connection each side signs the other's challenge. When you replace Rampart's certificate, Rampart sends its connected agents the new pin, signed with its identity key. An agent that was offline then logs the key Rampart now presents and waits. Check it against the pin Rampart shows for the environment, then pin it:
+
+```sh
+docker exec -u 1000:1000 rampart-agent node /app/agent.mjs repin            # shows the key Rampart presents
+docker exec -u 1000:1000 rampart-agent node /app/agent.mjs repin sha256/…   # pins it, only if Rampart presents it
+```
+
+Behind a reverse proxy with a publicly trusted certificate, choose **System CAs** when adding the agent: the env file then says `RAMPART_CA=system` instead of a pin, and the identity key is still checked. The proxy must pass WebSockets through on `/ws/agent`.
+
+**Revoke and re-enroll.** Revoking an agent in Rampart drops its key and closes its tunnel at once. The agent logs it and retries every 10 minutes, in vain, until it's enrolled again with a new token. `docker exec -u 1000:1000 rampart-agent node /app/agent.mjs status` shows what it's enrolled with and whether it's connected. Its healthcheck is healthy only while it's connected.
+
+Run the agent with the same minor version as Rampart (`0.6`); update it like Rampart, by pulling the tag again.
+
 ### Update
 
 [Back up](#backup-and-restore) first. The `0.6` tag follows 0.6.x patch releases and the weekly rebuilds that pick up Alpine security fixes, so updating is pulling it again:
@@ -243,11 +292,11 @@ for image in docker.io/lo119/rampart ghcr.io/abdoul54/rampart; do
 done
 ```
 
-For the floating `0.6` tag (signed by whichever 0.6.x release it points to), both images:
+For the floating `0.6` tag (signed by whichever 0.6.x release it points to), every image:
 
 ```sh
-for image in docker.io/lo119/rampart docker.io/lo119/rampart-socket-proxy \
-             ghcr.io/abdoul54/rampart ghcr.io/abdoul54/rampart-socket-proxy; do
+for image in docker.io/lo119/rampart docker.io/lo119/rampart-socket-proxy docker.io/lo119/rampart-agent \
+             ghcr.io/abdoul54/rampart ghcr.io/abdoul54/rampart-socket-proxy ghcr.io/abdoul54/rampart-agent; do
   cosign verify "$image:0.6" \
     --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.6\.[0-9]+$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -280,8 +329,8 @@ Every tag exists in both registries, with the same digest:
 
 | Registry | Images |
 | --- | --- |
-| Docker Hub (primary) | [`docker.io/lo119/rampart`](https://hub.docker.com/r/lo119/rampart), [`docker.io/lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy) |
-| GHCR (mirror) | [`ghcr.io/abdoul54/rampart`](https://github.com/Abdoul54/rampart/pkgs/container/rampart), [`ghcr.io/abdoul54/rampart-socket-proxy`](https://github.com/Abdoul54/rampart/pkgs/container/rampart-socket-proxy) |
+| Docker Hub (primary) | [`docker.io/lo119/rampart`](https://hub.docker.com/r/lo119/rampart), [`docker.io/lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy), [`docker.io/lo119/rampart-agent`](https://hub.docker.com/r/lo119/rampart-agent) |
+| GHCR (mirror) | [`ghcr.io/abdoul54/rampart`](https://github.com/Abdoul54/rampart/pkgs/container/rampart), [`ghcr.io/abdoul54/rampart-socket-proxy`](https://github.com/Abdoul54/rampart/pkgs/container/rampart-socket-proxy), [`ghcr.io/abdoul54/rampart-agent`](https://github.com/Abdoul54/rampart/pkgs/container/rampart-agent) |
 
 ### Build the image
 
@@ -298,7 +347,9 @@ Base images are pinned by digest. The JavaScript is built once on the build mach
 
 The socket proxy has its own image, `docker.io/lo119/rampart-socket-proxy`: [`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy) pinned by digest and rebuilt with current Alpine fixes on every release (`docker/socket-proxy/Dockerfile`, same configuration), because upstream rebuilds lag behind busybox and openssl fixes. Build it the same way, with `docker/socket-proxy` as the context.
 
-`scripts/dogfood.sh` is the release gate: it builds both images, runs `compose.yml` as shipped on a throwaway `docker:dind`, and has Rampart scan both images and evaluate its own posture through its API. It fails on any fixable critical or high CVE, any secret, any finding other than RP-C002 on `socket-proxy`, or a shutdown slower than 10 seconds. A CVE that has no fixed upstream release yet can go in `scripts/dogfood-allow.json` with the exact package and file, a reason and an expiry date. The gate records it through Rampart's own risk acceptance, and fails again once it expires. `--seed-trivy-db .tools/trivy-cache` skips the ~1 GB Trivy DB download. In CI it runs on PRs that touch what ships, nightly on `main`, and in every release before anything is pushed ([dogfood.yml](.github/workflows/dogfood.yml), [release.yml](.github/workflows/release.yml)).
+The agent's image, `docker.io/lo119/rampart-agent`, is built from the repository with `-f docker/agent/Dockerfile`: the same pinned Node base, flattened into one layer without npm, yarn, corepack or headers, plus setpriv and the agent bundled into one file (`apps/agent`, no `node_modules`).
+
+`scripts/dogfood.sh` is the release gate: it builds the three images, runs `compose.yml` as shipped on a throwaway `docker:dind`, and has Rampart scan its images and evaluate its own posture through its API. It then enrolls the agent on a second `docker:dind`, runs it in full mode with `compose.agent.yml` and in read-only mode with the documented `docker run`, and has Rampart scan the agent's image through the tunnel and evaluate that host. It fails on any fixable critical or high CVE, any secret, any finding other than RP-C002 on `socket-proxy` and on the agent, an agent that doesn't refuse a change in read-only mode, or a shutdown slower than 10 seconds. A CVE that has no fixed upstream release yet can go in `scripts/dogfood-allow.json` with the exact package and file, a reason and an expiry date. The gate records it through Rampart's own risk acceptance, and fails again once it expires. `--seed-trivy-db .tools/trivy-cache` skips the ~1 GB Trivy DB download. In CI it runs on PRs that touch what ships, nightly on `main`, and in every release before anything is pushed ([dogfood.yml](.github/workflows/dogfood.yml), [release.yml](.github/workflows/release.yml)).
 
 ## Requirements (development)
 
@@ -335,7 +386,7 @@ In dev, open http://localhost:3001/setup#token=<token> (Next's port) or paste th
 
 An environment is a Docker Engine Rampart connects to. On first run (while no admin exists), Rampart creates `local` automatically if Docker answers at `DOCKER_HOST` or `/var/run/docker.sock`. Admins add, edit and delete environments under **Settings → Environments**. Deleting one only removes Rampart's record and any roles scoped to it; nothing on the Docker host changes.
 
-- **Supported endpoints:** `unix:///path/to/docker.sock` (or `/path/to/docker.sock`) and `tcp://host:port`. TLS and SSH arrive with the remote agent in Phase 2. Plain TCP has no authentication, so only use it for a socket proxy on a private network.
+- **Supported endpoints:** `unix:///path/to/docker.sock` (or `/path/to/docker.sock`) and `tcp://host:port`. Plain TCP has no authentication, so only use it for a socket proxy on a private network. For another host, use the [agent](#remote-hosts-agent): it dials out to Rampart over TLS, so nothing on that host listens.
 - **Health checks:** every 30 seconds (ping, version and info), each bounded by a 5-second timeout. Host details are kept in memory, never in the database.
 - **Socket proxy:** with `tecnativa/docker-socket-proxy`, this step needs `INFO=1` and `VERSION=1` (ping is always allowed).
 - **Permissions:** `environments:read` covers all roles, scoped per environment. `environments:manage` is for global admins only. Raw endpoints and raw connection errors are only returned to admins.

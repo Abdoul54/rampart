@@ -104,9 +104,8 @@ export type DockerClientFactory = (endpoint: string) => DockerClient;
  * docker-modem lays these options over its own defaults, read from DOCKER_HOST,
  * DOCKER_CERT_PATH and DOCKER_TLS_VERIFY. Any field left out keeps the default:
  * with DOCKER_HOST=tcp://socket-proxy:2375 (compose.yml), a unix:// environment
- * (another socket on this host) would keep the proxy's host and reach the
- * proxy's Docker instead of its own. Every field that picks the destination is
- * set here.
+ * (another socket, an agent's endpoint) would keep the proxy's host and reach
+ * the wrong Docker. Every field that picks the destination is set here.
  */
 const NO_ENV_DEFAULTS = {
   socketPath: undefined,

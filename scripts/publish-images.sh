@@ -23,7 +23,7 @@
 # resumes a publish that stopped half-way (e.g. one registry pushed, not the other).
 set -euo pipefail
 
-IMAGES=(rampart rampart-socket-proxy)
+IMAGES=(rampart rampart-socket-proxy rampart-agent)
 read -r -a REGS <<< "${REGISTRIES:?REGISTRIES is required}"
 DIR=${IMAGES_DIR:?IMAGES_DIR is required}
 OUT=${GITHUB_OUTPUT:-/dev/null}
@@ -33,7 +33,9 @@ log() { echo "[publish] $*"; }
 
 # The index digest the gate tested, from the build job's archive.
 expected() { awk -v f="$1.tar" '$1 == f { print $2 }' "$DIR/digests.txt"; }
-key() { [ "$1" = rampart ] && echo rampart || echo proxy; }
+key() { # the output/env name: rampart, proxy, agent
+  case "$1" in rampart) echo rampart ;; rampart-socket-proxy) echo proxy ;; rampart-agent) echo agent ;; *) fail "unknown image $1" ;; esac
+}
 
 # The digest a remote reference resolves to: sha256 of the manifest bytes as served
 # (through a file: $() would strip a trailing newline and change the hash).

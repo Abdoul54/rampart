@@ -1,0 +1,48 @@
+# Rampart's agent, for a remote Docker host. It dials out to Rampart over TLS
+# and never listens: no ports. Enroll it once, then start it:
+#
+#   docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data docker.io/lo119/rampart-agent:0.6 enroll
+#   rm rampart-enroll.env
+#   docker compose -f compose.agent.yml up -d
+#
+# rampart-enroll.env is what Rampart shows when you add the environment
+# (Environments → Add → Agent). The token in it is single-use and expires after
+# an hour; the enrollment keeps the agent's key and Rampart's pins in the
+# rampart-agent volume, so nothing secret stays in this file or the container.
+# Docs: https://github.com/Abdoul54/rampart#remote-hosts-agent
+name: rampart-agent
+
+services:
+  agent:
+    image: ${RAMPART_AGENT_IMAGE:-docker.io/lo119/rampart-agent:0.6}
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID] # only to drop root at start
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: "0.5"
+    environment:
+      # full: Rampart can manage this host (root-equivalent control of it).
+      # read-only: Rampart can list, inspect, read logs and stats and scan images,
+      # and the agent refuses anything that changes the host.
+      RAMPART_AGENT_MODE: full
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - rampart-agent:/data
+    healthcheck:
+      test: ["CMD", "drop-privileges", "-q", "1000:1000", "node", "/app/agent.mjs", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    labels:
+      rampart.self: "true"
+      rampart.component: agent
+    restart: unless-stopped
+
+volumes:
+  # Created by the enroll step above, which leaves the agent's key and enrollment
+  # in it: `up` before enrolling fails instead of starting an agent with no identity.
+  rampart-agent:
+    external: true
+    name: rampart-agent

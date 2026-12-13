@@ -118,6 +118,8 @@ The logs print a ready-to-open link, `https://<host>:9443/setup#token=…`: open
 
 Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart:0.6` (same digests, same signatures).
 
+**Other hosts:** run [`lo119/rampart-agent`](https://hub.docker.com/r/lo119/rampart-agent) on them. It dials out to Rampart over pinned TLS and never listens, and its read-only mode lets Rampart watch a host without being able to change it. See [Remote hosts](https://github.com/Abdoul54/rampart#remote-hosts-agent).
+
 ## Tags
 
 | Tag | Moves? | What |
@@ -139,7 +141,7 @@ cosign verify docker.io/lo119/rampart:0.6 \
 gh attestation verify oci://docker.io/lo119/rampart:0.6 --repo Abdoul54/rampart
 ```
 
-Each image also passes Rampart's own dogfood gate before it is pushed: no fixable critical or high CVE, no secrets, and no posture finding but the documented socket-proxy exception. The quick-try command is gated too: exactly its five documented findings on Rampart itself.
+Each image also passes Rampart's own dogfood gate before it is pushed: no fixable critical or high CVE, no secrets, and no posture finding but the documented socket-proxy and agent exceptions. The quick-try command is gated too: exactly its five documented findings on Rampart itself.
 
 ## Links
 

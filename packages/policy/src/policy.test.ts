@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repositoryName, officialProxyDigest, verifySocketProxy } from "./exceptions.ts";
+import { documentedException, officialAgentDigest, repositoryName, officialProxyDigest, selfComponent, verifyAgent, verifySocketProxy } from "./exceptions.ts";
 import { blockingKeys, gate, type GateFinding } from "./gate.ts";
 import {
   BASELINE,
@@ -281,5 +281,32 @@ describe("socket proxy verification (the D3 exemption can't be claimed by labels
     expect(repositoryName("localhost:5000/lo119/rampart-socket-proxy")).toBe("localhost:5000/lo119/rampart-socket-proxy");
     expect(repositoryName("GHCR.IO/Abdoul54/rampart-socket-proxy@sha256:x")).toBe("ghcr.io/abdoul54/rampart-socket-proxy");
     expect(officialProxyDigest(["localhost:5000/lo119/rampart-socket-proxy@sha256:" + "d".repeat(64)])).toBeNull();
+  });
+});
+
+describe("agent verification (the exemption can't be claimed by labels or the image)", () => {
+  const labels = { "rampart.self": "true", "rampart.component": "agent" };
+  const ok = { labels, repoDigests: ["lo119/rampart-agent@sha256:" + "a".repeat(64)], publishesPorts: false, isConnectedAgent: true };
+
+  it("verifies the agent this environment is connected through", () => {
+    expect(verifyAgent(ok)).toEqual({ verified: true, missing: [] });
+    expect(verifyAgent({ ...ok, repoDigests: ["ghcr.io/abdoul54/rampart-agent@sha256:" + "b".repeat(64)] }).verified).toBe(true);
+    expect(selfComponent(labels)).toBe("agent");
+  });
+
+  it("refuses look-alikes", () => {
+    expect(verifyAgent({ ...ok, isConnectedAgent: false }).missing).toEqual(["being the agent connected to Rampart for this environment"]);
+    expect(verifyAgent({ ...ok, publishesPorts: true }).missing).toEqual(["no port published on the host"]);
+    expect(verifyAgent({ ...ok, repoDigests: ["lo119/rampart-socket-proxy@sha256:" + "c".repeat(64)] }).verified).toBe(false);
+    expect(verifyAgent({ ...ok, repoDigests: ["localhost:5000/lo119/rampart-agent@sha256:" + "d".repeat(64)] }).verified).toBe(false);
+    expect(verifyAgent({ ...ok, labels: { "rampart.self": "true", "rampart.component": "socket-proxy" } }).verified).toBe(false);
+    expect(officialAgentDigest(["docker.io/lo119/rampart-agent:0.7"])).toBeNull();
+  });
+
+  it("documents and exempts RP-C002 only", () => {
+    const e = documentedException("RP-C002", "agent");
+    expect(e).toMatchObject({ exempt: true, link: null });
+    expect(e?.reason).toMatch(/agent/);
+    for (const ruleId of ["RP-C001", "RP-C008", "RP-C009", "RP-C012", "RP-C014"]) expect(documentedException(ruleId, "agent", { directSocket: true })).toBeNull();
   });
 });

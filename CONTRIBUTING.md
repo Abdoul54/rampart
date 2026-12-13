@@ -40,7 +40,7 @@ Every third-party action is pinned by full commit SHA with its version as a comm
 
 Maintainers only.
 
-1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json` and `apps/web/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md` and `docker/socket-proxy/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml`, which `dogfood.test.ts` checks. Merge to `main`.
+1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json`, `apps/web/package.json` and `apps/agent/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md`, `docker/socket-proxy/DOCKERHUB.md` and `docker/agent/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml` and `compose.agent.yml` (the enroll command in its header too), which `dogfood.test.ts` checks. Merge to `main`.
 2. Tag the merge commit on `main` and push the tag:
    ```sh
    git tag -s v0.6.1 -m "Rampart 0.6.1" && git push origin v0.6.1

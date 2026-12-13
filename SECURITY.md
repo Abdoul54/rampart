@@ -47,7 +47,8 @@ If you hear nothing after 7 days, comment on the advisory again.
 In scope:
 
 - the Rampart API and web UI (authentication, sessions, 2FA, RBAC, audit log integrity, secret redaction, WebSockets, the terminal);
-- the published images, `docker.io/lo119/rampart` and `docker.io/lo119/rampart-socket-proxy` on Docker Hub and their GHCR mirrors (`ghcr.io/abdoul54/…`), including a tag or digest that differs between the two registries, and the recommended `compose.yml` (for example, a way out of the read-only, non-root, no-capabilities setup, or past the socket proxy's allow-list);
+- the published images, `docker.io/lo119/rampart`, `docker.io/lo119/rampart-socket-proxy` and `docker.io/lo119/rampart-agent` on Docker Hub and their GHCR mirrors (`ghcr.io/abdoul54/…`), including a tag or digest that differs between the two registries, and the recommended `compose.yml` and `compose.agent.yml` (for example, a way out of the read-only, non-root, no-capabilities setup, or past the socket proxy's allow-list);
+- the agent and its tunnel: enrollment, the mutual key checks, TLS pinning, revocation, and anything that gets past its allow-list or its read-only mode;
 - the posture engine and scanner when they report something insecure as safe;
 - the release pipeline: image signing, attestations, GitHub Actions workflows, pinned dependencies.
 
@@ -59,6 +60,14 @@ Out of scope:
 - attacks that need an admin account, or physical or root access to the host;
 - denial of service by volume, and missing rate limits other than on sign-in;
 - reports from automated scanners without a proof of impact.
+
+## What an agent gives Rampart
+
+An agent in **full mode** (the default) gives Rampart root-equivalent control of the host it runs on. Through it, Rampart can start a privileged container with the host's filesystem mounted, and so can anyone who controls Rampart: its admins and operators, or an attacker who takes over Rampart or an admin account. Treat every full-mode host as only as safe as Rampart itself.
+
+Where Rampart only needs to watch a host (inventory, logs, stats, posture, image scans), run its agent in **read-only mode** (`RAMPART_AGENT_MODE=read-only`). The agent enforces that mode itself, with its own allow-list: it refuses every request that would change the host, even one Rampart sends, and logs the refusal on the host. A compromised Rampart can then read that host's container details and logs, but can't change anything on it.
+
+Either way, the agent never relays secrets, configs, swarm, plugins, builds or registry logins, and it logs every change it relays, so the host's owner can audit Rampart independently.
 
 ## Verifying what you run
 

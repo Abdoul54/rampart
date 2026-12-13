@@ -25,7 +25,7 @@ import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
 import { Debouncer, EventWatcher } from "./events.ts";
 import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
-import { type NetworkedInspect, verifiedSocketProxies } from "./self-proxy.ts";
+import { type NetworkedInspect, verifiedAgents, verifiedSocketProxies } from "./self-proxy.ts";
 
 /**
  * Evaluates every container of an environment against the policy and turns
@@ -129,6 +129,8 @@ export class PostureEvaluator {
    * without a finished scan get no facts, so no image findings.
    */
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
+  /** The container the environment's connected agent runs in (agent environments), for its verified exception. */
+  connectedAgent: (envId: string) => string | null = () => null;
   /** After every successful evaluation (the daily posture snapshot). Errors are logged, never thrown. */
   onEvaluated: (envId: string) => void | Promise<void> = () => {};
   /** Finding changes of one evaluation, after they're committed (notifications). */
@@ -237,11 +239,14 @@ export class PostureEvaluator {
     const inspected = results.flatMap((r) => (r.inspect ? [r.inspect as unknown as NetworkedInspect] : []));
     const self = this.#selfContainerId ? (inspected.find((i) => i.Id.startsWith(this.#selfContainerId as string)) ?? null) : null;
     const proxies = await verifiedSocketProxies({ client, endpoint: env.endpoint, self, containers: inspected });
-    for (const [id, missing] of proxies.rejected) {
-      if (this.#unverifiedLogged.has(id)) continue;
-      this.#unverifiedLogged.add(id);
-      const name = inspected.find((i) => i.Id === id)?.Name.replace(/^\//, "") ?? id.slice(0, 12);
-      this.#log(`[posture] ${name} is labelled as Rampart's socket proxy but isn't verified (missing: ${missing.join("; ")}): its findings get no exception`);
+    const agents = await verifiedAgents({ client, connectedAgent: this.connectedAgent(env.id), containers: inspected });
+    for (const [what, rejected] of [["socket proxy", proxies.rejected], ["agent", agents.rejected]] as const) {
+      for (const [id, missing] of rejected) {
+        if (this.#unverifiedLogged.has(id)) continue;
+        this.#unverifiedLogged.add(id);
+        const name = inspected.find((i) => i.Id === id)?.Name.replace(/^\//, "") ?? id.slice(0, 12);
+        this.#log(`[posture] ${name} is labelled as Rampart's ${what} but isn't verified (missing: ${missing.join("; ")}): its findings get no exception`);
+      }
     }
 
     const subjects = new Map<string, SubjectState>();
@@ -259,7 +264,7 @@ export class PostureEvaluator {
       const subject = subjectOf(inspect);
       // This very process: the app, whatever its labels say.
       const isThisProcess = this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId);
-      const component = isThisProcess ? "app" : proxies.verified.has(inspect.Id) ? "socket-proxy" : null;
+      const component = isThisProcess ? "app" : proxies.verified.has(inspect.Id) ? "socket-proxy" : agents.verified.has(inspect.Id) ? "agent" : null;
       const container: LiveContainer = {
         id: inspect.Id,
         name: inspect.Name.replace(/^\//, ""),

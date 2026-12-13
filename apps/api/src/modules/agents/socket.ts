@@ -150,6 +150,7 @@ function agentHandler(c: Context<AppEnv>, deps: AgentSocketDeps) {
               remoteAddress: ip,
               keyFingerprint: authed.keyFingerprint,
               identityFingerprint: authed.identityFingerprint,
+              containerId: authed.auth.agent.containerId ?? null,
               connectedAt: deps.now?.() ?? new Date(),
             })
             .catch((error: Error) => console.error(`[agents] can't attach the tunnel of ${JSON.stringify(authed?.envName)}: ${error.message}`));

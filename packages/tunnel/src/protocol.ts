@@ -48,6 +48,14 @@ export const agentFactsSchema = z.object({
   mode: z.enum(AGENT_MODES),
   /** The host the agent runs on, as it says (display only). */
   hostname: z.string().max(253).default(""),
+  /**
+   * The container the agent runs in, when it runs in one: Rampart gives that
+   * container (and no look-alike) the documented exception for its socket.
+   */
+  containerId: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 export type AgentFacts = z.infer<typeof agentFactsSchema>;
 

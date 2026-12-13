@@ -661,6 +661,7 @@ export function createHarness(
   });
   agentsWiring.identity.ensure();
   connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents: agentsWiring.agents, authEvents });
+  evaluator.connectedAgent = (envId) => agentsWiring.tunnels.connected(envId)?.containerId ?? null;
   const deps = {
     db,
     config,

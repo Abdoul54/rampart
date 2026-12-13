@@ -11,8 +11,8 @@ describe("dockerodeOptions", () => {
 
   it("a unix:// environment uses its socket even when DOCKER_HOST points at the socket proxy", () => {
     vi.stubEnv("DOCKER_HOST", "tcp://socket-proxy:2375");
-    const modem = (new Docker(dockerodeOptions("unix:///run/other/docker.sock")) as unknown as { modem: Record<string, unknown> }).modem;
-    expect(modem.socketPath).toBe("/run/other/docker.sock");
+    const modem = (new Docker(dockerodeOptions("unix:///data/agents/env_1.sock")) as unknown as { modem: Record<string, unknown> }).modem;
+    expect(modem.socketPath).toBe("/data/agents/env_1.sock");
     expect(modem.host).toBeUndefined();
     expect(modem.port).toBeUndefined();
   });
