@@ -4,8 +4,17 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.6.1 (2026-12-13)
+
+Additional environments on this host reach their own Docker socket again.
+
+### Upgrading from 0.6.0
+
+- The `0.6` tag moves to 0.6.1: pull it again (`docker compose pull && docker compose up -d`). No migration, nothing to change in `compose.yml`.
+
 ### Fixed
 
+- In the compose install, additional unix:// environments could be routed to the socket proxy's Docker instead of their own socket. If you added such environments, check recent actions in the audit log. Rampart's Docker client took its defaults from `DOCKER_HOST` (the socket proxy, in `compose.yml`) and only set the socket path itself, so the proxy's address won; every field that chooses where a request goes is now set per environment. The `local` environment, `tcp://` environments and the quick-try `docker run` were not affected.
 - On a short window, the sidebar's links no longer run off the bottom: the list of pages scrolls on its own, with the logo, search and environment switcher above it and your account menu below.
 
 ## 0.6.0 (2026-12-13)

@@ -10,7 +10,7 @@ Source, documentation and issues: **[github.com/Abdoul54/rampart](https://github
 
 Rampart and a socket proxy ([`lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy)): Rampart never touches the Docker socket, runs non-root on a read-only filesystem with no capabilities, and the proxy only allows the Docker API calls Rampart makes. No environment variable needed.
 
-Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.0/compose.yml`):
+Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.6.1/compose.yml`):
 
 ```yaml
 # Rampart with its Docker socket proxy. `docker compose up -d`, then open
@@ -122,8 +122,8 @@ Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/ra
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.6.0` | never | the release, as built at its tag |
-| `0.6.0-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
+| `0.6.1` | never | the release, as built at its tag |
+| `0.6.1-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
 | `0.6` | yes | the newest of the above: what `compose.yml` and the quick-try command use |
 
 There is no `latest`: Rampart's own posture rules flag it. Images are `linux/amd64` and `linux/arm64`.
