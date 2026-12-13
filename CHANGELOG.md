@@ -10,6 +10,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Reconnecting: when the API can't be reached (a restart, a crash, the network), a calm "Reconnecting to Rampart…" strip appears at the top of the page. Requests pause instead of failing, so there are no error toasts or failed requests piling up, a link clicked meanwhile opens once Rampart is back, and the strip goes away on its own. A small presence WebSocket (`/ws/presence`, one per tab, signed-in users only) tells the page at once when the API goes away.
 - Score dial: the overview shows the score as a half-ring next to the grade. It sweeps in when the page opens, and summary numbers (the score, the counts in the header, the summary strip, the fleet summary) roll to their new value when they change.
 - The fleet view's rows show each environment's line next to its open findings.
+- Liquid glass: the sidebar, menus, dialogs, sheets, toasts and the activity island float as glass over a dim violet light, and the main panel is a near-opaque slab, so lists, logs, editors and the terminal read exactly as before. Everything turns solid with "reduce transparency" or "increase contrast" turned on in your system settings.
+- Containers and stacks say what they're doing while an action runs ("Stopping…", "Restarting…", "Deploying…", "Pulling images…"), and then show the new state straight away, without flashing back to the old one.
+- Password fields have a show/hide button and warn when Caps Lock is on. When you choose a password (setup, invite, reset), "At least 12 characters" and "Passwords match" tick as you type.
 
 ### Changed
 
@@ -20,6 +23,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Lists (containers, stacks, images, volumes, networks, posture, vulnerabilities, audit, fleet): rows enter one after another the first time a list shows its data, and never again: a refetch, a sort, a filter or a new row just appears. Filtering the posture keeps the findings on screen until the new ones arrive, instead of flashing a skeleton.
 - A restarting (or removing) container's status dot pulses; every other dot is still. No pulse with `prefers-reduced-motion`.
 - The summary strips above the lists roll their numbers when they change (counts, sizes, the posture score, critical CVEs, scan progress). Numbers inside rows never move. The posture and vulnerability strips load as skeletons instead of spinners.
+- New fonts: Onest for the interface and Martian Mono (slightly condensed) for container names, images, digests, ports and the terminal. Both are bundled, so nothing is fetched from the internet.
+- The login, setup, invite and reset pages are centred, and from tablet width up the pane splits into the brand on one side and the form on the other. The setup form fits a 1280×720 screen without scrolling. When the setup link filled in the token, it shows as one line with a "Change" button. After a wrong password, the email stays and the password is selected so you can retype it.
+- Copy buttons all work the same way: the icon turns into a check, screen readers hear "Copied", and on a plain-HTTP page (where browsers block copying) you get a message instead of nothing.
 
 ### Fixed
 
