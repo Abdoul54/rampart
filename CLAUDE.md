@@ -23,12 +23,13 @@ Tagline: *Hold the line.*
 apps/
   web/      Next.js UI
   api/      Hono API: Docker, scans, auth, audit
-  agent/    (Phase 2) lightweight Hono agent for remote hosts
+  agent/    (Phase 2) agent for remote hosts: dials out to Rampart over WSS, never listens
   cli/      (Phase 2) CI gate: `rampart deploy --policy strict`
 packages/
   shared/   Zod schemas + shared types (the API contract)
   policy/   security rules engine (pure functions, no I/O)
   db/       Drizzle schema, migrations, client
+  tunnel/   agent tunnel: HTTP/2 over one WebSocket, the agent's Docker API allowlist, the local endpoint
   ui/       shared React components
 ```
 

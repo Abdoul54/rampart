@@ -57,6 +57,22 @@ jobs:
       - name: Docker Hub descriptions fit (DOCKERHUB.md)
         run: scripts/dockerhub-description.sh --check lo119/rampart=DOCKERHUB.md lo119/rampart-socket-proxy=docker/socket-proxy/DOCKERHUB.md
 
+  tunnel-docker:
+    # The agent tunnel (packages/tunnel) against a real Docker Engine, a
+    # throwaway dind: dockerode, the docker CLI and compose through the local
+    # endpoint, in full and read-only mode. The unit suite runs in `test`.
+    name: tunnel-docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+      - run: pnpm --filter @rampart/tunnel test:docker
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-24.04

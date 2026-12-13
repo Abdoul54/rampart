@@ -343,6 +343,43 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  packages/tunnel:
+    dependencies:
+      ws:
+        specifier: 8.23.0
+        version: 8.23.0
+    devDependencies:
+      '@rampart/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@rampart/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/dockerode':
+        specifier: 4.0.2
+        version: 4.0.2
+      '@types/node':
+        specifier: 26.4.1
+        version: 26.4.1
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      dockerode:
+        specifier: 5.0.1
+        version: 5.0.1
+      eslint:
+        specifier: 10.16.0
+        version: 10.16.0(jiti@2.7.0)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@26.4.1)(vite@8.3.8(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
   packages/typescript-config: {}
 
   packages/ui:
