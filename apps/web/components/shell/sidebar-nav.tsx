@@ -2,6 +2,7 @@
 
 import { MotionLayoutProvider } from "@rampart/ui/components/motion-provider";
 import { useQuery } from "@tanstack/react-query";
+import { m } from "motion/react";
 import { BellIcon, BoxIcon, BugIcon, DatabaseIcon, LayersIcon, LayoutGridIcon, NetworkIcon, PackageIcon, ScanSearchIcon, ScrollTextIcon, ServerIcon, ShieldCheckIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useCan } from "@/lib/permissions";
@@ -87,7 +88,12 @@ export function SidebarNav({
   return (
     <MotionLayoutProvider>
       <NavIndicatorScope>
-        <nav aria-label="Main" className="flex flex-col gap-4 px-2">
+        {/*
+          The one part of the sidebar that scrolls, so a short window keeps the
+          logo, search and environment above it and the account menu below.
+          layoutScroll: the active-link indicator measures through the scroll.
+        */}
+        <m.nav aria-label="Main" layoutScroll className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-2 pb-2">
           {envId && (
             <div className="flex flex-col gap-px">
               <NavLink href={`/env/${envId}`} icon={<LayoutGridIcon />}>
@@ -150,7 +156,7 @@ export function SidebarNav({
             )}
             {canManageNotifications && <NotificationsLink />}
           </div>
-        </nav>
+        </m.nav>
       </NavIndicatorScope>
     </MotionLayoutProvider>
   );
