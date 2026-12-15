@@ -100,14 +100,32 @@ export interface DockerClient {
 
 export type DockerClientFactory = (endpoint: string) => DockerClient;
 
+/**
+ * docker-modem lays these options over its own defaults, read from DOCKER_HOST,
+ * DOCKER_CERT_PATH and DOCKER_TLS_VERIFY. Any field left out keeps the default:
+ * with DOCKER_HOST=tcp://socket-proxy:2375 (compose.yml), a unix:// environment
+ * (another socket on this host) would keep the proxy's host and reach the
+ * proxy's Docker instead of its own. Every field that picks the destination is
+ * set here.
+ */
+const NO_ENV_DEFAULTS = {
+  socketPath: undefined,
+  host: undefined,
+  port: undefined,
+  protocol: undefined,
+  ca: undefined,
+  cert: undefined,
+  key: undefined,
+} as const;
+
 export function dockerodeOptions(endpoint: string): Docker.DockerOptions {
   if (endpoint.startsWith("unix://")) {
-    return { socketPath: endpoint.slice("unix://".length) };
+    return { ...NO_ENV_DEFAULTS, socketPath: endpoint.slice("unix://".length) };
   }
   const url = new URL(endpoint.replace(/^tcp:/, "http:"));
   // No modem-wide timeout: every call is bounded by withTimeout() with a
   // per-operation limit (a 5 s socket timeout would abort graceful stops).
-  return { protocol: "http", host: url.hostname, port: Number(url.port) };
+  return { ...NO_ENV_DEFAULTS, protocol: "http", host: url.hostname, port: Number(url.port) };
 }
 
 export const createDockerode: DockerClientFactory = (endpoint) =>

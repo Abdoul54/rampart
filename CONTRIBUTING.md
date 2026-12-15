@@ -43,7 +43,7 @@ Maintainers only.
 1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json` and `apps/web/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md` and `docker/socket-proxy/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml`, which `dogfood.test.ts` checks. Merge to `main`.
 2. Tag the merge commit on `main` and push the tag:
    ```sh
-   git tag -s v0.6.0 -m "Rampart 0.6.0" && git push origin v0.6.0
+   git tag -s v0.6.1 -m "Rampart 0.6.1" && git push origin v0.6.1
    ```
 3. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, and pushes them to Docker Hub and GHCR (`scripts/publish-images.sh`; it checks both registries serve the same digest). It then signs them with cosign (keyless) in both registries, attaches provenance and SBOM attestations, moves the minor tag in both, updates the Docker Hub descriptions from the `DOCKERHUB.md` files, and creates the GitHub Release.
 
@@ -53,8 +53,8 @@ Maintainers only.
 
 | Tag | Moves? |
 | --- | --- |
-| `0.6.0` | Never: the release as built at the tag |
-| `0.6.0-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
+| `0.6.1` | Never: the release as built at the tag |
+| `0.6.1-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
 | `0.6` | Yes: the newest of the above for the newest patch. Docs and `compose.yml` use it |
 
 There is no `:latest`: Rampart's own posture rules flag it.
