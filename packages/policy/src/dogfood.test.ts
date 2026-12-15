@@ -75,6 +75,8 @@ describe("dogfood: the agent's compose.agent.yml", () => {
     expect(agent?.healthcheck).toBe("defined");
     expect(agent?.labels).toMatchObject({ "rampart.self": "true", "rampart.component": "agent" });
     expect(selfComponent(agent?.labels)).toBe("agent");
+    // The name README's commands use (docker exec rampart-agent …), as with docker run.
+    expect((raw as { services: { agent: Record<string, unknown> } }).services.agent.container_name).toBe("rampart-agent");
     expect((raw as { services: { agent: Record<string, unknown> } }).services.agent.ports).toBeUndefined();
     // Root only to read the socket's group (drop-privileges); RP-C008 judges the running user.
     expect(agent?.user).toBeNull();

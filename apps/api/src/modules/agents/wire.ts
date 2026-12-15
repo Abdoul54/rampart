@@ -4,7 +4,7 @@ import type { HealthMonitor } from "../environments/health.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { RampartIdentity } from "./identity.ts";
 import { AgentService } from "./service.ts";
-import { TunnelRegistry } from "./tunnels.ts";
+import { agentsDirProblem, TunnelRegistry } from "./tunnels.ts";
 
 export interface AgentsWiring {
   identity: RampartIdentity;
@@ -58,6 +58,7 @@ export function createAgents(deps: {
     ...(deps.now ? { now: deps.now } : {}),
   });
   deps.environments.agentMode = (envId) => agents?.reportedMode(envId) ?? null;
+  deps.environments.agentContainer = (envId) => tunnels.connected(envId)?.containerId ?? null;
   deps.environments.onRemoved = (row) => {
     if (row.type === "agent") void tunnels.remove(row.id);
   };
@@ -67,6 +68,8 @@ export function createAgents(deps: {
     tunnels,
     agents,
     async start() {
+      const dirProblem = agentsDirProblem(deps.agentsDir);
+      if (dirProblem) (deps.log ?? console.warn)(`[agents] ${dirProblem}. Agent environments can't be added until then.`);
       const created = identity.ensure();
       if (created.created) (deps.log ?? console.log)(`[agents] Generated Rampart's identity key at ${identity.path} (mode 600). Back it up with the database: without it, every agent must enroll again.`);
       const agentEnvs = deps.environments.list().filter((row) => row.type === "agent");

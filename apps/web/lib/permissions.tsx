@@ -1,6 +1,6 @@
 "use client";
 
-import { can, type Me, type Permission } from "@rampart/shared";
+import { can, type EnvironmentView, type Me, type Permission } from "@rampart/shared";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -8,9 +8,15 @@ import { createContext, useCallback, useContext } from "react";
 import { environmentsQuery } from "./environments";
 
 const MeContext = createContext<Me | null>(null);
+/** The environment list the layout fetched for this page: the same on the server and in hydration. */
+const EnvironmentsSnapshot = createContext<EnvironmentView[] | null>(null);
 
-export function MeProvider({ me, children }: { me: Me; children: React.ReactNode }) {
-  return <MeContext.Provider value={me}>{children}</MeContext.Provider>;
+export function MeProvider({ me, environments = null, children }: { me: Me; environments?: EnvironmentView[] | null; children: React.ReactNode }) {
+  return (
+    <MeContext.Provider value={me}>
+      <EnvironmentsSnapshot.Provider value={environments}>{children}</EnvironmentsSnapshot.Provider>
+    </MeContext.Provider>
+  );
 }
 
 export function useMe(): Me {
@@ -37,7 +43,9 @@ export const READ_ONLY_AGENT_REASON = "This agent is read-only";
  * them whatever the UI does. Reads the environment list the switcher keeps.
  */
 export function useReadOnlyAgent(envId: string | null): boolean {
-  const { data } = useQuery({ ...environmentsQuery(), enabled: envId !== null });
+  // Seeded with the layout's snapshot: the server render and hydration agree (the switcher seeds the same list).
+  const snapshot = useContext(EnvironmentsSnapshot);
+  const { data } = useQuery({ ...environmentsQuery(), enabled: envId !== null, ...(snapshot ? { initialData: snapshot } : {}) });
   const env = envId ? data?.find((e) => e.id === envId) : undefined;
   return env?.type === "agent" && env.agent?.mode === "read-only";
 }

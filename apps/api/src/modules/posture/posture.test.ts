@@ -1,4 +1,5 @@
 import type { Role } from "@rampart/shared";
+import { eq, schema } from "@rampart/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, failingDocker, type FakeContainerSpec, FakeEngine, onlineDocker } from "../../test/harness.ts";
@@ -605,5 +606,89 @@ describe("pre-deploy check", () => {
     const created = (await json(await sreq("admin", "", { json: { name: "clean", composeYaml: clean } }))).stack;
     expect((await json(await sreq("admin", `/${created.id}/check`, { method: "POST" }))).result.findings).toEqual([]);
     expect((await sreq("admin", `/${created.id}/deploy`, { json: {} })).status).toBe(202);
+  });
+});
+
+describe("pacing on agent hosts", () => {
+  /**
+   * Wraps a Docker client to record every request: when it started and how
+   * many were open at once. Each answer takes a moment, as over a tunnel.
+   */
+  function recorded(client: object) {
+    const starts: number[] = [];
+    let open = 0;
+    let maxOpen = 0;
+    const HANDLES = new Set(["getContainer", "getImage", "getNetwork", "getVolume", "getExec"]);
+    const wrap = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        get(t, prop, receiver) {
+          const value = Reflect.get(t, prop, receiver) as unknown;
+          if (typeof value !== "function") return value;
+          const fn = value as (...args: unknown[]) => unknown;
+          if (typeof prop === "string" && HANDLES.has(prop)) return (...args: unknown[]) => wrap(fn.apply(t, args) as object);
+          return async (...args: unknown[]) => {
+            starts.push(performance.now());
+            open += 1;
+            maxOpen = Math.max(maxOpen, open);
+            try {
+              await new Promise((r) => setTimeout(r, 1));
+              return await fn.apply(t, args);
+            } finally {
+              open -= 1;
+            }
+          };
+        },
+      });
+    return { client: wrap(client), starts, maxOpen: () => maxOpen };
+  }
+
+  async function host(type: "agent" | "local", count: number) {
+    const h = createHarness();
+    const engine = new FakeEngine();
+    for (let i = 0; i < count; i++) engine.add({ id: `f${i.toString(16).padStart(63, "0")}`, name: `svc-${i}`, ...HARDENED, privileged: i % 50 === 0 });
+    const docker = onlineDocker({}, engine);
+    h.docker.set(SOCK, docker);
+    // Only this evaluator's requests are recorded (the harness's health checks use the same host).
+    const rec = recorded(docker);
+    const clients = { get: () => rec.client } as unknown as typeof h.clients;
+    const env = h.environments.create({ name: "edge", endpoint: SOCK });
+    if (type === "agent") h.db.update(schema.environments).set({ type: "agent" }).where(eq(schema.environments.id, env.id)).run();
+    const { PostureEvaluator } = await import("./evaluator.ts");
+    // Narrower than the inspect pool (8 wide), so the cap seen is the pacer's.
+    const pace = { inFlight: 4, perSecond: 2000, burst: 40 };
+    const evaluator = new PostureEvaluator({ db: h.db, environments: h.environments, clients, selfContainerId: null, log: () => {}, agentPace: pace });
+    stops.push(() => evaluator.stop());
+    return { h, env, evaluator, rec, pace };
+  }
+
+  it("keeps an agent's requests under its in-flight cap and rate, on a host with hundreds of containers", async () => {
+    const { env, evaluator, rec, pace } = await host("agent", 500);
+    await evaluator.evaluate(env.id);
+
+    const state = evaluator.state(env.id);
+    expect(state?.error).toBeNull();
+    expect(state?.containers).toEqual({ running: 500, total: 500 });
+    expect(state?.subjects.size).toBe(500);
+    expect([...(state?.subjects.values() ?? [])].filter((s) => s.violations.has("RP-C001"))).toHaveLength(10);
+
+    // Every request was paced: never more than the cap open, and no window above the burst plus the rate.
+    expect(rec.starts.length).toBeGreaterThan(1000);
+    expect(rec.maxOpen()).toBeLessThanOrEqual(pace.inFlight);
+    const starts = [...rec.starts].sort((a, b) => a - b);
+    starts.forEach((from, i) => {
+      // Every window of up to 50 ms that opens on a request.
+      const window = starts.slice(i).filter((t) => t - from <= 50);
+      const span = (window.at(-1) ?? from) - from;
+      // 2 ms of slack: a request starts a moment after the pacer lets it go.
+      expect(window.length).toBeLessThanOrEqual(pace.burst + (pace.perSecond * (span + 2)) / 1000);
+    });
+  });
+
+  it("leaves a local socket unpaced", async () => {
+    const { env, evaluator, rec } = await host("local", 200);
+    await evaluator.evaluate(env.id);
+    expect(evaluator.state(env.id)?.containers).toEqual({ running: 200, total: 200 });
+    // The inspect pool's 8 workers, all open at once.
+    expect(rec.maxOpen()).toBe(8);
   });
 });

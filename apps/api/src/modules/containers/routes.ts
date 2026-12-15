@@ -51,9 +51,9 @@ export function containerRoutes(deps: ContainerRouteDeps) {
         const { force } = containerActionSchema.parse(await c.req.json().catch(() => ({})));
         const prepared = await containers.prepare(envId, id);
         auditTarget(c, prepared, force ? { force } : {});
-        const { changed } = await containers.act(prepared, action, { force });
-        annotateAudit(c, { metadata: { changed } });
-        return c.json({ id: prepared.id, action, changed });
+        const { changed, disconnected } = await containers.act(prepared, action, { force });
+        annotateAudit(c, { metadata: { changed, ...(prepared.agentOf ? { agent: true } : {}), ...(disconnected ? { disconnected } : {}) } });
+        return c.json({ id: prepared.id, action, changed, ...(disconnected ? { disconnected } : {}) });
       },
     ] as const;
 
@@ -128,9 +128,10 @@ export function containerRoutes(deps: ContainerRouteDeps) {
         const { envId, id } = c.req.valid("param");
         const body = c.req.valid("json");
         const prepared = await containers.prepare(envId, id);
-        auditTarget(c, prepared, { force: body.force === true, removeVolumes: body.removeVolumes === true });
-        await containers.remove(prepared, body);
-        return c.json({ removed: prepared.id });
+        auditTarget(c, prepared, { force: body.force === true, removeVolumes: body.removeVolumes === true, ...(prepared.agentOf ? { agent: true } : {}) });
+        const { disconnected } = await containers.remove(prepared, body);
+        if (disconnected) annotateAudit(c, { metadata: { disconnected } });
+        return c.json({ removed: prepared.id, ...(disconnected ? { disconnected } : {}) });
       },
     );
 }

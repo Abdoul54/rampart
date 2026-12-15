@@ -27,6 +27,7 @@ import {
   LayoutGridIcon,
   PlayIcon,
   PlusIcon,
+  RadioTowerIcon,
   RotateCwIcon,
   ScrollTextIcon,
   ShieldCheckIcon,
@@ -458,6 +459,25 @@ export function CommandPalette() {
                     Settings: Environments
                   </CommandItem>
                 )}
+                {canManageEnvs && (
+                  <CommandItem value="add an agent remote host environment enroll connect server" onSelect={() => go("/settings/environments?add=agent")}>
+                    <RadioTowerIcon />
+                    Add an agent
+                  </CommandItem>
+                )}
+                {canManageEnvs &&
+                  environments
+                    .filter((env) => env.type === "agent")
+                    .map((env) => (
+                      <CommandItem
+                        key={`agent-${env.id}`}
+                        value={`agent ${env.name} manage re-enroll revoke pin fingerprint`}
+                        onSelect={() => go(`/settings/environments?agent=${env.id}`)}
+                      >
+                        <RadioTowerIcon />
+                        Agent: <span className="font-mono text-xs">{env.name}</span>
+                      </CommandItem>
+                    ))}
                 {me.permissions.includes("notifications:manage") && (
                   <>
                     <CommandItem value="notifications settings alerts channels webhook slack discord ntfy gotify telegram email" onSelect={() => go("/settings/notifications")}>

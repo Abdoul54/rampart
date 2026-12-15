@@ -113,6 +113,24 @@ describe("agent environments: creating and enrolling", () => {
     cleanups.push(() => h.agentsWiring.tunnels.stop());
   });
 
+  it("gives admins the defaults for a new agent: Rampart's address, identity, current pins and version", async () => {
+    const h = createHarness();
+    const cookie = await adminCookie(h);
+    const get = async (c: string) => h.request(h.app, "/api/environments/agents/setup", { cookie: c });
+    const before = await (await get(cookie)).json();
+    expect(before.setup).toEqual({
+      url: "https://rampart.test:9443",
+      identityFingerprint: h.agentsWiring.identity.current().fingerprint,
+      pins: null,
+      version: "test",
+    });
+    h.tlsState.pins = ["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="];
+    expect((await (await get(cookie)).json()).setup.pins).toEqual(h.tlsState.pins);
+
+    await h.createUser("op@example.com", [{ role: "operator" }]);
+    expect((await get((await h.login("op@example.com")).cookie)).status).toBe(403);
+  });
+
   it("needs environments:manage to create or re-enroll; viewers see the agent without its address or key", async () => {
     const h = createHarness();
     const cookie = await adminCookie(h);
@@ -746,5 +764,17 @@ describe("auditing agent connections", () => {
     expect((await enroll(h, enrollBody(next.token, newKey()), "192.0.2.50")).status).toBe(201);
     expect(record("192.0.2.50")).toEqual({ first: true, newAddress: false });
     expect(record("198.51.100.16")).toEqual({ first: false, newAddress: true });
+  });
+});
+
+describe("agent sockets' path", () => {
+  it("says, before anyone adds an agent, when the data directory is too long for them", async () => {
+    const { agentsDirProblem, TunnelRegistry } = await import("./tunnels.ts");
+    expect(agentsDirProblem("/data/agents")).toBeNull();
+    const long = `/${"d".repeat(60)}/agents`;
+    expect(agentsDirProblem(long)).toMatch(/^The data directory's path is too long for agent sockets \(110 > 100 characters\): set RAMPART_DATA_DIR to a path of at most 51 characters$/);
+    // Adding one then answers with that reason instead of a bare 500.
+    const registry = new TunnelRegistry({ dir: long, validate: () => null, onChange: () => {} });
+    expect(() => registry.socketPath("0a23c995-4e13-4364-8913-cf7d3370dfde")).toThrow(expect.objectContaining({ status: 500, message: expect.stringMatching(/set RAMPART_DATA_DIR/) }));
   });
 });

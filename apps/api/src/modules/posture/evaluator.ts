@@ -19,12 +19,13 @@ import {
 import { type FindingStatus, imageRepositories } from "@rampart/shared";
 import { parse } from "yaml";
 import { writeAuditInTransaction } from "../audit/service.ts";
-import type { DockerClients } from "../environments/docker.ts";
+import type { DockerClient, DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
 import { Debouncer, EventWatcher } from "./events.ts";
 import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
+import { AGENT_PACE, type PacerOptions, pacedClient, RequestPacer } from "../../lib/pacer.ts";
 import { type NetworkedInspect, verifiedAgents, verifiedSocketProxies } from "./self-proxy.ts";
 
 /**
@@ -120,6 +121,9 @@ export class PostureEvaluator {
   readonly #rerun = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
   readonly #runtimeUsers: MainProcessUsers;
+  /** Agent environments: one pacer each, so an evaluation stays under the tunnel's rate. */
+  readonly #pacers = new Map<string, RequestPacer>();
+  readonly #agentPace: PacerOptions;
   /** Containers already logged as an unverified socket-proxy claim. */
   readonly #unverifiedLogged = new Set<string>();
   #timers: NodeJS.Timeout[] = [];
@@ -145,6 +149,8 @@ export class PostureEvaluator {
     log?: (message: string) => void;
     intervalMs?: number;
     debounce?: { quietMs: number; maxWaitMs: number };
+    /** How an evaluation paces its requests on an agent environment. */
+    agentPace?: PacerOptions;
   }) {
     this.#db = deps.db;
     this.#environments = deps.environments;
@@ -155,6 +161,7 @@ export class PostureEvaluator {
     this.#intervalMs = deps.intervalMs ?? EVALUATE_INTERVAL_MS;
     this.#debounce = deps.debounce ?? { quietMs: 2_000, maxWaitMs: 10_000 };
     this.#runtimeUsers = new MainProcessUsers({ now: () => this.#now().getTime() });
+    this.#agentPace = deps.agentPace ?? AGENT_PACE;
   }
 
   state(envId: string): EnvironmentState | undefined {
@@ -220,8 +227,20 @@ export class PostureEvaluator {
     }
   }
 
-  async #collect(env: { id: string; endpoint: string }) {
+  /** The environment's client; an agent's is paced (its tunnel refuses requests past its rate). */
+  #client(env: { id: string; endpoint: string; type: string }): DockerClient {
     const client = this.#clients.get(env);
+    if (env.type !== "agent") return client;
+    let pacer = this.#pacers.get(env.id);
+    if (!pacer) {
+      pacer = new RequestPacer(this.#agentPace);
+      this.#pacers.set(env.id, pacer);
+    }
+    return pacedClient(client, pacer);
+  }
+
+  async #collect(env: { id: string; endpoint: string; type: string }) {
+    const client = this.#client(env);
     const list = (await withTimeout(client.listContainers({ all: true }))) as unknown as Summary[];
     const results = await mapLimit(list, INSPECT_CONCURRENCY, async (summary) => {
       try {
@@ -514,6 +533,7 @@ export class PostureEvaluator {
 
   forget(envId: string): void {
     this.#states.delete(envId);
+    this.#pacers.delete(envId);
     const w = this.#watchers.get(envId);
     if (w) {
       this.#watchers.delete(envId);

@@ -30,6 +30,8 @@ export class EnvironmentService {
    * refuse up front, with a clear message, what the agent would refuse anyway.
    */
   agentMode: ((envId: string) => AgentMode | null) | null = null;
+  /** Set by the agents module: the container an agent environment's connected agent reported. */
+  agentContainer: ((envId: string) => string | null) | null = null;
 
   constructor(deps: { db: Db; monitor: HealthMonitor; clients: DockerClients; now?: () => Date }) {
     this.#db = deps.db;

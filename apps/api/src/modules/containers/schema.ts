@@ -39,6 +39,22 @@ export function isSelfContainer(raw: { id: string; labels: Json }, selfContainer
   return raw.labels[SELF_LABEL] === "true" && raw.labels[COMPONENT_LABEL] !== "agent";
 }
 
+/** On an agent environment: the container its connected agent reported, if it did. */
+export interface AgentHint {
+  containerId: string | null;
+}
+
+/**
+ * The agent environment's own agent: the container it reported when it
+ * connected or, when it reported none, the one labelled as an agent. Only
+ * decides whether to ask for a stronger confirmation, never an exemption.
+ */
+export function isAgentContainer(raw: { id: string; labels: Json }, agent: AgentHint | null): boolean {
+  if (agent === null) return false;
+  if (agent.containerId !== null) return raw.id === agent.containerId;
+  return raw.labels[SELF_LABEL] === "true" && raw.labels[COMPONENT_LABEL] === "agent";
+}
+
 function healthOf(healthStatus: unknown, statusText: string): ContainerHealth {
   const s = str(healthStatus);
   if (s === "healthy" || s === "unhealthy" || s === "starting") return s;
@@ -79,7 +95,7 @@ function inspectPorts(raw: unknown): PortMapping[] {
   return listPorts(out.map((p) => ({ IP: p.ip ?? "", PrivatePort: p.privatePort, PublicPort: p.publicPort ?? undefined, Type: p.type })));
 }
 
-export function toContainerSummary(raw: Json, selfContainerId: string | null): ContainerSummary {
+export function toContainerSummary(raw: Json, selfContainerId: string | null, agent: AgentHint | null = null): ContainerSummary {
   const labels = obj(raw.Labels);
   const id = str(raw.Id);
   const status = str(raw.Status);
@@ -96,6 +112,7 @@ export function toContainerSummary(raw: Json, selfContainerId: string | null): C
     service: str(labels["com.docker.compose.service"]) || null,
     health: healthOf(obj(raw.Health).Status, status),
     isSelf: isSelfContainer({ id, labels }, selfContainerId),
+    isAgent: isAgentContainer({ id, labels }, agent),
   };
 }
 
@@ -109,7 +126,7 @@ export function containerIdentity(raw: Json) {
   };
 }
 
-export function toContainerDetail(raw: Json, selfContainerId: string | null): ContainerDetail {
+export function toContainerDetail(raw: Json, selfContainerId: string | null, agent: AgentHint | null = null): ContainerDetail {
   const config = obj(raw.Config);
   const host = obj(raw.HostConfig);
   const state = obj(raw.State);
@@ -127,6 +144,7 @@ export function toContainerDetail(raw: Json, selfContainerId: string | null): Co
     created: str(raw.Created),
     stack: str(identity.labels["com.docker.compose.project"]) || null,
     isSelf: isSelfContainer(identity, selfContainerId),
+    isAgent: isAgentContainer(identity, agent),
     state: {
       status: (str(state.Status) || "created") as ContainerState,
       startedAt: time(state.StartedAt),

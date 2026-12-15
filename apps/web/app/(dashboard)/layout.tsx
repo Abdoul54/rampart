@@ -23,7 +23,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   const environments = await getEnvironments();
 
   return (
-    <Providers me={me}>
+    <Providers me={me} environments={environments}>
       <MobileNavProvider>
         <div className="flex h-dvh overflow-hidden">
           <Sidebar me={me} environments={environments} />

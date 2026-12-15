@@ -1,4 +1,4 @@
-import { can, createAgentEnvironmentSchema, enrollmentOptionsSchema, revokeAgentSchema } from "@rampart/shared";
+import { type AgentSetupView, can, createAgentEnvironmentSchema, enrollmentOptionsSchema, revokeAgentSchema } from "@rampart/shared";
 import { enrollRequestSchema } from "@rampart/tunnel";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
@@ -39,9 +39,14 @@ export function agentEnrollRoutes(deps: { agents: AgentService; enrollLimit?: Li
 }
 
 /** Admin routes for agent environments, under /api/environments. */
-export function agentEnvironmentRoutes(deps: { agents: AgentService; monitor: HealthMonitor }) {
+export function agentEnvironmentRoutes(deps: { agents: AgentService; monitor: HealthMonitor; version: string }) {
   const { agents, monitor } = deps;
   return new Hono<AppEnv>()
+    .get("/agents/setup", requirePermission("environments:manage"), (c) => {
+      const setup: AgentSetupView = { ...agents.setup(), version: deps.version };
+      c.header("Cache-Control", "no-store");
+      return c.json({ setup });
+    })
     .post(
       "/agents",
       auditAction("environments.create"),

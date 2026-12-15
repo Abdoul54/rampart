@@ -1,6 +1,6 @@
 "use client";
 
-import type { Me } from "@rampart/shared";
+import type { EnvironmentView, Me } from "@rampart/shared";
 import { Toaster } from "@rampart/ui/components/toast";
 import { TooltipProvider } from "@rampart/ui/components/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { ContainerActionsProvider } from "@/components/containers/actions";
 import { MeProvider } from "@/lib/permissions";
 
-export function Providers({ me, children }: { me: Me; children: React.ReactNode }) {
+export function Providers({ me, environments = null, children }: { me: Me; environments?: EnvironmentView[] | null; children: React.ReactNode }) {
   // One client per browser session (never shared between requests on the server).
   const [client] = useState(
     () =>
@@ -30,7 +30,7 @@ export function Providers({ me, children }: { me: Me; children: React.ReactNode 
   );
   return (
     <QueryClientProvider client={client}>
-      <MeProvider me={me}>
+      <MeProvider me={me} environments={environments}>
         <TooltipProvider delay={300}>
           <ContainerActionsProvider>
             {children}

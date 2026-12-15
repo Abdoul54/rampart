@@ -263,11 +263,11 @@ export function ContainerDetailView({
         title={c.name}
         parent={{ href: `/env/${envId}/containers`, label: "Containers" }}
         mono
-        marker={c.isSelf ? "this Rampart" : undefined}
+        marker={c.isSelf ? "this Rampart" : c.isAgent ? "this environment's agent" : undefined}
       >
         <ContainerStateLabel state={c.state.status} health={c.state.health?.status ?? null} transit={actions?.transit(c.id) ?? null} />
         <ContainerActionsMenu
-          container={{ id: c.id, name: c.name, image: c.image, isSelf: c.isSelf, state: c.state.status }}
+          container={{ id: c.id, name: c.name, image: c.image, isSelf: c.isSelf, isAgent: c.isAgent, state: c.state.status }}
           showOpen={false}
           trigger={
             <Button variant="secondary" size="sm">

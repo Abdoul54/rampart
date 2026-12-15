@@ -166,7 +166,7 @@ function buildApi(deps: AppDeps) {
         ...(deps.testConnectionLimit ? { testConnectionLimit: deps.testConnectionLimit } : {}),
       }),
     )
-    .route("/environments", agentEnvironmentRoutes({ agents: deps.agents, monitor: deps.monitor }))
+    .route("/environments", agentEnvironmentRoutes({ agents: deps.agents, monitor: deps.monitor, version: deps.version }))
     .route("/agents", agentEnrollRoutes({ agents: deps.agents, ...(deps.enrollLimit ? { enrollLimit: deps.enrollLimit } : {}) }))
     .route(
       "/environments/:envId/containers",

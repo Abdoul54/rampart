@@ -33,6 +33,12 @@ export interface ContainerSummary {
   health: ContainerHealth;
   /** Rampart's own container: lifecycle actions need `force`. */
   isSelf: boolean;
+  /**
+   * This agent environment's own agent: stopping, restarting or removing it
+   * disconnects the environment (stop/restart/kill need `force`, remove the
+   * environment's name as `confirmName`).
+   */
+  isAgent: boolean;
 }
 
 /** A value shown to users; `redacted` means part or all of it was masked. */
@@ -49,6 +55,8 @@ export interface ContainerDetail {
   created: string;
   stack: string | null;
   isSelf: boolean;
+  /** See ContainerSummary.isAgent. */
+  isAgent: boolean;
   state: {
     status: ContainerState;
     startedAt: string | null;
@@ -92,11 +100,12 @@ export interface ContainerStats extends ContainerStatsLite {
 }
 
 export const containerActionSchema = z.object({
-  /** Required to act on Rampart's own container. */
+  /** Required to act on Rampart's own container, or on an agent environment's own agent. */
   force: z.boolean().optional(),
 });
 
 export const removeContainerSchema = z.object({
+  /** The container's name; for an agent environment's own agent, the environment's name. */
   confirmName: z.string().max(256),
   /** Kill first if running. */
   force: z.boolean().optional(),

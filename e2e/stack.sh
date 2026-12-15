@@ -13,7 +13,8 @@
 # Each flow expects a fresh stack: run `down` then `up` between flows.
 # State (data dir, logs, pids, the values run.mjs reads) lives in e2e/.stack/.
 #
-# Ports (127.0.0.1): E2E_API_PORT (default 3000), E2E_WEB_PORT (3001), E2E_DIND_PORT (23751).
+# Ports (127.0.0.1): E2E_API_PORT (default 3000), E2E_WEB_PORT (3001), E2E_DIND_PORT (23751),
+# E2E_HTTPS_PORT (default 0: none; agents need it, they only speak TLS).
 # Pulls inside dind are anonymous; on hosts whose credential helper fails, set
 # DOCKER_CONFIG to a folder with an empty config.json.
 set -euo pipefail
@@ -30,7 +31,8 @@ DIND_IMAGE=docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b
 DOCKER_HOST_URL=tcp://127.0.0.1:$DIND_PORT
 
 say() { printf '[e2e] %s\n' "$*"; }
-port_free() { ! (echo > "/dev/tcp/127.0.0.1/$1") 2> /dev/null; }
+# Bounded: where a closed port drops the connection instead of refusing it, no answer means free.
+port_free() { ! timeout 2 bash -c "echo > /dev/tcp/127.0.0.1/$1" 2> /dev/null; }
 wait_for() { # <seconds> <command…>
   local n=$1
   shift
@@ -57,7 +59,7 @@ stop() { # <name>
 start_api() {
   (
     cd "$ROOT/apps/api"
-    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$STATE/data" RAMPART_HTTPS_PORT=0 \
+    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$(cat "$STATE/data-dir")" RAMPART_HTTPS_PORT=${E2E_HTTPS_PORT:-0} \
       DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
       BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:$WEB_PORT,http://127.0.0.1:$WEB_PORT" \
       spawn api pnpm exec tsx src/index.ts
@@ -82,6 +84,7 @@ down() {
   stop api
   stop web
   docker rm -f -v "$DIND_NAME" > /dev/null 2>&1 || true
+  if [ -f "$STATE/data-dir" ]; then rm -rf "$(cat "$STATE/data-dir")"; fi
   rm -rf "$STATE"
   say "stopped; dind container and data removed"
 }
@@ -92,7 +95,9 @@ up() {
     exit 1
   fi
   for p in "$API_PORT" "$WEB_PORT" "$DIND_PORT"; do port_free "$p" || { echo "port $p is in use" >&2; exit 1; }; done
-  mkdir -p "$STATE/data"
+  mkdir -p "$STATE"
+  # Short, outside the repo: agents' unix sockets live in it (<data>/agents/<id>.sock, at most 100 characters).
+  mktemp -d "${TMPDIR:-/tmp}/rampart-e2e.XXXXXX" > "$STATE/data-dir"
 
   say "starting $DIND_NAME on $DOCKER_HOST_URL"
   docker run -d --privileged --name "$DIND_NAME" --label rampart.e2e=1 -e DOCKER_TLS_CERTDIR= \
@@ -115,13 +120,13 @@ up() {
 E2E_BASE_URL=http://localhost:$WEB_PORT
 E2E_TOKEN=$token
 E2E_DOCKER_HOST=$DOCKER_HOST_URL
-E2E_DATA_DIR=$STATE/data
+E2E_DATA_DIR=$(cat "$STATE/data-dir")
 EOF
   say "ready"
   echo "  web (browse here)  http://localhost:$WEB_PORT"
   echo "  API                http://localhost:$API_PORT"
   echo "  Docker (dind)      $DOCKER_HOST_URL"
-  echo "  data               $STATE/data"
+  echo "  data               $(cat "$STATE/data-dir")"
   echo "  setup token        $token"
   echo "  logs               $STATE/api.log, $STATE/web.log"
   echo "Run a flow: pnpm e2e <flow> (it reads e2e/.stack/env)"

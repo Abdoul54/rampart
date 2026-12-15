@@ -2,6 +2,17 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { AGENT_CLOSE, CONTROL_PINS, LocalEndpoint, MAX_SOCKET_PATH, type SignedPins, TunnelClient, type TunnelLimits } from "@rampart/tunnel";
 import type { WebSocket } from "ws";
+import { AppError } from "../../lib/errors.ts";
+
+/** An environment id is a UUID: its socket is `<dir>/<uuid>.sock`. */
+const SOCKET_NAME_LENGTH = "/00000000-0000-0000-0000-000000000000.sock".length;
+
+/** Null when agent sockets fit in `dir`, else why not (a unix socket path is limited to about 100 bytes). */
+export function agentsDirProblem(dir: string): string | null {
+  const length = dir.length + SOCKET_NAME_LENGTH;
+  if (length <= MAX_SOCKET_PATH) return null;
+  return `The data directory's path is too long for agent sockets (${length} > ${MAX_SOCKET_PATH} characters): set RAMPART_DATA_DIR to a path of at most ${MAX_SOCKET_PATH - SOCKET_NAME_LENGTH - "/agents".length} characters`;
+}
 
 /** What Rampart knows about a connected agent's tunnel (live state: never stored). */
 export interface TunnelInfo {
@@ -58,7 +69,8 @@ export class TunnelRegistry {
   socketPath(envId: string): string {
     const path = join(this.dir, `${envId}.sock`);
     if (path.length > MAX_SOCKET_PATH) {
-      throw new Error(`The data directory's path is too long for the agents' sockets (${path.length} > ${MAX_SOCKET_PATH} characters): ${path}`);
+      // Admins adding an agent see why (the route is theirs only); the fix is the server's configuration.
+      throw new AppError(500, "internal", agentsDirProblem(this.dir) ?? `The agent socket's path is too long (${path.length} > ${MAX_SOCKET_PATH} characters)`);
     }
     return path;
   }

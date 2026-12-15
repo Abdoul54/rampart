@@ -4,6 +4,7 @@ import { DEFAULT_POLICY_ID } from "@rampart/policy";
 import {
   type AgentEnrollmentView,
   type AgentMode,
+  type AgentSetupView,
   type AgentTrustMode,
   type AgentView,
   ENROLLMENT_TTL_MS,
@@ -433,6 +434,12 @@ export class AgentService {
     if (!signed) return;
     const { sent, failed } = await this.#tunnels.pushPins(signed);
     if (sent || failed) console.log(`[agents] sent the new TLS pin to ${sent} agent(s)${failed ? `; ${failed} didn't take it (they need \`rampart-agent repin\`)` : ""}`);
+  }
+
+  /** Defaults for adding an agent, and the pins an agent that missed a certificate change should take. */
+  setup(): Omit<AgentSetupView, "version"> {
+    const pins = this.#tlsPins();
+    return { url: this.#defaultUrl, identityFingerprint: this.#identity.current().fingerprint, pins: pins?.length ? pins : null };
   }
 
   /** The mode the enrolled agent last reported (null: none yet, or revoked). Display only. */
