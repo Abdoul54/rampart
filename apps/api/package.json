@@ -15,6 +15,7 @@
     "backup": "tsx src/cli/backup.ts",
     "rotate-identity": "tsx src/cli/rotate-identity.ts",
     "test": "vitest run",
+    "test:docker": "scripts/test-docker.sh",
     "test:watch": "vitest",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit"

@@ -11,7 +11,9 @@ import {
   RAW_HEADER,
   serializeResponseHead,
   toTunnelRequest,
+  isTunnelKind,
   TUNNEL_HEADER,
+  type TunnelKind,
 } from "./headers.ts";
 import { startHeartbeat } from "./heartbeat.ts";
 import { DEFAULT_LIMITS, type TunnelLimits } from "./limits.ts";
@@ -232,7 +234,7 @@ export class LocalEndpoint {
     await unlink(this.path).catch(() => {});
   }
 
-  #reply(res: ServerResponse, status: number, kind: string, message: string): void {
+  #reply(res: ServerResponse, status: number, kind: TunnelKind, message: string): void {
     if (res.headersSent) return void res.destroy();
     res.writeHead(status, { "content-type": "application/json", [TUNNEL_HEADER]: kind });
     res.end(JSON.stringify({ message, tunnel: kind }));
@@ -278,7 +280,7 @@ export class LocalEndpoint {
   #onUpgrade(req: IncomingMessage, socket: Socket, head: Buffer): void {
     socket.on("error", () => {});
     socket.pause();
-    const refuseRaw = (status: number, kind: string, message: string, extra: OutgoingHttpHeaders = {}) => {
+    const refuseRaw = (status: number, kind: TunnelKind, message: string, extra: OutgoingHttpHeaders = {}) => {
       const body = Buffer.from(JSON.stringify({ message, tunnel: kind }));
       const headers = { "content-type": "application/json", [TUNNEL_HEADER]: kind, ...extra };
       socket.end(Buffer.concat([Buffer.from(serializeResponseHead(status, http.STATUS_CODES[status] ?? "Error", headers, body), "latin1"), body]));
@@ -308,7 +310,7 @@ export class LocalEndpoint {
     stream: ClientHttp2Stream,
     socket: Socket,
     first: Buffer,
-    refuseRaw: (status: number, kind: string, message: string, extra?: OutgoingHttpHeaders) => void,
+    refuseRaw: (status: number, kind: TunnelKind, message: string, extra?: OutgoingHttpHeaders) => void,
   ): void {
     // Docker's 101, then the container's output, arrive on the stream as raw
     // bytes; the request body and then stdin go the other way, in that order.
@@ -331,7 +333,8 @@ export class LocalEndpoint {
         } catch {
           // keep the generic message
         }
-        refuseRaw(status, String(out[TUNNEL_HEADER] ?? "refused"), message);
+        const kind = out[TUNNEL_HEADER];
+        refuseRaw(status, isTunnelKind(kind) ? kind : "refused", message);
       });
     });
     stream.once("close", () => {

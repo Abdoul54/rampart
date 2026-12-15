@@ -11,7 +11,8 @@ import { ArrowDownToLineIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import { useCan } from "@/lib/permissions";
+import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
+import { useHostChange } from "@/lib/permissions";
 import { formatSize, imageQuery, isGone, resourceApi, resourceKeys } from "@/lib/resources";
 import { DetailHeader, GoneNotice, Muted, RedactedRows, Row, Section, UsedByRows } from "./detail-parts";
 import { PullDialog } from "./pull-dialog";
@@ -21,8 +22,8 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
   const queryClient = useQueryClient();
   const routeId = initial.id.replace(/^sha256:/, "");
   const { data: image, error } = useQuery({ ...imageQuery(envId, routeId), initialData: initial });
-  const canManage = useCan("resources:manage", envId);
-  const canPull = useCan("images:pull", envId);
+  const canManage = useHostChange("resources:manage", envId).allowed;
+  const canPull = useHostChange("images:pull", envId).allowed;
   const [removing, setRemoving] = useState(false);
   const [force, setForce] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -35,6 +36,7 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
   return (
     <>
       <DetailHeader back="Images" backHref={back} title={image.dangling ? `<none> ${image.shortId}` : name} marker={image.isSelf ? "this Rampart" : null}>
+        <ReadOnlyAgentNote envId={envId} permission="images:pull" />
         {canPull && image.tags[0] && (
           <Button variant="ghost" size="sm" onClick={() => setPulling(true)}>
             <ArrowDownToLineIcon data-icon="inline-start" />

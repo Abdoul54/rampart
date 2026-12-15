@@ -10,7 +10,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
-import { useCan } from "@/lib/permissions";
+import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
+import { useHostChange } from "@/lib/permissions";
 import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { PullDialog } from "./pull-dialog";
@@ -81,8 +82,8 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const canPull = useCan("images:pull", envId);
-  const canManage = useCan("resources:manage", envId);
+  const canPull = useHostChange("images:pull", envId).allowed;
+  const canManage = useHostChange("resources:manage", envId).allowed;
   const { data: images } = useQuery({ ...imagesQuery(envId), initialData: initial });
   const { data: pulls = [] } = useQuery({ ...pullsQuery(envId), enabled: canPull });
   const [search, setSearch] = useState("");
@@ -137,6 +138,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
   return (
     <>
       <PageHeader title="Images">
+        <ReadOnlyAgentNote envId={envId} permission="images:pull" />
         {canManage && (
           <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
             <Trash2Icon data-icon="inline-start" />

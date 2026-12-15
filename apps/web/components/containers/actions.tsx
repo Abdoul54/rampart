@@ -1,6 +1,6 @@
 "use client";
 
-import type { ContainerAction, ContainerSummary, Permission } from "@rampart/shared";
+import type { ContainerAction, ContainerSummary } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Checkbox } from "@rampart/ui/components/checkbox";
 import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
@@ -29,7 +29,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { ACTION_DONE, ACTION_LABEL, containerApi, containerKeys, isRunning } from "@/lib/containers";
-import { REQUIRED_ROLE, useCan } from "@/lib/permissions";
+import { useHostChange } from "@/lib/permissions";
 
 export type ActionTarget = Pick<ContainerSummary, "id" | "name" | "image" | "isSelf" | "state">;
 
@@ -184,17 +184,17 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
   );
 }
 
-/** A menu item that's disabled with an explanation when the user lacks the permission. */
+/** A menu item that's disabled with an explanation (the role, or a read-only agent). */
 function PermittedItem({
   allowed,
-  permission,
+  reason,
   disabled,
   onClick,
   variant,
   children,
 }: {
   allowed: boolean;
-  permission: Permission;
+  reason: string | null;
   disabled?: boolean;
   onClick: () => void;
   variant?: "destructive";
@@ -205,11 +205,11 @@ function PermittedItem({
       {children}
     </DropdownMenuItem>
   );
-  if (allowed) return item;
+  if (allowed || !reason) return item;
   return (
     <Tooltip>
       <TooltipTrigger render={<div />}>{item}</TooltipTrigger>
-      <TooltipContent side="left">Needs the {REQUIRED_ROLE[permission]} role</TooltipContent>
+      <TooltipContent side="left">{reason}</TooltipContent>
     </Tooltip>
   );
 }
@@ -226,8 +226,8 @@ export function ContainerActionsMenu({
   const actions = useContainerActions();
   const router = useRouter();
   const envId = actions?.envId ?? null;
-  const canOperate = useCan("containers:operate", envId);
-  const canManage = useCan("containers:manage", envId);
+  const operate = useHostChange("containers:operate", envId);
+  const manage = useHostChange("containers:manage", envId);
   if (!actions) return null;
   const running = isRunning(container);
   const busy = actions.pending(container.id);
@@ -256,26 +256,26 @@ export function ContainerActionsMenu({
           </>
         )}
         <DropdownMenuGroup>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={running || busy} onClick={() => actions.act(container, "start")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={running || busy} onClick={() => actions.act(container, "start")}>
             <PlayIcon />
             Start
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "stop")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "stop")}>
             <SquareIcon />
             Stop
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "restart")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "restart")}>
             <RotateCwIcon />
             Restart
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "kill")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "kill")}>
             <ZapIcon />
             Kill
           </PermittedItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <PermittedItem allowed={canManage} permission="containers:manage" disabled={busy} variant="destructive" onClick={() => actions.remove(container)}>
+          <PermittedItem allowed={manage.allowed} reason={manage.reason} disabled={busy} variant="destructive" onClick={() => actions.remove(container)}>
             <Trash2Icon />
             Remove…
           </PermittedItem>

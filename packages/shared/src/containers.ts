@@ -113,3 +113,5 @@ export type ContainerAction = (typeof CONTAINER_ACTIONS)[number];
 
 /** Label Rampart sets on its own container. */
 export const SELF_LABEL = "rampart.self";
+/** Which of Rampart's images a `rampart.self` container runs: app, socket-proxy or agent. */
+export const COMPONENT_LABEL = "rampart.component";

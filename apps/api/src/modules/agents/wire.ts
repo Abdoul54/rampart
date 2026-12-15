@@ -57,6 +57,7 @@ export function createAgents(deps: {
     defaultUrl: deps.defaultUrl,
     ...(deps.now ? { now: deps.now } : {}),
   });
+  deps.environments.agentMode = (envId) => agents?.reportedMode(envId) ?? null;
   deps.environments.onRemoved = (row) => {
     if (row.type === "agent") void tunnels.remove(row.id);
   };

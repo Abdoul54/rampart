@@ -14,8 +14,21 @@ export const UPGRADE_HEADER = "rampart-upgrade";
 export const BODY_LENGTH_HEADER = "rampart-body-length";
 /** Set by the agent on its 200 when the stream now carries Docker's raw bytes (its own 101 included). */
 export const RAW_HEADER = "rampart-raw";
-/** Set on refusals the tunnel itself produces: offline, busy, refused, rate, too_large, unreachable. */
+/** Set on refusals the tunnel itself produces; its value is a {@link TunnelKind}. */
 export const TUNNEL_HEADER = "x-rampart-tunnel";
+
+/**
+ * Why the tunnel answered instead of Docker. `read_only`: the agent's
+ * allowlist refused it only because the agent runs read-only; `refused`:
+ * no mode relays it (or it was malformed); `unreachable`: the agent can't
+ * reach its Docker; `failed`: the tunnel broke mid-request.
+ */
+export const TUNNEL_KINDS = ["offline", "busy", "refused", "read_only", "rate", "too_large", "unreachable", "failed"] as const;
+export type TunnelKind = (typeof TUNNEL_KINDS)[number];
+
+export function isTunnelKind(value: unknown): value is TunnelKind {
+  return typeof value === "string" && (TUNNEL_KINDS as readonly string[]).includes(value);
+}
 
 const CONNECTION_SPECIFIC = new Set([
   "connection",

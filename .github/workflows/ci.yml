@@ -73,6 +73,22 @@ jobs:
       - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
       - run: pnpm --filter @rampart/tunnel test:docker
 
+  api-docker:
+    # The API through a real agent tunnel (TLS, enrollment, the allowlist) to
+    # a throwaway dind: containers, logs, exec, events, stats, pulls, prunes,
+    # stacks with docker compose, the scanner's export, and a read-only agent.
+    name: api-docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+      - run: pnpm --filter @rampart/api test:docker
+
   semgrep:
     name: semgrep
     runs-on: ubuntu-24.04

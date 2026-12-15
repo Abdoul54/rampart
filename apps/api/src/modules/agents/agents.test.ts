@@ -541,13 +541,14 @@ describe("agent tunnels over TLS", () => {
     expect(statuses).toEqual(["open", "open", 429]);
   });
 
-  it("an agent's mode is what it reports: shown, not enforced by Rampart", async () => {
+  it("an agent's mode is what it reports: shown, and enforced by the agent, not Rampart", async () => {
     const rig = await tlsRig();
     const { environment, key, result } = await enrolled(rig);
     await connect(rig, environment.id, key, result.identityPublicKey, { mode: "read-only" });
     const view = await (await rig.h.request(rig.h.app, `/api/environments/${environment.id}/agent`, { cookie: rig.cookie })).json();
     expect(view.agent.mode).toBe("read-only");
-    // The agent's allowlist refuses writes (packages/tunnel); Rampart passes them on.
+    // The agent's allowlist refuses writes (packages/tunnel), whatever Rampart sends
+    // (the API also refuses them up front, but that is only for a clearer message).
     const refused = await new Promise<{ status: number; body: string }>((resolve, reject) => {
       const req = httpRequest({ socketPath: rig.h.agentsWiring.tunnels.socketPath(environment.id), path: "/v1.51/containers/x/start", method: "POST" }, (res) => {
         let body = "";
@@ -558,7 +559,7 @@ describe("agent tunnels over TLS", () => {
       req.end();
     });
     expect(refused.status).toBe(403);
-    expect(JSON.parse(refused.body)).toMatchObject({ tunnel: "refused" });
+    expect(JSON.parse(refused.body)).toMatchObject({ tunnel: "read_only", message: expect.stringMatching(/^This agent is read-only/) });
     expect(rig.engine.requests).not.toContain("POST /v1.51/containers/x/start");
   });
 

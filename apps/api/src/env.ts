@@ -61,6 +61,8 @@ const envSchema = z.object({
   /** Image scans running at once. */
   SCAN_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
   SCAN_TIMEOUT_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
+  /** Largest image scanned on an agent's host (exported over its tunnel), in MiB. */
+  SCAN_AGENT_MAX_MB: z.coerce.number().int().min(64).max(65_536).default(2048),
   /** No API requests during scans (e.g. Maven Central lookups for jars). */
   TRIVY_OFFLINE_SCAN: booleanString.default(true),
   /** Air-gapped: never download the vulnerability DBs; put them in <data>/trivy/db yourself. */
@@ -78,6 +80,8 @@ export interface ScannerConfig {
   /** null: the pinned dev install if present, else `trivy` on PATH. */
   trivyBin: string | null;
   concurrency: number;
+  /** Largest image scanned on an agent's host: its export crosses the tunnel. */
+  agentExportMaxBytes: number;
   timeoutMs: number;
   offlineScan: boolean;
   skipDbUpdate: boolean;
@@ -194,6 +198,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       trivyBin: env.TRIVY_BIN ?? null,
       concurrency: env.SCAN_CONCURRENCY,
       timeoutMs: env.SCAN_TIMEOUT_MINUTES * 60_000,
+      agentExportMaxBytes: env.SCAN_AGENT_MAX_MB * 1024 * 1024,
       offlineScan: env.TRIVY_OFFLINE_SCAN,
       skipDbUpdate: env.TRIVY_SKIP_DB_UPDATE,
       dbRepository: env.TRIVY_DB_REPOSITORY ?? null,

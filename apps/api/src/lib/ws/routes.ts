@@ -116,6 +116,7 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
     validate("query", execQuerySchema),
     preflight(containers, { refuseSelf: true }),
     (c, next) => {
+      containers.assertWritable(c.req.param("envId") ?? "");
       const query = execQuerySchema.parse(c.req.query());
       const prepared = getPrepared(c as Context<AppEnv>);
       const state = (prepared.raw.State ?? {}) as { Running?: boolean; Status?: string };

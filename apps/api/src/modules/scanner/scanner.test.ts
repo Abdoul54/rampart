@@ -177,6 +177,55 @@ describe("scanning", () => {
     expect(h.trivy.calls).toHaveLength(3);
   });
 
+  describe("on an agent's host (the export crosses its tunnel)", () => {
+    const asAgent = (h: ReturnType<typeof createHarness>, envId: string) =>
+      h.db.update(schema.environments).set({ type: "agent" }).where(eq(schema.environments.id, envId)).run();
+
+    it("exports one image per agent at a time, while local scans use the other slots", async () => {
+      const { h, a, b, engineB, ids, idle, hold } = await setup({ scanConcurrency: 3 });
+      asAgent(h, b.id);
+      const remote = [engineB.resources.addImage({ tags: ["edge/one:1"], size: 1_000 }), engineB.resources.addImage({ tags: ["edge/two:1"], size: 1_000 })];
+      const release = hold();
+      for (const id of remote) h.scanner.request(b.id, id, "manual", { force: true });
+      h.scanner.request(a.id, ids.old, "manual", { force: true });
+      await waitFor(() => h.trivy.running === 2);
+      expect(h.scanner.queue.runningKeys().sort()).toEqual([remote[0], ids.old].sort());
+      expect(h.scanner.queue.waitingKeys()).toEqual([remote[1]]);
+      release();
+      await idle();
+      expect(h.trivy.calls).toHaveLength(3);
+    });
+
+    it("puts its automatic scans in the low lane; a manual or pull-triggered scan keeps its place", async () => {
+      const { h, a, b, engineB, ids, idle, hold } = await setup({ scanConcurrency: 1 });
+      asAgent(h, b.id);
+      const swept = engineB.resources.addImage({ tags: ["edge/swept:1"], size: 1_000 });
+      const pulled = engineB.resources.addImage({ tags: ["edge/pulled:1"], size: 1_000 });
+      const release = hold();
+      h.scanner.request(a.id, ids.clean, "manual", { force: true });
+      await waitFor(() => h.trivy.running === 1);
+      h.scanner.request(b.id, swept, "sweep", { force: true });
+      h.scanner.request(a.id, ids.old, "sweep", { force: true });
+      h.scanner.request(b.id, pulled, "pull", { force: true });
+      expect(h.scanner.queue.waitingKeys()).toEqual([pulled, ids.old, swept]);
+      release();
+      await idle();
+    });
+
+    it("refuses an image over SCAN_AGENT_MAX_MB before exporting it", async () => {
+      const { h, b, engineB, idle } = await setup({ scanAgentMaxBytes: 2 * 1024 ** 2 });
+      asAgent(h, b.id);
+      const big = engineB.resources.addImage({ tags: ["edge/big:1"], size: 3 * 1024 ** 2 });
+      h.scanner.request(b.id, big, "manual", { force: true });
+      await idle();
+      const [scan] = h.db.select().from(schema.scans).where(eq(schema.scans.imageId, big)).all();
+      expect(scan).toMatchObject({ status: "failed" });
+      expect(scan?.error).toContain("too large to export over the agent's tunnel (about 3 MiB, the cap is 2 MiB)");
+      expect(scan?.error).toContain("SCAN_AGENT_MAX_MB");
+      expect(h.trivy.calls).toEqual([]);
+    });
+  });
+
   it("times out a scan, marks it failed and still removes the temp files", async () => {
     const { h, ids, scanNow, row, hold } = await setup({ scanTimeoutMs: 150 });
     const release = hold();

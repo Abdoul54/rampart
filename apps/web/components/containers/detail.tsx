@@ -15,7 +15,7 @@ import { containerApi, containerDetailStatsQuery, containerQuery, formatPorts } 
 import { formatBytes } from "@/lib/environments";
 import { AuditPanel } from "@/components/audit/audit-panel";
 import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
-import { useCan } from "@/lib/permissions";
+import { useCan, useReadOnlyAgent } from "@/lib/permissions";
 import { ContainerActionsMenu, useContainerActions } from "./actions";
 import { SubjectFindings } from "@/components/posture/subject-findings";
 import { ImageCveSummary } from "@/components/vulnerabilities/image-cve-summary";
@@ -223,6 +223,7 @@ export function ContainerDetailView({
   const canReadAudit = useCan("audit:read");
   const canLogs = useCan("containers:logs", envId);
   const canExec = useCan("containers:exec", envId);
+  const readOnlyAgent = useReadOnlyAgent(envId);
   const canPosture = useCan("posture:read", envId);
   const actions = useContainerActions();
   const allowed: Record<ContainerTab, boolean> = {
@@ -326,6 +327,10 @@ export function ContainerDetailView({
               {c.isSelf ? (
                 <p className="px-4 py-6 text-sm text-muted-foreground">
                   Terminals into Rampart's own container are disabled: it holds the Docker socket, which is root on the host.
+                </p>
+              ) : readOnlyAgent ? (
+                <p className="px-4 py-6 text-sm text-muted-foreground">
+                  This agent is read-only: it refuses terminals. Run the agent in full mode on that host to open one.
                 </p>
               ) : running ? (
                 <TerminalTab envId={envId} containerId={c.id} defaultUser={c.user} />

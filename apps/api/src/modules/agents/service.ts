@@ -3,6 +3,7 @@ import { and, type Db, type EnvironmentRow, eq, gt, isNotNull, isNull, schema, t
 import { DEFAULT_POLICY_ID } from "@rampart/policy";
 import {
   type AgentEnrollmentView,
+  type AgentMode,
   type AgentTrustMode,
   type AgentView,
   ENROLLMENT_TTL_MS,
@@ -432,6 +433,16 @@ export class AgentService {
     if (!signed) return;
     const { sent, failed } = await this.#tunnels.pushPins(signed);
     if (sent || failed) console.log(`[agents] sent the new TLS pin to ${sent} agent(s)${failed ? `; ${failed} didn't take it (they need \`rampart-agent repin\`)` : ""}`);
+  }
+
+  /** The mode the enrolled agent last reported (null: none yet, or revoked). Display only. */
+  reportedMode(envId: string): AgentMode | null {
+    const agent = this.#db
+      .select({ mode: schema.agents.mode, revokedAt: schema.agents.revokedAt })
+      .from(schema.agents)
+      .where(eq(schema.agents.environmentId, envId))
+      .get();
+    return agent && !agent.revokedAt ? agent.mode : null;
   }
 
   view(envId: string, opts: { canManage: boolean }): AgentView {

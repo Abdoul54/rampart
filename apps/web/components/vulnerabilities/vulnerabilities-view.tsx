@@ -17,7 +17,7 @@ import {
 } from "@/components/resources/resource-table";
 import { ResourcesUnavailable } from "@/components/resources/unavailable";
 import { PageHeader } from "@/components/shell/page-header";
-import { useCan, useMe } from "@/lib/permissions";
+import { useHostChange, useMe } from "@/lib/permissions";
 import {
   imageName,
   VULN_SEVERITY_LABEL,
@@ -166,7 +166,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const me = useMe();
-  const canPull = useCan("images:pull", envId);
+  const canPull = useHostChange("images:pull", envId).allowed;
   const { data, isPending, error } = useQuery(vulnerabilitiesQuery(envId));
   const scope = params.get("show") === "all" ? "all" : "in-use";
 

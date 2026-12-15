@@ -30,7 +30,7 @@ import { ScannerService } from "../modules/scanner/service.ts";
 import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ComposeResult, ComposeRunner, ComposeRunOptions } from "../modules/stacks/compose.ts";
+import { CliComposeRunner, type ComposeResult, type ComposeRunner, type ComposeRunOptions } from "../modules/stacks/compose.ts";
 import { StackJobs } from "../modules/stacks/jobs.ts";
 import { StackService } from "../modules/stacks/service.ts";
 import { FakeResources } from "./fake-resources.ts";
@@ -515,6 +515,8 @@ export function createHarness(
     evaluateLimit?: { max: number; windowMs: number };
     scanConcurrency?: number;
     scanTimeoutMs?: number;
+    /** SCAN_AGENT_MAX_MB, in bytes. */
+    scanAgentMaxBytes?: number;
     scanLimit?: { max: number; windowMs: number };
     linkLimit?: { max: number; windowMs: number };
     passwordLimit?: { max: number; windowMs: number };
@@ -538,6 +540,10 @@ export function createHarness(
     agentConnectLimit?: { max: number; windowMs: number };
     /** How often open agent tunnels are re-checked. */
     agentRevalidateMs?: number;
+    /** Real dockerode clients (the *.docker.test.ts suites), instead of FakeDocker. */
+    realDocker?: boolean;
+    /** The real `docker compose` runner, instead of FakeComposeRunner. */
+    realCompose?: boolean;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -561,7 +567,7 @@ export function createHarness(
 
   const clock = { now: Date.parse("2026-12-01T12:00:00Z") };
   const docker = new FakeDocker();
-  const clients = new DockerClients(docker.factory);
+  const clients = opts.realDocker ? new DockerClients() : new DockerClients(docker.factory);
   const monitor = new HealthMonitor({ db, clients, now: () => new Date(clock.now), log: () => {} });
   const environments = new EnvironmentService({ db, monitor, clients, now: () => new Date(clock.now) });
   const policies = new PolicyService({ db, environments, now: () => new Date(clock.now) });
@@ -573,7 +579,8 @@ export function createHarness(
     selfContainerId: opts.selfContainerId ?? null,
     now: () => new Date(clock.now),
   });
-  const compose = new FakeComposeRunner();
+  const fakeCompose = new FakeComposeRunner();
+  const compose = opts.realCompose ? new CliComposeRunner("docker") : fakeCompose;
   const stacksDir = mkdtempSync(join(tmpdir(), "rp-stacks-"));
   const stacks = new StackService({
     db,
@@ -604,6 +611,7 @@ export function createHarness(
       ...config.scanner,
       concurrency: opts.scanConcurrency ?? 2,
       timeoutMs: opts.scanTimeoutMs ?? config.scanner.timeoutMs,
+      agentExportMaxBytes: opts.scanAgentMaxBytes ?? config.scanner.agentExportMaxBytes,
       cacheDir: join(scanDir, "trivy"),
       tmpDir: join(scanDir, "tmp"),
     },
@@ -855,7 +863,7 @@ export function createHarness(
     containers,
     sampler,
     stacks,
-    compose,
+    compose: fakeCompose,
     stacksDir,
     images,
     volumes,

@@ -130,13 +130,22 @@ describe("read-only mode", () => {
     ["network create", "POST", "/v1.47/networks/create"],
     ["registry lookup", "GET", "/v1.47/distribution/nginx/json"],
   ])("refuses %s", (_, method, target) => {
-    expect(checkRequest(req(method, target), "read-only")).toMatchObject({ allowed: false });
+    expect(checkRequest(req(method, target), "read-only")).toMatchObject({ allowed: false, readOnly: true });
+  });
+
+  it("marks only mode refusals as read-only, so Rampart can say why", () => {
+    expect(checkRequest(req("POST", "/v1.47/containers/abc/stop"), "read-only")).toMatchObject({ readOnly: true });
+    expect(checkRequest(req("POST", "/v1.47/build"), "read-only")).not.toHaveProperty("readOnly");
+    expect(checkRequest(req("GET", "/v1.47/plugins"), "read-only")).not.toHaveProperty("readOnly");
+    expect(checkRequest(req("GET", "/v1.47/containers/%2e%2e/x"), "read-only")).not.toHaveProperty("readOnly");
+    expect(checkRequest(req("POST", "/v1.47/containers/abc/stop"), "full")).not.toHaveProperty("readOnly");
   });
 
   it("refuses a read route that asks to take over the connection", () => {
     expect(checkRequest(req("GET", "/v1.47/containers/abc/logs", true), "read-only")).toMatchObject({
       allowed: false,
       reason: "the agent is read-only",
+      readOnly: true,
     });
   });
 });

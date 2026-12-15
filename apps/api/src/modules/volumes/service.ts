@@ -148,6 +148,7 @@ export class VolumeService {
     if (volume.containers > 0) {
       throw errors.conflict(`In use by ${volume.containers} container${volume.containers === 1 ? "" : "s"}. Remove them first.`);
     }
+    this.#environments.requireWritable(envId);
     const client = this.#client(envId);
     await callDocker(() => client.getVolume(volume.name).remove(), { ms: DOCKER_ACTION_TIMEOUT_MS, notFound: NOT_FOUND });
     this.#sizes.delete(envId);
@@ -170,7 +171,7 @@ export class VolumeService {
 
   /** Removes the unused volumes, one by one; anything now in use is skipped, not forced. */
   async prune(envId: string, includeNamed: boolean, confirmName: string): Promise<PruneResult> {
-    const env = this.#environments.require(envId);
+    const env = this.#environments.requireWritable(envId);
     if (confirmName !== env.name) throw errors.badRequest("Type the environment name exactly to confirm");
     const client = this.#client(envId);
     const candidates = this.#candidates(await this.#state(client), includeNamed);

@@ -181,10 +181,10 @@ describe.skipIf(!target)("through a real Docker Engine", { timeout: 180_000 }, (
       await expect(ro().getContainer(containerId).remove({ force: true })).rejects.toMatchObject({ statusCode: 403 });
       const run = await cli(readOnly.endpoint, ["run", "--rm", IMAGE, "true"]);
       expect(run.code).not.toBe(0);
-      expect(run.out).toContain("the agent is read-only");
+      expect(run.out).toContain("This agent is read-only");
       const exec = await cli(readOnly.endpoint, ["exec", containerId, "true"]);
       expect(exec.code).not.toBe(0);
-      expect(exec.out).toContain("the agent is read-only");
+      expect(exec.out).toContain("This agent is read-only");
       // Still there, still stopped.
       expect(await direct.getContainer(containerId).inspect()).toMatchObject({ State: { Running: false } });
       expect(readOnly.pair.logs.every((l) => l.outcome === "refused")).toBe(true);

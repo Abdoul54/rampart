@@ -19,6 +19,7 @@ secrets:
     environment: API_TOKEN
 `);
     expect(r.issues).toEqual([]);
+    expect(r.warnings).toHaveLength(1);
     expect(r.services).toEqual(["web", "db"]);
     expect(r.images).toEqual({ web: "nginx:1.27", db: "postgres:17" });
   });
@@ -105,5 +106,67 @@ configs:
     lines.push("services:\n  s:\n    image: x");
     const r = check(lines.join("\n"));
     expect(r.issues[0]?.message).toMatch(/alias/i);
+  });
+
+  describe("relative bind sources", () => {
+    const yaml = `services:
+  web:
+    image: nginx:1.27
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+      - ../shared:/shared
+      - ~/cache:/cache
+      - .:/app
+      - data:/data
+      - /srv/web:/srv
+      - type: bind
+        source: ./conf
+        target: /etc/nginx/conf.d
+      - type: bind
+        source: /etc/ssl
+        target: /ssl
+      - type: volume
+        source: ./not-a-bind
+        target: /x
+volumes:
+  data: {}
+`;
+
+    it("warns on a local stack, naming each one and its line", () => {
+      const r = check(yaml);
+      expect(r.issues).toEqual([]);
+      expect(r.warnings.map((w) => [w.message.split(":")[0], w.line])).toEqual([
+        ["services.web.volumes[0]", 5],
+        ["services.web.volumes[1]", 6],
+        ["services.web.volumes[2]", 7],
+        ["services.web.volumes[3]", 8],
+        ["services.web.volumes[6].source", 12],
+      ]);
+      expect(r.warnings[0]?.message).toContain("named volume or an absolute path");
+    });
+
+    it("refuses them on an agent's host", () => {
+      const r = checkComposeFile(yaml, "shop", { agent: true });
+      expect(r.warnings).toEqual([]);
+      expect(r.issues).toHaveLength(5);
+      expect(r.issues[0]?.message).toContain("can't be used on an agent's host");
+      expect(r.issues[0]?.message).toContain("use a named volume or an absolute path");
+    });
+
+    it("leaves named volumes and absolute paths alone", () => {
+      const r = checkComposeFile(
+        `services:
+  web:
+    image: nginx:1.27
+    volumes: ["data:/data", "/srv:/srv:ro", "\${DATA_DIR}:/x"]
+volumes:
+  data: {}
+`,
+        "shop",
+        { agent: true },
+      );
+      expect(r.issues).toEqual([]);
+      expect(r.warnings).toEqual([]);
+    });
   });
 });

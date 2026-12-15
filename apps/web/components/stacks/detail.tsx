@@ -12,7 +12,7 @@ import { AuditPanel } from "@/components/audit/audit-panel";
 import { StackPolicyBanners, StackPolicyControl } from "@/components/policies/stack-policy";
 import { SubjectFindings } from "@/components/posture/subject-findings";
 import { RelativeTime } from "@/components/relative-time";
-import { useCan } from "@/lib/permissions";
+import { useCan, useReadOnlyAgent } from "@/lib/permissions";
 import { STACK_TABS, type StackTab } from "@/lib/stack-tabs";
 import { isGone, stackQuery } from "@/lib/stacks";
 import { StackActionBar, useStackActions } from "./actions";
@@ -91,7 +91,10 @@ export function StackDetailView({
   const { data: stack, error } = useQuery({ ...stackQuery(envId, initial.id), initialData: initial });
   const canOperate = useCan("stacks:operate", envId);
   const canReadAudit = useCan("audit:read");
+  // Deploys change the host: not on a read-only agent (the action bar says why).
   const canManage = useCan("stacks:manage", envId);
+  const readOnlyAgent = useReadOnlyAgent(envId);
+  const canDeploy = canManage && !readOnlyAgent;
   const canPosture = useCan("posture:read", envId);
   const allowed: Record<StackTab, boolean> = {
     services: true,
@@ -157,8 +160,8 @@ export function StackDetailView({
     if (!wantDeploy || deployHandled.current) return;
     deployHandled.current = true;
     router.replace(pathname, { scroll: false });
-    if (canManage) startRef.current("deploy");
-  }, [wantDeploy, canManage, router, pathname]);
+    if (canDeploy) startRef.current("deploy");
+  }, [wantDeploy, canDeploy, router, pathname]);
 
   if (isGone(error)) {
     return (
@@ -260,7 +263,7 @@ export function StackDetailView({
                 lastJob={stack.lastJob}
                 selected={job}
                 onSelect={selectJob}
-                onDeploy={canManage ? () => actions.start("deploy") : undefined}
+                onDeploy={canDeploy ? () => actions.start("deploy") : undefined}
               />
             </TabsContent>
           )}

@@ -349,6 +349,20 @@ done
 DH2 logs rampart-agent 2>&1 | grep -E '\[(entrypoint|agent)\]' | sed 's/^/  /' || true
 agent_container_checks "agent (read-only)" rampart-agent
 if ! agent_check check "$URL" read-only; then FAILED=1; fi
+# Past Rampart's own refusal: the raw request on Rampart's local endpoint for this agent
+# (/data/agents/<env>.sock, what dockerode and compose use) reaches the agent, which refuses it.
+RAW_REFUSAL=$(DH exec -u 1000:1000 "$APP" node -e '
+  const fs = require("node:fs"), http = require("node:http");
+  const sock = fs.readdirSync("/data/agents").find((f) => f.endsWith(".sock"));
+  const req = http.request({ socketPath: `/data/agents/${sock}`, method: "POST", path: `/v1.47/containers/${process.argv[1]}/restart` }, (res) => {
+    let body = ""; res.on("data", (d) => (body += d));
+    res.on("end", () => console.log(res.statusCode, res.headers["x-rampart-tunnel"], body));
+  });
+  req.on("error", (e) => console.log("error", e.message)); req.end();
+' "$(DH2 inspect -f '{{.Id}}' rampart-agent)" 2>&1 || true)
+echo "  $RAW_REFUSAL"
+check "the agent's allowlist refuses a change sent past Rampart's API (403 read_only)" \
+  'echo "$RAW_REFUSAL" | grep -E "^403 read_only .*This agent is read-only" > /dev/null'
 check "the agent logged the refusal itself (method, path, stream, reason; no body)" \
   'DH2 logs rampart-agent 2>&1 | grep -E "^\[relay\] refused stream=[0-9]+ POST \"(/v[0-9.]+)?/containers/[0-9a-f]+/restart\" status=403 .*reason=\"the agent is read-only\"" > /dev/null'
 agent_stop_checks rampart-agent DH2 stop rampart-agent

@@ -53,13 +53,13 @@ const highlight = HighlightStyle.define([
   { tag: [t.labelName, t.meta, t.typeName], color: "#8A8F98" },
 ]);
 
-function diagnostics(view: EditorView, issues: StackIssue[]): Diagnostic[] {
+function diagnostics(view: EditorView, issues: (StackIssue & { warning?: boolean })[]): Diagnostic[] {
   const doc = view.state.doc;
   return issues
     .filter((i) => i.line && i.line <= doc.lines)
     .map((i) => {
       const line = doc.line(i.line ?? 1);
-      return { from: line.from, to: Math.max(line.from, line.to), severity: "error" as const, message: i.message };
+      return { from: line.from, to: Math.max(line.from, line.to), severity: i.warning ? ("warning" as const) : ("error" as const), message: i.message };
     });
 }
 
@@ -74,7 +74,7 @@ export function ComposeEditor({
   value: string;
   onChange?: (value: string) => void;
   readOnly?: boolean;
-  issues?: StackIssue[];
+  issues?: (StackIssue & { warning?: boolean })[];
   label: string;
   placeholder?: string;
 }) {

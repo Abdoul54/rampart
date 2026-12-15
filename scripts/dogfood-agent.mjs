@@ -80,12 +80,16 @@ if (mode === "full") {
   await waitForScanner(api);
   await gateImage(api, E, self, "rampart-agent");
 } else {
-  // Rampart asks (force: it's one of Rampart's own containers); the agent's own allowlist refuses.
+  // Rampart refuses up front (the agent reported read-only), with a clear reason, not a 502.
+  // dogfood.sh then sends the same request past Rampart's API, for the agent's own allowlist.
   try {
-    await api(`${E}/containers/${self.id}/restart`, { method: "POST", body: { force: true } });
+    await api(`${E}/containers/${self.id}/restart`, { method: "POST", body: {} });
     fail("a restart through a read-only agent succeeded");
   } catch (error) {
-    error.status >= 400 ? pass(`a restart through the read-only agent is refused (${error.status})`) : fail(`restart: ${error.message}`);
+    const code = error.json?.error?.code;
+    error.status === 403 && code === "agent_read_only"
+      ? pass(`a restart on the read-only agent is refused: ${error.json.error.message}`)
+      : fail(`restart: expected 403 agent_read_only, got ${error.status} ${code ?? ""} ${error.message}`);
   }
   const { containers: after } = await api(`${E}/containers`);
   const again = after.find((c) => c.id === self.id);

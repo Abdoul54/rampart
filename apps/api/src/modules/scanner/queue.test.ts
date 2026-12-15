@@ -84,6 +84,26 @@ describe("ScanQueue", () => {
     expect(q.runningKeys()).toEqual(["i2"]);
   });
 
+  it("runs one task of a group at a time (an agent's exports), and lets other work past it", async () => {
+    const q = new ScanQueue({ concurrency: 3 });
+    const g = gated();
+    q.add({ key: "a1", priority: PRIORITY.high, group: "agent:a", run: g.task("a1") });
+    q.add({ key: "a2", priority: PRIORITY.high, group: "agent:a", run: g.task("a2") });
+    q.add({ key: "b1", priority: PRIORITY.normal, group: "agent:b", run: g.task("b1") });
+    q.add({ key: "local", priority: PRIORITY.normal, run: g.task("local") });
+    // a2 waits for a1 although a slot is free; b1 and local don't wait.
+    expect(q.runningKeys().sort()).toEqual(["a1", "b1", "local"]);
+    expect(q.waitingKeys()).toEqual(["a2"]);
+    await g.release("b1");
+    await waitFor(() => !q.isRunning("b1"));
+    expect(q.isRunning("a2")).toBe(false);
+    await g.release("a1");
+    await waitFor(() => q.isRunning("a2"));
+    await g.release("a2");
+    await g.release("local");
+    expect(g.order).toEqual(["a1", "b1", "local", "a2"]);
+  });
+
   it("a failing task doesn't stop the queue", async () => {
     const q = new ScanQueue({ concurrency: 1 });
     const ran: string[] = [];

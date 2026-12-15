@@ -242,6 +242,24 @@ describe("Rampart's own container", () => {
     expect(h.auditRows().at(-1)?.metadata).toMatchObject({ force: true, outcome: "success" });
   });
 
+  it("never treats an agent as Rampart's own container: no warning, no force needed", async () => {
+    const { h, engine, base, cookies } = await setup({ admin: [{ role: "admin" }] });
+    const agent = engine.add({
+      name: "rampart-agent",
+      image: "docker.io/lo119/rampart-agent:0.7",
+      labels: { "rampart.self": "true", "rampart.component": "agent" },
+    });
+    const proxy = engine.add({ name: "socket-proxy", image: "rampart-socket-proxy:dev", labels: { "rampart.self": "true", "rampart.component": "socket-proxy" } });
+    const { containers } = await json(await h.request(h.app, base, { cookie: cookies.admin }));
+    expect(containers.find((x: { id: string }) => x.id === agent).isSelf).toBe(false);
+    expect(containers.find((x: { id: string }) => x.id === proxy).isSelf).toBe(true);
+    const detail = await json(await h.request(h.app, `${base}/${agent}`, { cookie: cookies.admin }));
+    expect(detail.container.isSelf).toBe(false);
+    const res = await h.request(h.app, `${base}/${agent}/restart`, { json: {}, cookie: cookies.admin });
+    expect(res.status).toBe(200);
+    expect(engine.calls.filter((x) => x.id === agent).map((x) => x.op)).toContain("restart");
+  });
+
   it("recognises it by container id when the label is missing", async () => {
     const engineId = "e".repeat(64);
     const { h, base, cookies } = await setup({ op: [{ role: "operator" }] }, { selfContainerId: engineId });

@@ -52,7 +52,7 @@ import { toast } from "@rampart/ui/components/toast";
 import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
-import { REQUIRED_ROLE, useCan, useMe } from "@/lib/permissions";
+import { REQUIRED_ROLE, useCan, useHostChange, useMe } from "@/lib/permissions";
 import { stacksQuery } from "@/lib/stacks";
 import { imagesQuery, networksQuery, volumesQuery } from "@/lib/resources";
 import { imageDisplayName } from "@rampart/shared";
@@ -78,10 +78,11 @@ export function CommandPalette() {
   const [selected, setSelected] = useState<ContainerSummary | null>(null);
 
   const canRead = useCan("containers:read", envId ?? null);
-  const canOperate = useCan("containers:operate", envId ?? null);
-  const canManage = useCan("containers:manage", envId ?? null);
+  // Host changes are left out on a read-only agent (it would refuse them).
+  const canOperate = useHostChange("containers:operate", envId ?? null).allowed;
+  const canManage = useHostChange("containers:manage", envId ?? null).allowed;
   const canLogs = useCan("containers:logs", envId ?? null);
-  const canExec = useCan("containers:exec", envId ?? null);
+  const canExec = useHostChange("containers:exec", envId ?? null).allowed;
   const canTerminal = (c: ContainerSummary) => canExec && isRunning(c) && !c.isSelf;
   const canManageEnvs = me.permissions.includes("environments:manage");
   const canReadAudit = me.permissions.includes("audit:read");
@@ -89,8 +90,8 @@ export function CommandPalette() {
   const canManageStacks = useCan("stacks:manage", envId ?? null);
   const queryClient = useQueryClient();
   const canReadResources = useCan("resources:read", envId ?? null);
-  const canPull = useCan("images:pull", envId ?? null);
-  const canManageResources = useCan("resources:manage", envId ?? null);
+  const canPull = useHostChange("images:pull", envId ?? null).allowed;
+  const canManageResources = useHostChange("resources:manage", envId ?? null).allowed;
   const canPosture = useCan("posture:read", envId ?? null);
   const canScans = useCan("scans:read", envId ?? null);
   const canScan = useCan("scans:run", envId ?? null);

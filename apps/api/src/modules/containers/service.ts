@@ -103,6 +103,7 @@ export class ContainerService {
 
   /** Returns false when Docker reports nothing to do (already started/stopped). */
   async act(prepared: PreparedContainer, action: ContainerAction, opts: { force?: boolean | undefined }) {
+    this.#environments.requireWritable(prepared.envId);
     if (action !== "start") this.#guardSelf(prepared, opts.force);
     const c = prepared.container;
     const run = {
@@ -127,11 +128,17 @@ export class ContainerService {
     if (opts.confirmName !== prepared.name) {
       throw errors.badRequest("Type the container name exactly to confirm");
     }
+    this.#environments.requireWritable(prepared.envId);
     this.#guardSelf(prepared, opts.force);
     await docker(
       () => prepared.container.remove({ force: opts.force === true, v: opts.removeVolumes === true }),
       DOCKER_ACTION_TIMEOUT_MS,
     );
+  }
+
+  /** Before a terminal opens: a read-only agent refuses exec. */
+  assertWritable(envId: string): void {
+    this.#environments.requireWritable(envId);
   }
 
   revealEnv(prepared: PreparedContainer, name: string): string {

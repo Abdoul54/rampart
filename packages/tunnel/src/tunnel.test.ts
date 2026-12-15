@@ -194,7 +194,8 @@ describe("the allowlist, enforced by the agent", () => {
       const pair = await attach({ mode: "read-only" });
       await expect(docker().getContainer("abc").stop()).rejects.toMatchObject({
         statusCode: 403,
-        message: expect.stringContaining("the agent is read-only"),
+        message: expect.stringContaining("This agent is read-only"),
+        json: { tunnel: "read_only" },
       });
       await expect(docker().createContainer({ Image: "x" })).rejects.toMatchObject({ statusCode: 403 });
       await expect(docker().getContainer("abc").remove({ force: true })).rejects.toMatchObject({ statusCode: 403 });
@@ -212,8 +213,8 @@ describe("the allowlist, enforced by the agent", () => {
         'POST /v1.47/exec/x/start HTTP/1.1\r\nHost: docker\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n{}',
       );
       expect(response).toMatch(/^HTTP\/1\.1 403 Forbidden\r\n/);
-      expect(response).toContain(`${TUNNEL_HEADER}: refused`);
-      expect(response).toContain("the agent is read-only");
+      expect(response).toContain(`${TUNNEL_HEADER}: read_only`);
+      expect(response).toContain("This agent is read-only");
       expect(fake.seen).toEqual([]);
     });
   });

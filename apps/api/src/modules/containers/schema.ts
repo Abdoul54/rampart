@@ -4,6 +4,7 @@ import {
   type ContainerState,
   type ContainerSummary,
   type PortMapping,
+  COMPONENT_LABEL,
   SELF_LABEL,
 } from "@rampart/shared";
 import { redactArgs, redactEnvEntry, redactInspect, redactLabel } from "./redact.ts";
@@ -28,8 +29,14 @@ const time = (v: unknown): string | null => {
   return !s || s.startsWith("0001-01-01") ? null : s;
 };
 
+/**
+ * Rampart's own containers (the app, its socket proxy): acting on them takes
+ * this dashboard down. An agent carries `rampart.self` too, but it runs on
+ * another host and is managed like any other container there.
+ */
 export function isSelfContainer(raw: { id: string; labels: Json }, selfContainerId: string | null): boolean {
-  return raw.labels[SELF_LABEL] === "true" || (selfContainerId !== null && raw.id === selfContainerId);
+  if (selfContainerId !== null && raw.id === selfContainerId) return true;
+  return raw.labels[SELF_LABEL] === "true" && raw.labels[COMPONENT_LABEL] !== "agent";
 }
 
 function healthOf(healthStatus: unknown, statusText: string): ContainerHealth {

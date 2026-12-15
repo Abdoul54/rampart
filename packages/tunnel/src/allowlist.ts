@@ -81,6 +81,8 @@ const READ_ONLY_ROUTES: readonly RegExp[] = [
   /^\/volumes\/[^/]+$/,
 ];
 
+export const READ_ONLY_REASON = "the agent is read-only";
+
 export interface RequestFacts {
   method: string;
   /** The request target as sent: path plus optional query string. */
@@ -99,7 +101,13 @@ export type Decision =
       /** The decoded path, without query string. */
       path: string;
     }
-  | { allowed: false; reason: string; path: string | null };
+  | {
+      allowed: false;
+      reason: string;
+      path: string | null;
+      /** Refused only because the agent is read-only: full mode would relay it. */
+      readOnly?: true;
+    };
 
 const VERSION_PREFIX = /^\/v\d+(?:\.\d+)?(?=\/)/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -145,9 +153,8 @@ export function checkRequest(facts: RequestFacts, mode: AgentMode): Decision {
   const write = !READ_METHODS.has(method) || facts.upgrade;
 
   if (mode === "read-only") {
-    if (write) return { allowed: false, reason: "the agent is read-only", path };
-    if (!READ_ONLY_ROUTES.some((re) => re.test(route))) {
-      return { allowed: false, reason: "the agent is read-only", path };
+    if (write || !READ_ONLY_ROUTES.some((re) => re.test(route))) {
+      return { allowed: false, reason: READ_ONLY_REASON, path, readOnly: true };
     }
   }
   return { allowed: true, section, write, path };

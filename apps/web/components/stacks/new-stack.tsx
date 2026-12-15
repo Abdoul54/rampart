@@ -16,7 +16,7 @@ import { ComposeCheckDialog } from "@/components/posture/compose-findings";
 import { postureApi } from "@/lib/posture";
 import { ComposeEditor } from "./compose-editor";
 import { EnvFilePanel } from "./editor-tab";
-import { IssueList, issuesFromApi } from "./status";
+import { IssueList, issuesFromApi, type ShownIssue, shownIssues } from "./status";
 
 export function NewStackForm({ envId, composeAvailable }: { envId: string; composeAvailable: boolean }) {
   const router = useRouter();
@@ -26,7 +26,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
   const [yaml, setYaml] = useState(NEW_STACK_TEMPLATE);
   const [envMode, setEnvMode] = useState<"keep" | "replace" | "remove">("keep");
   const [envText, setEnvText] = useState("");
-  const [issues, setIssues] = useState<StackIssue[]>([]);
+  const [issues, setIssues] = useState<ShownIssue[]>([]);
   const [valid, setValid] = useState(false);
   const [pending, setPending] = useState<"validate" | "create" | "deploy" | null>(null);
   const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
@@ -43,7 +43,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
     setValid(false);
     try {
       const result = await stackApi.validate(envId, { composeYaml: yaml, ...(env ? { env } : {}), ...(name ? { name } : {}) });
-      setIssues(result.ok ? [] : result.issues);
+      setIssues(shownIssues(result));
       setValid(result.ok);
     } catch (error) {
       toast.add({ type: "error", title: "Couldn't validate", description: error instanceof ApiRequestError ? error.message : undefined });

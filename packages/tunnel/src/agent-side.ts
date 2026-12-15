@@ -14,6 +14,7 @@ import {
   toTunnelResponse,
   TUNNEL_HEADER,
   UPGRADE_HEADER,
+  type TunnelKind,
 } from "./headers.ts";
 import { startHeartbeat } from "./heartbeat.ts";
 import { CONTROL_PINS, CONTROL_PREFIX } from "./protocol.ts";
@@ -70,7 +71,7 @@ export interface AgentTunnel {
   close(reason?: string): void;
 }
 
-function json(stream: ServerHttp2Stream, status: number, kind: string, message: string): void {
+function json(stream: ServerHttp2Stream, status: number, kind: TunnelKind, message: string): void {
   if (stream.destroyed || stream.closed) return;
   if (stream.headersSent) {
     stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
@@ -163,7 +164,7 @@ export function serveAgentTunnel(duplex: Duplex, opts: AgentTunnelOptions): Agen
     const upgrade = typeof upgradeValue === "string" ? upgradeValue : null;
     stream.on("error", () => {});
 
-    const refuse = (status: number, kind: string, why: string, path: string | null, message: string) => {
+    const refuse = (status: number, kind: TunnelKind, why: string, path: string | null, message: string) => {
       log({ stream: stream.id ?? 0, method, path, outcome: "refused", status, reason: why, ms: elapsed() });
       json(stream, status, kind, message);
     };
@@ -174,6 +175,9 @@ export function serveAgentTunnel(duplex: Duplex, opts: AgentTunnelOptions): Agen
     }
     const decision = checkRequest({ method, target, upgrade: upgrade !== null }, opts.mode);
     if (!decision.allowed) {
+      if (decision.readOnly) {
+        return refuse(403, "read_only", decision.reason, decision.path, "This agent is read-only: it refuses changes, exec and attach");
+      }
       return refuse(403, "refused", decision.reason, decision.path, `Refused by the Rampart agent: ${decision.reason}`);
     }
     if (active >= limits.maxStreams) {

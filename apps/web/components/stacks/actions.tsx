@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { type DeployOverride, GateDialog } from "@/components/policies/gate-dialog";
-import { useCan } from "@/lib/permissions";
+import { READ_ONLY_AGENT_REASON, useCan, useReadOnlyAgent } from "@/lib/permissions";
 import { policyKeys } from "@/lib/policies";
 import { postureApi } from "@/lib/posture";
 import { JOB_LABEL, stackApi, stackKeys, type StackJobAction } from "@/lib/stacks";
@@ -223,9 +223,11 @@ export function useStackActions(envId: string, stack: StackDetail, onStarted: (j
 export function StackActionBar({ envId, stack, actions }: { envId: string; stack: StackDetail; actions: StackActions }) {
   const canOperate = useCan("stacks:operate", envId);
   const canManage = useCan("stacks:manage", envId);
+  // Every compose job changes the host: a read-only agent refuses them (editing the file is fine).
+  const readOnly = useReadOnlyAgent(envId);
   const deployed = stack.deployedAt !== null;
   const hasContainers = stack.containers.total > 0;
-  const { busy } = actions;
+  const busy = actions.busy || readOnly;
   if (!canOperate) return null;
 
   // Operators may only re-run the file an admin already deployed.
@@ -233,9 +235,10 @@ export function StackActionBar({ envId, stack, actions }: { envId: string; stack
 
   return (
     <div className="flex items-center gap-2">
+      {readOnly && <span className="text-xs text-muted-foreground">{READ_ONLY_AGENT_REASON}</span>}
       {canManage && (
         <Button size="sm" onClick={() => actions.start("deploy")} disabled={busy}>
-          {busy ? <Spinner data-icon="inline-start" /> : <RocketIcon data-icon="inline-start" />}
+          {actions.busy ? <Spinner data-icon="inline-start" /> : <RocketIcon data-icon="inline-start" />}
           Deploy
         </Button>
       )}
@@ -272,7 +275,7 @@ export function StackActionBar({ envId, stack, actions }: { envId: string; stack
                   <PowerIcon />
                   Bring down…
                 </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" disabled={busy || hasContainers} onClick={actions.remove}>
+                <DropdownMenuItem variant="destructive" disabled={actions.busy || hasContainers} onClick={actions.remove}>
                   <Trash2Icon />
                   <span className="flex-1">Delete stack…</span>
                   {hasContainers && <span className="text-xs text-muted-foreground">Bring it down first</span>}

@@ -12,7 +12,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
-import { useCan } from "@/lib/permissions";
+import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
+import { useCan, useHostChange } from "@/lib/permissions";
 import { formatSize, volumeSizesQuery, volumesQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
@@ -81,7 +82,7 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const canManage = useCan("resources:manage", envId);
+  const canManage = useHostChange("resources:manage", envId).allowed;
   const canCreateStack = useCan("stacks:manage", envId);
   const { data: volumes } = useQuery({ ...volumesQuery(envId), initialData: initial });
   const [showSizes, setShowSizes] = useState(false);
@@ -122,6 +123,7 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
   return (
     <>
       <PageHeader title="Volumes">
+        <ReadOnlyAgentNote envId={envId} permission="resources:manage" />
         {canManage && (
           <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
             <Trash2Icon data-icon="inline-start" />
