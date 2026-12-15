@@ -4,6 +4,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Fixed
+
+- Publishing no longer fails when Docker Hub is slow to show a tag that was just written. The 0.6.1 release stopped when the moved `0.6` tag still read as the old image about a second after the copy, although it was correct minutes later. The check after a push and the check after moving the minor tag now read the tag again for up to about 30 seconds before failing, with the same error as before. A tag that already existed is still read only once, and any other digest there is refused (tags stay immutable). Weekly rebuilds use the scripts from the latest release tag, so they get this fix only once a patch release ships it.
+
 ## 0.6.1 (2026-12-13)
 
 Additional environments on this host reach their own Docker socket again.
