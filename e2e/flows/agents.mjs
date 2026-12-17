@@ -6,10 +6,9 @@
 // agent: every change is disabled up front, with the reason. Revoke behind the
 // typed name, re-enroll. Last, the dialogs on a phone (390 px).
 //
-// Needs a fresh stack with HTTPS (E2E_HTTPS_PORT) and a second Docker host for
-// the agent: E2E_AGENT_DOCKER_HOST (tcp://…, its daemon has the agent image
-// tagged as the dialog names it) and E2E_AGENT_URL (Rampart's HTTPS address as
-// seen from a container on that host).
+// Needs a fresh stack (e2e/stack.sh up starts the agent's Docker host too and
+// writes E2E_AGENT_DOCKER_HOST and E2E_AGENT_URL to e2e/.stack/env; the
+// environment variables override them).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,9 +19,9 @@ const ENV = "edge";
 const DISCONNECT = `This disconnects ${ENV}. To reconnect you'll need access to that host (docker start rampart-agent).`;
 
 export default async function agents(run) {
-  const agentHost = process.env.E2E_AGENT_DOCKER_HOST;
-  const agentUrl = process.env.E2E_AGENT_URL;
-  if (!agentHost || !agentUrl) throw new Error("set E2E_AGENT_DOCKER_HOST and E2E_AGENT_URL (see the flow's header)");
+  const agentHost = run.opts.agentDockerHost;
+  const agentUrl = run.opts.agentUrl;
+  if (!agentHost || !agentUrl) throw new Error("no agent host: e2e/stack.sh up starts one unless E2E_AGENT=0");
   const dockerA = (...args) => execFileSync("docker", ["-H", agentHost, ...args], { encoding: "utf8" }).trim();
   const tmp = mkdtempSync(join(tmpdir(), "rampart-e2e-agent-"));
   /** A command the dialog shows, run as it is on the agent's host (only the env file's path changes). */

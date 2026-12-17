@@ -159,7 +159,7 @@ Everything Rampart keeps is in `/data`: the SQLite database, the generated auth 
 
 Rampart's agent connects another Docker host to Rampart. It runs on that host next to its Docker socket and dials out to Rampart over TLS. It never listens, so the host needs no open port, only a way to reach Rampart (port 9443, or your reverse proxy).
 
-1. In Rampart, open **Environments → Add → Agent**, name the host and enter the address it reaches Rampart at. Rampart shows an env file with its address, its TLS key pin, its identity and a one-time enrollment token. Save it on the host as `rampart-enroll.env`.
+1. In Rampart, open **Settings → Environments → Add → Agent** (or ⌘K, "Add an agent"), name the host and check the address it reaches Rampart at (Rampart suggests one). Rampart shows an env file with its address, its TLS key pin, its identity and a one-time enrollment token, and the commands below for the mode you pick. Save the file on the host as `rampart-enroll.env` (or download it).
 2. On that host, enroll, then delete the file:
 
    ```sh
@@ -180,11 +180,11 @@ Rampart's agent connects another Docker host to Rampart. It runs on that host ne
    docker run -d --name rampart-agent --restart=unless-stopped --read-only --cap-drop ALL --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges --memory 128m --cpus 0.5 -v /var/run/docker.sock:/var/run/docker.sock -v rampart-agent:/data -e RAMPART_AGENT_MODE=read-only lo119/rampart-agent:0.6
    ```
 
-The environment turns online in Rampart within seconds. `docker logs rampart-agent` (or `docker compose -f compose.agent.yml logs agent`) says what the agent is doing, and why when it can't connect.
+The dialog follows along: it says when the agent has enrolled, then when it connects, with its host name, version and mode. The environment turns online within seconds. `docker logs rampart-agent` (or `docker compose -f compose.agent.yml logs agent`) says what the agent is doing, and why when it can't connect.
 
 **The enrollment token** works once and expires after an hour. Pasted into a command line, it would still land in your shell history, so the env file keeps it out of it. The token is spent in a container that's removed right away, so it never stays in the agent's own configuration either, where `docker inspect` would show it. Enrolling creates the agent's key (`/data/agent-key`, mode 600, it never leaves the host), and the `rampart-agent` volume keeps the key and the enrollment. A new token enrolls the agent again, with a new key: run step 2 with it, then restart the agent.
 
-**Modes.** The agent enforces its mode itself, with an allow-list of Docker API calls. Rampart only shows the mode and disables what the agent would refuse.
+**Modes.** The agent enforces its mode itself, with an allow-list of Docker API calls. Rampart only shows the mode the agent reports and disables what the agent would refuse, saying why ("This agent is read-only"); if Rampart sent such a request anyway, the agent would refuse it.
 
 - `full` (default): Rampart can manage the host's containers, images, volumes, networks and stacks, and open terminals. **That is root-equivalent control of the host**: whoever controls Rampart controls it.
 - `read-only`: Rampart can list and inspect, read logs, events and stats, and export images to scan them. The agent refuses everything else (create, start, stop, exec, pull, prune, delete…), even if Rampart asks. Use it where you only need to watch.
@@ -200,7 +200,13 @@ docker exec -u 1000:1000 rampart-agent node /app/agent.mjs repin sha256/…   # 
 
 Behind a reverse proxy with a publicly trusted certificate, choose **System CAs** when adding the agent: the env file then says `RAMPART_CA=system` instead of a pin, and the identity key is still checked. The proxy must pass WebSockets through on `/ws/agent`.
 
-**Revoke and re-enroll.** Revoking an agent in Rampart drops its key and closes its tunnel at once. The agent logs it and retries every 10 minutes, in vain, until it's enrolled again with a new token. `docker exec -u 1000:1000 rampart-agent node /app/agent.mjs status` shows what it's enrolled with and whether it's connected. Its healthcheck is healthy only while it's connected.
+**In Rampart**, the environment's row in **Settings → Environments** opens the agent's page (or ⌘K, "Agent: <name>"): its status, mode, version, host name, the address it connects from, its key fingerprint, and Rampart's current TLS pin with the repin command.
+
+**The agent's own container** shows up in that environment's container list, marked as its agent. Stopping, restarting or killing it from Rampart disconnects the environment, and reconnecting then needs someone on that host (`docker start rampart-agent`), so Rampart asks first; removing it also takes the environment's name, typed. Both compose and the documented `docker run` name the container `rampart-agent`, so the `docker exec` and `docker start` commands here work for either.
+
+**Busy hosts.** Rampart keeps its requests through an agent under the tunnel's limits: posture checks on an agent's host send at most 8 Docker requests at a time (50 a second), so a host with hundreds of containers is evaluated a little more slowly instead of being refused.
+
+**Revoke and re-enroll.** Revoking an agent in Rampart (behind its name, typed) drops its key and closes its tunnel at once. The agent logs it and retries every 10 minutes, in vain, until it's enrolled again with a new token. `docker exec -u 1000:1000 rampart-agent node /app/agent.mjs status` shows what it's enrolled with and whether it's connected. Its healthcheck is healthy only while it's connected.
 
 Run the agent with the same minor version as Rampart (`0.6`); update it like Rampart, by pulling the tag again.
 

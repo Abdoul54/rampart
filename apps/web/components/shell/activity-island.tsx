@@ -5,7 +5,7 @@ import { MotionLayoutProvider } from "@rampart/ui/components/motion-provider";
 import { springIsland } from "@rampart/ui/lib/motion";
 import { cn } from "@rampart/ui/lib/utils";
 import { CheckIcon, Loader2Icon, SquareTerminalIcon, XIcon } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -23,16 +23,27 @@ import { type Activity, type ActivityState, useActivities } from "@/lib/activity
  * Layout animation (domMax, loaded lazily for this and the sidebar only).
  */
 
+/**
+ * A transform to animate, or none under prefers-reduced-motion (fades stay,
+ * movement goes). MotionConfig's reducedMotion="user" only skips transform
+ * values (x, y, scale…), not a `transform` string like these.
+ */
+function useMove() {
+  const reduce = useReducedMotion();
+  return (transform: string) => (reduce ? {} : { transform });
+}
+
 const JOB_STATE_LABEL: Record<string, string> = { running: "Running", succeeded: "Done", failed: "Failed", interrupted: "Interrupted" };
 
 function Glyph({ state, className }: { state: ActivityState; className?: string }) {
+  const move = useMove();
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       <m.span
         key={state}
-        initial={{ opacity: 0, transform: "scale(0.6)" }}
-        animate={{ opacity: 1, transform: "scale(1)" }}
-        exit={{ opacity: 0, transform: "scale(0.6)" }}
+        initial={{ opacity: 0, ...move("scale(0.6)") }}
+        animate={{ opacity: 1, ...move("scale(1)") }}
+        exit={{ opacity: 0, ...move("scale(0.6)") }}
         transition={springIsland}
         aria-hidden="true"
         className={cn("flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5", className)}
@@ -61,6 +72,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
   const params = useParams<{ envId?: string }>();
   const envId = params.envId ?? fallbackEnvId ?? null;
   const [open, setOpen] = useState(false);
+  const move = useMove();
   const { running, recent } = useActivities(envId, { hold: open });
   const items = [...recent, ...running];
   // The pill leads with what just happened (the "done" moment), else what is running.
@@ -121,9 +133,9 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
           <m.div
             key="island"
             // Grows out of the sidebar's bottom edge and leaves the same way.
-            initial={{ opacity: 0, transform: "translateY(8px) scale(0.92)" }}
-            animate={{ opacity: 1, transform: "translateY(0px) scale(1)" }}
-            exit={{ opacity: 0, transform: "translateY(8px) scale(0.92)" }}
+            initial={{ opacity: 0, ...move("translateY(8px) scale(0.92)") }}
+            animate={{ opacity: 1, ...move("translateY(0px) scale(1)") }}
+            exit={{ opacity: 0, ...move("translateY(8px) scale(0.92)") }}
             transition={springIsland}
             // z-40 here, not on the panel: this wrapper's transform makes it the
             // stacking context, and the panel overhangs the main area.
@@ -219,9 +231,9 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                         <AnimatePresence mode="popLayout" initial={false}>
                           <m.span
                             key={`${lead.key}:${lead.state}`}
-                            initial={{ opacity: 0, transform: "translateY(10px)" }}
-                            animate={{ opacity: 1, transform: "translateY(0px)" }}
-                            exit={{ opacity: 0, transform: "translateY(-10px)" }}
+                            initial={{ opacity: 0, ...move("translateY(10px)") }}
+                            animate={{ opacity: 1, ...move("translateY(0px)") }}
+                            exit={{ opacity: 0, ...move("translateY(-10px)") }}
                             transition={springIsland}
                             className="block truncate"
                           >

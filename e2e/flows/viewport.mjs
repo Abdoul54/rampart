@@ -9,6 +9,26 @@
 import { sleep, until } from "../lib.mjs";
 
 const IMAGE = "nginx:1.27-alpine";
+/**
+ * A deploy that lasts ~15 s whatever is cached: `compose up` waits for `warmup`
+ * to turn healthy before it starts `web` (depends_on: service_healthy), and
+ * warmup only does after its sleep. The Activity pill checks need a job running
+ * long enough to reload the page, open the panel and read it.
+ */
+const SLOW_STACK = `services:
+  warmup:
+    image: ${IMAGE}
+    command: ["sh", "-c", "sleep 15 && touch /tmp/ready && exec sleep 3600"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 1s
+      retries: 60
+  web:
+    image: ${IMAGE}
+    depends_on:
+      warmup:
+        condition: service_healthy
+`;
 
 /**
  * What's wrong with the page as laid out now: content cut off at the main
@@ -120,7 +140,7 @@ export default async function viewport(run) {
   run.docker("run", "-d", "-q", "--name", "risky", "--privileged", IMAGE);
   run.docker("volume", "create", "data");
   run.docker("network", "create", "backend");
-  const created = await api("POST", `/environments/${envId}/stacks`, { name: "shop", composeYaml: `services:\n  web:\n    image: ${IMAGE}\n` });
+  const created = await api("POST", `/environments/${envId}/stacks`, { name: "shop", composeYaml: SLOW_STACK });
   run.must(created.status === 201, "stack created");
   const stackId = created.body.stack.id;
   const userId = await run.addUser(admin, { name: "Viewer", email: "viewer@example.test", grants: [{ role: "viewer", environmentId: null }] });
@@ -238,6 +258,9 @@ export default async function viewport(run) {
   const counts = (await api("POST", `/environments/${envId}/stacks/${stackId}/check`)).body.result.gate.counts;
   const dep = await api("POST", `/environments/${envId}/stacks/${stackId}/deploy`, { acknowledgedFindings: counts.blocking + counts.warning });
   run.must(dep.status === 202, "stack deploy started");
+  // Started through the API, not this page: an idle page only polls stacks every 20 s,
+  // so load it again to see the job at once (then it polls every 2 s while it runs).
+  await phone.reload();
   const pill = phone.getByRole("button", { name: /^Activity: / });
   run.check(await until(() => pill.isVisible(), 30_000, 200), "island: a pill on the phone while a job runs");
   const pillBox = await pill.boundingBox();

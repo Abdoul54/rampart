@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # A throwaway stack for the browser e2e flows: a Docker daemon in a container
 # (docker:dind, label rampart.e2e=1), the API (tsx) and the web app (next dev),
-# on a fresh data directory. Nothing on the host's own Docker daemon is touched
-# except that one dind container.
+# on a fresh data directory, plus a second dind as a remote host for the agent
+# (the agents flow enrolls and runs the agent there, as Rampart's dialog says).
+# Nothing on the host's own Docker daemon is touched except those dind
+# containers and, once, building the agent image (rampart-agent:e2e).
+#
+# The agent dials Rampart's HTTPS port from a container on its dind, at
+# E2E_AGENT_URL (default https://host.docker.internal:<https port>: Docker
+# Desktop resolves it). Elsewhere, listen on every interface (E2E_API_HOST=0.0.0.0)
+# and set E2E_AGENT_URL=https://<this machine's LAN IP>:<https port>.
+# E2E_AGENT=0 leaves the agent host out; E2E_AGENT_IMAGE uses an image you built.
 #
 #   e2e/stack.sh up      start everything, print the URLs and the setup token
 #   e2e/stack.sh down    stop the API and web, remove the dind container and the data
@@ -14,7 +22,7 @@
 # State (data dir, logs, pids, the values run.mjs reads) lives in e2e/.stack/.
 #
 # Ports (127.0.0.1): E2E_API_PORT (default 3000), E2E_WEB_PORT (3001), E2E_DIND_PORT (23751),
-# E2E_HTTPS_PORT (default 0: none; agents need it, they only speak TLS).
+# E2E_HTTPS_PORT (23443; agents only speak TLS; 0: none), E2E_AGENT_DIND_PORT (23752).
 # Pulls inside dind are anonymous; on hosts whose credential helper fails, set
 # DOCKER_CONFIG to a folder with an empty config.json.
 set -euo pipefail
@@ -29,6 +37,15 @@ DIND_NAME=rampart-e2e-dind
 # renovate: image
 DIND_IMAGE=docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
 DOCKER_HOST_URL=tcp://127.0.0.1:$DIND_PORT
+AGENT=${E2E_AGENT:-1}
+HTTPS_PORT=${E2E_HTTPS_PORT:-23443}
+AGENT_DIND_PORT=${E2E_AGENT_DIND_PORT:-23752}
+AGENT_DIND_NAME=rampart-e2e-agent-dind
+AGENT_DOCKER_HOST=tcp://127.0.0.1:$AGENT_DIND_PORT
+AGENT_URL=${E2E_AGENT_URL:-https://host.docker.internal:$HTTPS_PORT}
+VERSION=$(node -p 'require(process.argv[1]).version' "$ROOT/apps/api/package.json")
+# The name Rampart's dialog gives the agent's image (the release's minor tag).
+AGENT_TAG=lo119/rampart-agent:${VERSION%.*}
 
 say() { printf '[e2e] %s\n' "$*"; }
 # Bounded: where a closed port drops the connection instead of refusing it, no answer means free.
@@ -59,7 +76,8 @@ stop() { # <name>
 start_api() {
   (
     cd "$ROOT/apps/api"
-    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$(cat "$STATE/data-dir")" RAMPART_HTTPS_PORT=${E2E_HTTPS_PORT:-0} \
+    [ -z "${E2E_API_HOST:-}" ] || export HOST=$E2E_API_HOST
+    NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$(cat "$STATE/data-dir")" RAMPART_HTTPS_PORT=$HTTPS_PORT \
       DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
       BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:$WEB_PORT,http://127.0.0.1:$WEB_PORT" \
       spawn api pnpm exec tsx src/index.ts
@@ -83,10 +101,26 @@ crash_api() {
 down() {
   stop api
   stop web
-  docker rm -f -v "$DIND_NAME" > /dev/null 2>&1 || true
+  docker rm -f -v "$DIND_NAME" "$AGENT_DIND_NAME" > /dev/null 2>&1 || true
   if [ -f "$STATE/data-dir" ]; then rm -rf "$(cat "$STATE/data-dir")"; fi
   rm -rf "$STATE"
-  say "stopped; dind container and data removed"
+  say "stopped; dind containers and data removed"
+}
+
+# The agent's remote host: a second dind with the agent image under the name Rampart's dialog shows.
+agent_host() {
+  local image=${E2E_AGENT_IMAGE:-rampart-agent:e2e}
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    [ -z "${E2E_AGENT_IMAGE:-}" ] || { echo "E2E_AGENT_IMAGE=$image isn't a local image" >&2; exit 1; }
+    say "building $image (docker/agent/Dockerfile, once)"
+    docker build -q -f "$ROOT/docker/agent/Dockerfile" -t "$image" "$ROOT" > /dev/null
+  fi
+  say "starting $AGENT_DIND_NAME on $AGENT_DOCKER_HOST (the agent's host), with $image as $AGENT_TAG"
+  docker run -d --privileged --name "$AGENT_DIND_NAME" --label rampart.e2e=1 -e DOCKER_TLS_CERTDIR= \
+    -p "127.0.0.1:$AGENT_DIND_PORT:2375" "$DIND_IMAGE" > /dev/null
+  wait_for 60 docker -H "$AGENT_DOCKER_HOST" info || { echo "the agent's dind didn't start" >&2; exit 1; }
+  docker save "$image" | docker -H "$AGENT_DOCKER_HOST" load -q > /dev/null
+  docker -H "$AGENT_DOCKER_HOST" tag "$image" "$AGENT_TAG"
 }
 
 up() {
@@ -94,7 +128,10 @@ up() {
     echo "e2e/.stack exists: run e2e/stack.sh down first (each flow needs a fresh stack)" >&2
     exit 1
   fi
-  for p in "$API_PORT" "$WEB_PORT" "$DIND_PORT"; do port_free "$p" || { echo "port $p is in use" >&2; exit 1; }; done
+  local ports=("$API_PORT" "$WEB_PORT" "$DIND_PORT")
+  [ "$HTTPS_PORT" = 0 ] || ports+=("$HTTPS_PORT")
+  [ "$AGENT" = 0 ] || ports+=("$AGENT_DIND_PORT")
+  for p in "${ports[@]}"; do port_free "$p" || { echo "port $p is in use" >&2; exit 1; }; done
   mkdir -p "$STATE"
   # Short, outside the repo: agents' unix sockets live in it (<data>/agents/<id>.sock, at most 100 characters).
   mktemp -d "${TMPDIR:-/tmp}/rampart-e2e.XXXXXX" > "$STATE/data-dir"
@@ -103,6 +140,7 @@ up() {
   docker run -d --privileged --name "$DIND_NAME" --label rampart.e2e=1 -e DOCKER_TLS_CERTDIR= \
     -p "127.0.0.1:$DIND_PORT:2375" "$DIND_IMAGE" > /dev/null
   wait_for 60 docker -H "$DOCKER_HOST_URL" info || { echo "dind didn't start" >&2; exit 1; }
+  [ "$AGENT" = 0 ] || agent_host
 
   say "starting the API on :$API_PORT and the web app on :$WEB_PORT"
   start_api
@@ -122,10 +160,14 @@ E2E_TOKEN=$token
 E2E_DOCKER_HOST=$DOCKER_HOST_URL
 E2E_DATA_DIR=$(cat "$STATE/data-dir")
 EOF
+  if [ "$AGENT" != 0 ]; then
+    printf 'E2E_AGENT_DOCKER_HOST=%s\nE2E_AGENT_URL=%s\n' "$AGENT_DOCKER_HOST" "$AGENT_URL" >> "$STATE/env"
+  fi
   say "ready"
   echo "  web (browse here)  http://localhost:$WEB_PORT"
   echo "  API                http://localhost:$API_PORT"
   echo "  Docker (dind)      $DOCKER_HOST_URL"
+  [ "$AGENT" = 0 ] || echo "  agent host (dind)  $AGENT_DOCKER_HOST, reaching Rampart at $AGENT_URL"
   echo "  data               $(cat "$STATE/data-dir")"
   echo "  setup token        $token"
   echo "  logs               $STATE/api.log, $STATE/web.log"
@@ -138,6 +180,7 @@ status() {
     if [ -f "$STATE/$n.pid" ] && kill -0 "$(cat "$STATE/$n.pid")" 2> /dev/null; then echo "$n: running"; else echo "$n: stopped"; fi
   done
   docker ps --filter "name=^$DIND_NAME\$" --format '{{.Names}}: {{.Status}}'
+  docker ps --filter "name=^$AGENT_DIND_NAME\$" --format '{{.Names}}: {{.Status}}'
 }
 
 case "${1:-}" in

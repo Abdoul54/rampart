@@ -69,6 +69,23 @@ Where Rampart only needs to watch a host (inventory, logs, stats, posture, image
 
 Either way, the agent never relays secrets, configs, swarm, plugins, builds or registry logins, and it logs every change it relays, so the host's owner can audit Rampart independently.
 
+Rampart's interface disables what a read-only agent would refuse, but that is only a convenience: the mode it shows is the agent's own report, and the agent's allow-list is what enforces it.
+
+### The agent's threat model
+
+What each party can do, and what stops them:
+
+| Who | Can | Can't |
+| --- | --- | --- |
+| Someone who sees the network between the agent and Rampart | See that they talk, and how much | Read or change the traffic, or pass for either side: TLS with Rampart's key pinned, and on every connection each side signs the other's fresh challenge with its own key |
+| Someone with an unused enrollment token | Enroll one agent, once, within the hour, as the environment it was made for | Use it again, or after a new token was made; it never appears in Rampart's database (only its SHA-256) or in the agent's configuration |
+| Someone with a copy of the agent's key (`/data/agent-key` on its host) | Connect as that agent until it's revoked. A connection from an address the agent hasn't used is audited and notified (`agent.new_address`) | Reach any other environment, or send requests to Rampart: in the tunnel Rampart asks and the agent answers, never the other way |
+| A compromised agent host | Show Rampart false containers, logs and images for that environment (Rampart treats them as untrusted input: an exported image is read only by Trivy, from a temporary folder), or hold its requests open | Get past the tunnel's caps on streams, message size and request rate, or send an export much past `SCAN_AGENT_MAX_MB`: Rampart stops reading it |
+| A compromised Rampart (or its admin) | In full mode, control every agent's host as root; in read-only mode, read its containers' details and logs | In read-only mode, change anything on the host; in either mode, read secrets, configs or registry logins through the agent |
+| Someone with Rampart's identity key and TLS key | Pass for Rampart to agents | Nothing once you rotate the identity (`rotate-identity`) and replace the certificate: every agent then refuses the old keys |
+
+Revoking an agent closes its tunnel at once, and Rampart refuses its key from then on. Enrolling it again takes a new token, and the agent makes a new key.
+
 ## Verifying what you run
 
 Every image is signed and has provenance and SBOM attestations. See [Verify the image](README.md#verify-the-image).
