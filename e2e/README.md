@@ -17,6 +17,8 @@ They are run by hand before a release or after UI work. **They are not part of C
 | `overview` | The Line in the header (counts match the posture, the length is the distance to 100, no reload needed when a critical appears), the score dial, the first-day trend and "What changed", the critical chip on a phone, and with two environments the fleet and a global page (summed counts, the worst one's line, named) |
 | `lists` | Rows stagger in on a list's first load and never again (a refetch, a filter or a new row just appears), a restarting container's dot pulses and a running one's doesn't, a container being stopped says "Stopping…" and goes straight to Exited (never back to Running), summary strips roll their numbers while rows don't, and the posture keeps its rows during a filter change |
 | `crash-recovery` | A deploy killed mid-pull: the API is SIGKILLed (`e2e/stack.sh crash-api`) and started again; meanwhile the page shows "Reconnecting to Rampart…" with no 5xx in the console, and the strip clears itself; the stack keeps the output saved up to then, marked interrupted, the audit row is closed, the log says where it stops, and a new deploy can start |
+| `bulk` | Selecting several containers (checkboxes, Shift, x, Ctrl+A, Escape, a filter dropping what it hides), then stop, start and remove in the background: the names and what is left alone in the dialog, the Activity pill, "Stopping…" on the row, a partial failure and its per-item results, the typed word, a container renamed behind the dialog's back, and the audit rows |
+| `bulk-lists` | The same for volumes, networks, images, findings (one reason for several) and users; a viewer without checkboxes; and a phone's select mode with the bar at the bottom |
 | `viewport` | A phone (390×844) and an upright tablet (768×1024), both touch: every page fits (nothing cut off at the panel's edge, no sideways scroll, no overlapping header items, controls and rows at least 44px), the sidebar sheet (focus kept inside, Escape, links close it), and the Activity pill during a deploy that lasts about 15 seconds whatever is cached |
 | `agents` | Settings → Environments → Add → Agent: the env file and the Compose / docker run commands, run as shown on a second Docker host, the live waiting state, the agent's details (version, remote address, key fingerprint, Rampart's TLS pin), ⌘K; stopping the agent's own container (its dedicated confirmation) and removing it (the environment's name); a read-only agent with every change disabled and the reason shown; revoke and re-enroll; the dialogs at 390px. Uses the stack's second Docker host (see below) |
 | `motion-tour` | Not a test so much as a recording: animations on, a Playwright video of the sidebar indicator and route transitions, the tab indicator, and the Activity island (a pull and a deploy at once, the panel with live output, Escape, the finished state, folding away). Saved as `e2e/.shots/motion-tour/motion-tour.webm`. If the stack's deploy fails, it prints the kept output |
@@ -44,7 +46,7 @@ fresh stack:
 
 ```sh
 pnpm e2e:stack up        # dind + API + web on a new data dir; prints the setup token
-pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, crash-recovery, viewport, agents, motion-tour
+pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, bulk, bulk-lists, crash-recovery, viewport, agents, motion-tour
 pnpm e2e:stack down      # stops everything, removes the dind containers and the data
 ```
 
@@ -93,7 +95,7 @@ the value from `e2e/.stack/env`:
 | `--token TOKEN`         | all                         | The setup token the API printed                                                |
 | `--setup-url URL`       | `setup`                     | The whole printed link, `https://host:9443/setup#token=…` (instead of `--token`) |
 | `--expect-banner yes\|no` | `setup`                   | Check the quick-try banner is shown (`yes`) or not (`no`)                      |
-| `--docker-host URL`     | `users-2fa`, `palette`, `policies` | The daemon Rampart manages, for seeding containers                      |
+| `--docker-host URL`     | `users-2fa`, `palette`, `policies`, `bulk`, `bulk-lists` | The daemon Rampart manages, for seeding containers                      |
 | `--data-dir DIR`        | `users-2fa`                 | Rampart's data dir: storage checks, ageing an admin's 2FA grace period, and the upgrade note |
 | `--out DIR`             | all                         | Screenshot folder (default `e2e/.shots/<flow>`)                                |
 | `--chromium PATH`       | all                         | Chromium executable (or `E2E_CHROMIUM`)                                        |
