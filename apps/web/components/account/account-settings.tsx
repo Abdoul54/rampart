@@ -8,13 +8,16 @@ import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { XIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { SessionsTable } from "@/components/users/sessions-table";
 import { ApiRequestError } from "@/lib/api/errors";
 import { authClient } from "@/lib/auth-client";
+import { dashboardKeys } from "@/lib/dashboard";
 import { type FieldErrors, toFieldErrors } from "@/lib/form";
+import { useNotice } from "@/lib/notices";
 import { useMe } from "@/lib/permissions";
 import { accountApi, mySessionsQuery, userKeys } from "@/lib/users";
 import { BackupCodes, TwoFactorSetup } from "./two-factor-setup";
@@ -137,10 +140,17 @@ function PasswordAction({ label, onSubmit, onCancel }: { label: string; onSubmit
 function TwoFactorSection() {
   const me = useMe();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useSearchParams();
   const [mode, setMode] = useState<"idle" | "setup" | "regenerate" | "disable">(params.get("enrol") === "1" && !me.twoFactor.enabled ? "setup" : "idle");
   const [codes, setCodes] = useState<string[] | null>(null);
   const { enabled, required, enrolBy } = me.twoFactor;
+  const note = useNotice("2fa_account");
+  // The page's own state, and the checklist's "Turn on two-factor".
+  function changed() {
+    router.refresh();
+    void queryClient.invalidateQueries({ queryKey: dashboardKeys.onboarding });
+  }
 
   if (mode === "setup") {
     return (
@@ -148,7 +158,7 @@ function TwoFactorSection() {
         <TwoFactorSetup
           onDone={() => {
             setMode("idle");
-            router.refresh();
+            changed();
           }}
           onCancel={() => setMode("idle")}
         />
@@ -161,11 +171,23 @@ function TwoFactorSection() {
         <p>On: you enter a code from your authenticator app when you log in.</p>
       ) : (
         <p>
-          Off.{" "}
+          Off: you log in with your password only.
           {required
-            ? `Required for admins${enrolBy ? `: set it up by ${new Date(enrolBy).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}.`
-            : "Optional for your role, and recommended."}
+            ? ` Two-factor authentication is required for your account${enrolBy ? `: set it up by ${new Date(enrolBy).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}.`
+            : null}
         </p>
+      )}
+      {note.open && (
+        <div className="flex max-w-xl items-start justify-between gap-4 rounded-md border border-border bg-group-header py-2 pr-2 pl-3 text-xs text-muted-foreground">
+          <p className="py-1">
+            <span className="text-foreground">Recommended.</span> With two-factor on, someone who gets your password still can&apos;t log in. Setting it up takes a
+            minute with any authenticator app.
+          </p>
+          <Button variant="ghost" size="xs" onClick={note.dismiss} aria-label="Dismiss the two-factor recommendation">
+            <XIcon data-icon="inline-start" />
+            Dismiss
+          </Button>
+        </div>
       )}
       {codes && <BackupCodes codes={codes} />}
       {mode === "regenerate" && (
@@ -187,9 +209,9 @@ function TwoFactorSection() {
           onCancel={() => setMode("idle")}
           onSubmit={async (password) => {
             const { error } = await authClient.twoFactor.disable({ password });
-            if (error) return error.status === 403 ? "Two-factor authentication is required for admins." : "That password isn't correct.";
+            if (error) return error.status === 403 ? "Two-factor authentication is required for your account." : "That password isn't correct.";
             setMode("idle");
-            router.refresh();
+            changed();
             return null;
           }}
         />

@@ -331,9 +331,9 @@ describe("first-run checklist", () => {
     const done = (o: { steps: { id: string; done: boolean }[] }) => Object.fromEntries(o.steps.map((s) => [s.id, s.done]));
 
     let admin = await checklist("admin");
-    expect(admin.steps.map((s: { id: string }) => s.id)).toEqual(["environment", "scan", "posture", "risk", "invite"]);
+    expect(admin.steps.map((s: { id: string }) => s.id)).toEqual(["environment", "scan", "posture", "risk", "invite", "two_factor"]);
     // Other accounts exist already, so "Invite a teammate" is done; only user admins see it.
-    expect(done(admin)).toEqual({ environment: true, scan: false, posture: false, risk: false, invite: true });
+    expect(done(admin)).toEqual({ environment: true, scan: false, posture: false, risk: false, invite: true, two_factor: false });
     expect((await checklist("op")).steps.map((s: { id: string }) => s.id)).not.toContain("invite");
     expect(admin).toMatchObject({ visible: true, complete: false, dismissed: false });
     expect(admin.steps.find((s: { id: string }) => s.id === "scan").href).toBe(`/env/${a.id}/vulnerabilities`);
@@ -353,6 +353,13 @@ describe("first-run checklist", () => {
     expect(done(await checklist("admin")).posture).toBe(true);
     expect(done(await checklist("viewer")).posture).toBe(false);
 
+    // Two-factor is a recommendation: anyone can dismiss that step on its own, and it stays gone.
+    const step = (o: { steps: { id: string }[] }) => o.steps.find((s) => s.id === "two_factor");
+    expect(step(await checklist("admin"))).toEqual({ id: "two_factor", done: false, href: "/settings/account?enrol=1", notice: "2fa_step" });
+    expect((await post("admin", "/me/notices/2fa_step/dismiss")).status).toBe(200);
+    expect(step(await checklist("admin"))).toBeUndefined();
+    expect(step(await checklist("viewer"))).toBeDefined();
+
     // A risk accepted: the last step, so the checklist is complete and hides.
     const finding = (await json(await get("viewer", `/environments/${a.id}/posture/findings`))).findings.find((f: { ruleId: string }) => f.ruleId === "RP-C001");
     const accepted = await post("admin", `/environments/${a.id}/posture/findings/${finding.id}/accept`, { reason: "Needs raw devices until the migration", days: 30 });
@@ -367,5 +374,17 @@ describe("first-run checklist", () => {
 
     expect(h.auditRows().filter((r) => r.action.startsWith("onboarding.")).map((r) => [r.action, r.metadata?.outcome ?? r.outcome])).toHaveLength(3);
     expect((await h.request(h.app, "/api/me/onboarding")).status).toBe(401);
+  });
+
+  it("two-factor: a step to finish, not a recommendation to dismiss, where it's required", async () => {
+    const { h, get, post } = await setup();
+    h.settings.update({ "security.require_2fa": "admins" }, null);
+    const step = async (who: string) => (await json(await get(who, "/me/onboarding"))).onboarding.steps.find((s: { id: string }) => s.id === "two_factor");
+    expect(await step("admin")).toEqual({ id: "two_factor", done: false, href: "/settings/account?enrol=1" });
+    expect(await step("op")).toMatchObject({ notice: "2fa_step" });
+    // Skipped before (or upgraded from 0.7): the banner says it, the checklist doesn't come back for it.
+    await post("op", "/me/notices/2fa_step/dismiss");
+    h.settings.update({ "security.require_2fa": "everyone" }, null);
+    expect(await step("op")).toBeUndefined();
   });
 });

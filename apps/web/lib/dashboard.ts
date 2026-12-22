@@ -90,6 +90,10 @@ export const ONBOARDING_LABEL: Record<
     hint: "Fix a finding, or accept it with a reason and an expiry.",
   },
   invite: { title: "Invite a teammate", hint: "Give someone else a role." },
+  two_factor: {
+    title: "Turn on two-factor",
+    hint: "A code from your phone when you log in, so a stolen password isn't enough.",
+  },
 };
 
 /**

@@ -1,6 +1,8 @@
 "use client";
 
+import type { UserNotice } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
+import { toast } from "@rampart/ui/components/toast";
 import { cn } from "@rampart/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, XIcon } from "lucide-react";
@@ -14,6 +16,7 @@ import {
   onboardingQuery,
 } from "@/lib/dashboard";
 import { useCan, useMe } from "@/lib/permissions";
+import { accountApi } from "@/lib/users";
 import { scannerStatusQuery, vulnerabilitiesQuery } from "@/lib/vulnerabilities";
 
 /**
@@ -55,6 +58,12 @@ export function OnboardingChecklist() {
   const dismiss = useMutation({
     mutationFn: onboardingApi.dismiss,
     onSuccess: (o) => queryClient.setQueryData(dashboardKeys.onboarding, o),
+  });
+  // A recommended step, dismissed on its own: it never comes back.
+  const skip = useMutation({
+    mutationFn: (notice: UserNotice) => accountApi.dismissNotice(notice),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: dashboardKeys.onboarding }),
+    onError: (e) => toast.add({ type: "error", title: "Couldn't skip the step", description: e.message }),
   });
   // Steps seen undone while this page is open: when one of them turns done,
   // its check pops in (motion.css, `.check-in`). Done on arrival: just shown.
@@ -128,19 +137,31 @@ export function OnboardingChecklist() {
           return (
             <li
               key={step.id}
-              className="border-b border-border last:border-b-0"
+              className="flex items-center border-b border-border last:border-b-0"
             >
               {href && !step.done ? (
                 <Link
                   href={href}
-                  className="flex h-10 touch:h-11 items-center gap-3 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none"
+                  className="flex h-10 touch:h-11 min-w-0 flex-1 items-center gap-3 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none"
                 >
                   {body}
                 </Link>
               ) : (
-                <div className="flex h-10 touch:h-11 items-center gap-3 px-4 text-sm">
+                <div className="flex h-10 touch:h-11 min-w-0 flex-1 items-center gap-3 px-4 text-sm">
                   {body}
                 </div>
+              )}
+              {step.notice && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="mr-4 text-muted-foreground"
+                  aria-label={`Skip: ${label.title}`}
+                  disabled={skip.isPending}
+                  onClick={() => step.notice && skip.mutate(step.notice)}
+                >
+                  Skip
+                </Button>
               )}
             </li>
           );

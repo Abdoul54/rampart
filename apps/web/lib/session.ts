@@ -38,7 +38,7 @@ export const getEnvironments = cache(async () => {
   const api = await serverApi();
   const res = await api.api.environments.$get();
   if ((res.status as number) === 401) return redirectToSignIn();
-  // Every role can read environments, so a 403 means an admin past the 2FA
+  // Every role can read environments, so a 403 means someone past the 2FA
   // grace period: the layout shows only enrolment, and pages rendered alongside
   // it get nothing.
   if ((res.status as number) === 403) return [];

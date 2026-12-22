@@ -1,6 +1,7 @@
 import { and, type Db, eq, schema } from "@rampart/db";
-import { changePasswordSchema } from "@rampart/shared";
+import { changePasswordSchema, NO_TWO_FACTOR, userNoticeSchema } from "@rampart/shared";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { Auth } from "../../lib/auth.ts";
 import type { AppEnv } from "../../lib/context.ts";
 import { errors } from "../../lib/errors.ts";
@@ -10,6 +11,7 @@ import { validate } from "../../lib/validate.ts";
 import { auditAction } from "../audit/middleware.ts";
 import { annotateAudit } from "../audit/service.ts";
 import type { UsersService } from "../users/service.ts";
+import type { UserNotices } from "./notices.ts";
 
 const me = (c: { get(key: "user"): { id: string } | null }) => {
   const user = c.get("user");
@@ -18,13 +20,14 @@ const me = (c: { get(key: "user"): { id: string } | null }) => {
 };
 
 /**
- * Self-service for every signed-in user: own sessions and password. Sessions
+ * Self-service for every signed-in user: own sessions, password and one-time notes. Sessions
  * stay reachable while blocked on 2FA enrolment (to sign out elsewhere).
  */
 export function accountRoutes(deps: {
   db: Db;
   auth: Auth;
   users: UsersService;
+  notices: UserNotices;
   passwordLimit?: { max: number; windowMs: number; now?: () => number };
   now?: () => Date;
 }) {
@@ -44,6 +47,13 @@ export function accountRoutes(deps: {
       annotateAudit(c, { targetType: "user", targetRef: userId, metadata: { sessionId: c.req.param("sessionId") } });
       deps.users.revokeSession(userId, c.req.param("sessionId"));
       return c.json({ revoked: 1 });
+    })
+    .post("/notices/:notice/dismiss", auditAction("account.notice_dismiss"), requireAuth(), validate("param", z.object({ notice: userNoticeSchema })), (c) => {
+      const userId = me(c);
+      const { notice } = c.req.valid("param");
+      annotateAudit(c, { targetType: "user", targetRef: userId, metadata: { notice } });
+      deps.notices.dismiss(userId, notice);
+      return c.json({ notices: deps.notices.open(userId, c.get("roles"), c.get("twoFactor") ?? NO_TWO_FACTOR) });
     })
     .post(
       "/password",

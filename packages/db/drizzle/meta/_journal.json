@@ -113,6 +113,13 @@
       "when": 1797192483277,
       "tag": "0015_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797978534942,
+      "tag": "0016_two_factor_optional",
+      "breakpoints": true
     }
   ]
 }

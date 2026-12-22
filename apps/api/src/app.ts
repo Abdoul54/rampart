@@ -45,6 +45,7 @@ import type { SnapshotService } from "./modules/dashboard/snapshots.ts";
 import { volumeRoutes } from "./modules/volumes/routes.ts";
 import type { VolumeService } from "./modules/volumes/service.ts";
 import type { StackService } from "./modules/stacks/service.ts";
+import type { UserNotices } from "./modules/account/notices.ts";
 import { accountRoutes } from "./modules/account/routes.ts";
 import { agentEnrollRoutes, agentEnvironmentRoutes } from "./modules/agents/routes.ts";
 import type { AgentService } from "./modules/agents/service.ts";
@@ -80,6 +81,8 @@ export interface AppDeps {
   settings: SettingsService;
   access: UserAccess;
   users: UsersService;
+  /** One-time notes per user (the 2FA recommendation, the 0.8 upgrade). */
+  notices: UserNotices;
   notifications: NotificationService;
   /** Agent environments: enrollment, the agents' keys, their tunnels. */
   agents: AgentService;
@@ -128,13 +131,14 @@ function buildApi(deps: AppDeps) {
     .basePath("/api")
     .route("/health", healthRoutes(deps))
     .route("/setup", setupRoutes(deps))
-    .route("/me", meRoutes({ dockerAccess: deps.dockerAccess ?? "proxy" }))
+    .route("/me", meRoutes({ dockerAccess: deps.dockerAccess ?? "proxy", notices: deps.notices }))
     .route(
       "/me",
       accountRoutes({
         db: deps.db,
         auth: deps.auth,
         users: deps.users,
+        notices: deps.notices,
         ...(deps.passwordLimit ? { passwordLimit: deps.passwordLimit } : {}),
         ...(deps.now ? { now: deps.now } : {}),
       }),

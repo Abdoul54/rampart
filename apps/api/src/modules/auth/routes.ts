@@ -1,9 +1,10 @@
-import { globalPermissions } from "@rampart/shared";
+import { globalPermissions, NO_TWO_FACTOR } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import { errors } from "../../lib/errors.ts";
 import { requireAuth } from "../../lib/rbac.ts";
 import { validate } from "../../lib/validate.ts";
+import type { UserNotices } from "../account/notices.ts";
 import { auditAction } from "../audit/middleware.ts";
 import { annotateAudit } from "../audit/service.ts";
 import { type Me, type SetupStatus, setupSchema } from "./schema.ts";
@@ -30,13 +31,14 @@ export function setupRoutes(deps: { setup: SetupService }) {
     });
 }
 
-export function meRoutes(deps: { dockerAccess: Me["dockerAccess"] }) {
+export function meRoutes(deps: { dockerAccess: Me["dockerAccess"]; notices: UserNotices }) {
   // Reachable while blocked on 2FA enrolment: the UI needs it to show the prompt.
   return new Hono<AppEnv>().get("/", requireAuth({ allowWithoutTwoFactor: true }), (c) => {
     const user = c.get("user");
     if (!user) throw errors.unauthorized();
     const roles = c.get("roles");
-    const twoFactor = c.get("twoFactor") ?? { enabled: false, required: false, enrolBy: null, blocked: false };
-    return c.json({ user, roles, permissions: globalPermissions(roles), twoFactor, dockerAccess: deps.dockerAccess } satisfies Me);
+    const twoFactor = c.get("twoFactor") ?? NO_TWO_FACTOR;
+    const notices = deps.notices.open(user.id, roles, twoFactor);
+    return c.json({ user, roles, permissions: globalPermissions(roles), twoFactor, notices, dockerAccess: deps.dockerAccess } satisfies Me);
   });
 }

@@ -16,8 +16,10 @@ import {
   type RoleAssignment,
   scoreTrend,
   TREND_COMPARE_DAYS,
+  type TwoFactorState,
   utcDay,
 } from "@rampart/shared";
+import type { UserNotices } from "../account/notices.ts";
 import { mapLimit } from "../containers/stats.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PostureEvaluator } from "../posture/evaluator.ts";
@@ -44,6 +46,7 @@ export class DashboardService {
   readonly #evaluator: PostureEvaluator;
   readonly #snapshots: SnapshotService;
   readonly #scanner: DashboardScanner;
+  readonly #notices: UserNotices;
   readonly #now: () => Date;
 
   constructor(deps: {
@@ -53,6 +56,7 @@ export class DashboardService {
     evaluator: PostureEvaluator;
     snapshots: SnapshotService;
     scanner: DashboardScanner;
+    notices: UserNotices;
     now?: () => Date;
   }) {
     this.#db = deps.db;
@@ -61,6 +65,7 @@ export class DashboardService {
     this.#evaluator = deps.evaluator;
     this.#snapshots = deps.snapshots;
     this.#scanner = deps.scanner;
+    this.#notices = deps.notices;
     this.#now = deps.now ?? (() => new Date());
   }
 
@@ -256,7 +261,7 @@ export class DashboardService {
 
   // ---------------------------------------------------------------- first-run checklist
 
-  onboarding(userId: string, roles: RoleAssignment[]): Onboarding {
+  onboarding(userId: string, roles: RoleAssignment[], twoFactor: TwoFactorState): Onboarding {
     const envs = this.#readable(roles);
     const ids = envs.map((e) => e.id);
     const first = envs[0]?.id ?? null;
@@ -306,6 +311,17 @@ export class DashboardService {
       // Done once anyone else has an account (invited or active).
       const others = this.#db.select({ id: schema.users.id }).from(schema.users).where(ne(schema.users.id, userId)).limit(1).get();
       steps.push({ id: "invite", done: Boolean(others), href: "/settings/users?invite=1" });
+    }
+    // A recommendation the user can dismiss alone, unless 2FA is required of
+    // them. Once dismissed it never comes back (nor a finished checklist with
+    // it): if 2FA is required later, the banner says so.
+    if (twoFactor.enabled || !this.#notices.dismissed(userId, "2fa_step")) {
+      steps.push({
+        id: "two_factor",
+        done: twoFactor.enabled,
+        href: "/settings/account?enrol=1",
+        ...(twoFactor.enabled || twoFactor.required ? {} : { notice: "2fa_step" }),
+      });
     }
     const complete = steps.every((s) => s.done);
     const dismissed = Boolean(state?.dismissedAt);

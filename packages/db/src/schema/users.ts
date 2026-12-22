@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { UserNotice } from "@rampart/shared";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { sessions, users } from "./auth.ts";
 
 export const USER_LINK_KINDS = ["invite", "password_reset"] as const;
@@ -37,6 +38,23 @@ export const sessionActivity = sqliteTable("session_activity", {
     .references(() => sessions.id, { onDelete: "cascade" }),
   lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+/**
+ * One-time notes per user (USER_NOTICES in @rampart/shared). A dismissed note
+ * keeps its row, so it never comes back, on any device.
+ */
+export const userNotices = sqliteTable(
+  "user_notices",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    notice: text("notice").$type<UserNotice>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    dismissedAt: integer("dismissed_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.notice] })],
+);
 
 /** Instance-wide settings, one JSON value per key (see SETTINGS in @rampart/shared). */
 export const appSettings = sqliteTable("app_settings", {

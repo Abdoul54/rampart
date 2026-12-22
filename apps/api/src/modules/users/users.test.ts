@@ -394,17 +394,46 @@ describe("sessions", () => {
 });
 
 describe("settings", () => {
-  it("admins toggle 'require 2FA for admins'; audited; turning it on restarts grace periods", async () => {
-    const { h, call, get, ids } = await setup({ admin: [{ role: "admin" }], op: [{ role: "operator" }] });
-    expect((await json(await get("admin", "/settings"))).settings).toEqual({ "security.require_2fa_admins": false });
-    expect((await call("op", "PATCH", "/settings", { "security.require_2fa_admins": true })).status).toBe(403);
-    h.db.update(schema.users).set({ twoFactorGraceUntil: new Date(0) }).where(eq(schema.users.id, ids.admin ?? "")).run();
-    const res = await call("admin", "PATCH", "/settings", { "security.require_2fa_admins": true });
-    expect(await json(res)).toEqual({ settings: { "security.require_2fa_admins": true } });
-    expect(h.db.select().from(schema.users).where(eq(schema.users.id, ids.admin ?? "")).get()?.twoFactorGraceUntil).toBeNull();
-    expect((await call("admin", "PATCH", "/settings", { unknown: true })).status).toBe(400);
-    const row = h.auditRows().find((r) => r.action === "settings.update" && r.outcome === "success");
-    expect(row?.metadata).toMatchObject({ changed: { "security.require_2fa_admins": { from: false, to: true } } });
+  const KEY = "security.require_2fa";
+
+  it("requiring 2FA is off by default; admins set it for admins or everyone; audited with before and after", async () => {
+    const { h, call, get } = await setup({ admin: [{ role: "admin" }], op: [{ role: "operator" }] });
+    expect((await json(await get("admin", "/settings"))).settings).toEqual({ [KEY]: "off" });
+    expect((await call("op", "PATCH", "/settings", { [KEY]: "admins" })).status).toBe(403);
+    expect(await json(await call("admin", "PATCH", "/settings", { [KEY]: "admins" }))).toEqual({ settings: { [KEY]: "admins" } });
+    expect(await json(await call("admin", "PATCH", "/settings", { [KEY]: "everyone" }))).toEqual({ settings: { [KEY]: "everyone" } });
+    for (const bad of [{ unknown: true }, { [KEY]: "sometimes" }, { [KEY]: true }, { "security.require_2fa_admins": true }]) {
+      expect((await call("admin", "PATCH", "/settings", bad)).status).toBe(400);
+    }
+    const rows = h.auditRows().filter((r) => r.action === "settings.update");
+    expect(rows.filter((r) => r.outcome === "success").map((r) => r.metadata?.changed)).toEqual([
+      { [KEY]: { from: "off", to: "admins" } },
+      { [KEY]: { from: "admins", to: "everyone" } },
+    ]);
+    expect(rows.filter((r) => r.outcome === "denied")).toHaveLength(1);
+  });
+
+  it("requiring it starts fresh grace periods, and widening it leaves the running ones alone", async () => {
+    const { h, call, ids } = await setup({ admin: [{ role: "admin" }], op: [{ role: "operator" }] });
+    const grace = (who: string) => h.db.select().from(schema.users).where(eq(schema.users.id, ids[who] ?? "")).get()?.twoFactorGraceUntil ?? null;
+    const setGrace = (who: string, at: number) => h.db.update(schema.users).set({ twoFactorGraceUntil: new Date(at) }).where(eq(schema.users.id, ids[who] ?? "")).run();
+    // Left over from an earlier requirement: must not block anyone on the spot.
+    setGrace("admin", 0);
+    setGrace("op", 0);
+    await call("admin", "PATCH", "/settings", { [KEY]: "admins" });
+    expect([grace("admin"), grace("op")]).toEqual([null, null]);
+
+    const running = h.clock.now + 60 * 60 * 1000;
+    setGrace("admin", running);
+    setGrace("op", 0);
+    await call("admin", "PATCH", "/settings", { [KEY]: "everyone" });
+    expect(grace("admin")?.getTime()).toBe(running);
+    expect(grace("op")).toBeNull();
+
+    setGrace("op", running);
+    await call("admin", "PATCH", "/settings", { [KEY]: "admins" });
+    expect(grace("admin")?.getTime()).toBe(running);
+    expect(grace("op")).toBeNull();
   });
 });
 

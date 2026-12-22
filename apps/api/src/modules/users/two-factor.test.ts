@@ -157,7 +157,7 @@ describe("sign-in with 2FA", () => {
 
 describe("require 2FA for admins", () => {
   it("grace period from first sight, then only enrolment is allowed; HTTP and sockets", async () => {
-    const { h, env, web, api, auth, enrol } = await setup({ require2fa: true });
+    const { h, env, web, api, auth, enrol } = await setup({ require2fa: "admins" });
     const server = await h.listen();
     stops.push(server.close);
     let cookie = (await h.login("admin@example.com")).cookie;
@@ -199,7 +199,7 @@ describe("require 2FA for admins", () => {
   });
 
   it("applies to scoped admins; existing admins start a grace period at their next request", async () => {
-    const { h, env, api } = await setup({ require2fa: true });
+    const { h, env, api } = await setup({ require2fa: "admins" });
     const scoped = await h.createUser("scoped@example.com", [{ role: "admin", environmentId: env.id }]);
     const cookie = (await h.login("scoped@example.com")).cookie;
     expect(h.db.select().from(schema.users).where(eq(schema.users.id, scoped.id)).get()?.twoFactorGraceUntil).toBeNull();
@@ -211,7 +211,7 @@ describe("require 2FA for admins", () => {
   });
 
   it("optional for everyone else: a viewer can enrol and turn it off again", async () => {
-    const { h, enrol, auth, api } = await setup({ require2fa: true });
+    const { h, enrol, auth, api } = await setup({ require2fa: "admins" });
     const { cookie } = await enrol((await h.login("viewer@example.com")).cookie);
     const off = await auth(cookie, "/two-factor/disable", { password: PASSWORD });
     expect(off.status).toBe(200);
@@ -219,7 +219,7 @@ describe("require 2FA for admins", () => {
   });
 
   it("losing admin restores access without 2FA; regaining it starts a fresh grace period", async () => {
-    const { h, admin, api } = await setup({ require2fa: true });
+    const { h, admin, api } = await setup({ require2fa: "admins" });
     await h.createUser("other@example.com", [{ role: "admin" }]);
     const cookie = (await h.login("admin@example.com")).cookie;
     await api(cookie, "/me");
@@ -229,6 +229,95 @@ describe("require 2FA for admins", () => {
     expect((await api(cookie, "/environments")).status).toBe(200);
     h.db.update(schema.userRoles).set({ roleId: "admin" }).where(eq(schema.userRoles.userId, admin.id)).run();
     expect((await json(await api(cookie, "/me"))).twoFactor).toMatchObject({ blocked: false, enrolBy: new Date(h.clock.now + TWO_FACTOR_GRACE_MS).toISOString() });
+  });
+});
+
+describe("2FA not required (the default)", () => {
+  it("a new install asks nobody to enrol: no requirement, no grace period, nothing blocked", async () => {
+    const { h, api, admin } = await setup();
+    const cookie = (await h.login("admin@example.com")).cookie;
+    expect((await json(await api(cookie, "/me"))).twoFactor).toEqual({ enabled: false, required: false, enrolBy: null, blocked: false });
+    h.clock.now += 10 * TWO_FACTOR_GRACE_MS;
+    expect((await json(await api(cookie, "/me"))).twoFactor.blocked).toBe(false);
+    expect(h.db.select().from(schema.users).where(eq(schema.users.id, admin.id)).get()?.twoFactorGraceUntil).toBeNull();
+  });
+});
+
+describe("require 2FA for everyone", () => {
+  it("applies whatever the role: grace period, then only enrolment; it can't be turned off", async () => {
+    const { h, env, api, auth, enrol, viewer, admin } = await setup({ require2fa: "everyone" });
+    const cookie = (await h.login("viewer@example.com")).cookie;
+    expect((await json(await api(cookie, "/me"))).twoFactor).toEqual({ enabled: false, required: true, enrolBy: new Date(h.clock.now + TWO_FACTOR_GRACE_MS).toISOString(), blocked: false });
+    const adminCookie = (await h.login("admin@example.com")).cookie;
+    expect((await json(await api(adminCookie, `/users/${viewer.id}`))).user.twoFactor).toMatchObject({ required: true, blocked: false });
+    expect((await json(await api(adminCookie, `/users/${admin.id}`))).user.twoFactor.required).toBe(true);
+
+    h.clock.now += TWO_FACTOR_GRACE_MS + 1;
+    const blocked = await api(cookie, `/environments/${env.id}/containers`);
+    expect(blocked.status).toBe(403);
+    expect((await json(blocked)).error.code).toBe("two_factor_required");
+    const enrolled = (await enrol(cookie)).cookie;
+    expect((await api(enrolled, `/environments/${env.id}/containers`)).status).toBe(200);
+    expect((await auth(enrolled, "/two-factor/disable", { password: PASSWORD })).status).toBe(403);
+  });
+});
+
+describe("one-time notices", () => {
+  const notices = async (api: Awaited<ReturnType<typeof setup>>["api"], cookie: string) => (await json(await api(cookie, "/me"))).notices as string[];
+
+  it("the account note shows until dismissed, per user, and never again; audited", async () => {
+    const { h, api, viewer } = await setup();
+    const cookie = (await h.login("viewer@example.com")).cookie;
+    const adminCookie = (await h.login("admin@example.com")).cookie;
+    expect(await notices(api, cookie)).toEqual(["2fa_account"]);
+    const res = await api(cookie, "/me/notices/2fa_account/dismiss", { method: "POST" });
+    expect(await json(res)).toEqual({ notices: [] });
+    // Kept on the server: a new sign-in (another browser) doesn't bring it back.
+    expect(await notices(api, (await h.login("viewer@example.com")).cookie)).toEqual([]);
+    expect(await notices(api, adminCookie)).toEqual(["2fa_account"]);
+    // Dismissing twice is harmless; unknown notices and signed-out requests are refused.
+    expect((await api(cookie, "/me/notices/2fa_account/dismiss", { method: "POST" })).status).toBe(200);
+    expect((await api(cookie, "/me/notices/nope/dismiss", { method: "POST" })).status).toBe(400);
+    expect((await h.request(h.app, "/api/me/notices/2fa_account/dismiss", { method: "POST" })).status).toBe(401);
+    expect(h.auditRows().find((r) => r.action === "account.notice_dismiss")).toMatchObject({ outcome: "success", userId: viewer.id, metadata: { notice: "2fa_account" } });
+  });
+
+  it("turning 2FA on retires the recommendations for good, even if it's turned off later", async () => {
+    const { h, api, auth, enrol } = await setup();
+    let { cookie } = await enrol((await h.login("viewer@example.com")).cookie);
+    expect(await notices(api, cookie)).toEqual([]);
+    const off = await auth(cookie, "/two-factor/disable", { password: PASSWORD });
+    cookie = mergeCookies(cookie, off);
+    expect((await json(await api(cookie, "/me"))).twoFactor.enabled).toBe(false);
+    expect(await notices(api, cookie)).toEqual([]);
+    const steps = (await json(await api(cookie, "/me/onboarding"))).onboarding.steps as { id: string }[];
+    expect(steps.map((s) => s.id)).not.toContain("two_factor");
+  });
+
+  it("where 2FA is required, the banner says so: no recommendation on top", async () => {
+    const { h, api } = await setup({ require2fa: "admins" });
+    expect(await notices(api, (await h.login("admin@example.com")).cookie)).toEqual([]);
+    expect(await notices(api, (await h.login("viewer@example.com")).cookie)).toEqual(["2fa_account"]);
+  });
+
+  it("the upgrade note shows to admins who can change the setting, until dismissed or until someone changes it", async () => {
+    const { h, env, api, admin, viewer } = await setup({ require2fa: "admins" });
+    const other = await h.createUser("other@example.com", [{ role: "admin" }]);
+    const scoped = await h.createUser("scoped@example.com", [{ role: "admin", environmentId: env.id }]);
+    // What the 0.8 migration leaves (viewer and scoped: demoted since).
+    for (const u of [admin, other, scoped, viewer]) {
+      h.db.insert(schema.userNotices).values({ userId: u.id, notice: "2fa_optional", createdAt: new Date(h.clock.now), dismissedAt: null }).run();
+    }
+    const cookies = { admin: (await h.login("admin@example.com")).cookie, other: (await h.login("other@example.com")).cookie };
+    expect(await notices(api, cookies.admin)).toEqual(["2fa_optional"]);
+    expect(await notices(api, (await h.login("scoped@example.com")).cookie)).toEqual([]);
+    expect(await notices(api, (await h.login("viewer@example.com")).cookie)).toEqual(["2fa_account"]);
+
+    await api(cookies.admin, "/me/notices/2fa_optional/dismiss", { method: "POST" });
+    expect(await notices(api, cookies.admin)).toEqual([]);
+    expect(await notices(api, cookies.other)).toEqual(["2fa_optional"]);
+    await api(cookies.admin, "/settings", { method: "PATCH", json: { "security.require_2fa": "everyone" } });
+    expect(await notices(api, cookies.other)).toEqual([]);
   });
 });
 

@@ -1,8 +1,8 @@
 "use client";
 
-import { grantsSummary, type Settings, type UserStatus, type UserSummary } from "@rampart/shared";
+import { grantsSummary, REQUIRE_2FA, type Require2fa, type Settings, type UserStatus, type UserSummary } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
-import { Checkbox } from "@rampart/ui/components/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
@@ -11,8 +11,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
+import { dashboardKeys } from "@/lib/dashboard";
 import { useCan } from "@/lib/permissions";
-import { STATUS_LABEL, settingsQuery, userApi, userKeys, usersQuery } from "@/lib/users";
+import { REQUIRE_2FA_LABEL, STATUS_LABEL, settingsQuery, userApi, userKeys, usersQuery } from "@/lib/users";
 import { InviteDialog } from "./invite-dialog";
 
 const GROUPS: { title: string; statuses: UserStatus[] }[] = [
@@ -31,16 +32,27 @@ export function StatusLabel({ status }: { status: UserStatus }) {
   );
 }
 
-function Require2fa({ initial }: { initial: Settings }) {
+const REQUIRE_2FA_ITEMS = REQUIRE_2FA.map((value) => ({ value, label: REQUIRE_2FA_LABEL[value] }));
+/** What the change means for people, said once it's saved. */
+const REQUIRE_2FA_SAVED: Record<Require2fa, string> = {
+  off: "Nobody has to use it. Anyone who turned it on keeps it.",
+  admins: "Admins without it have 72 hours to set it up.",
+  everyone: "Anyone without it has 72 hours to set it up.",
+};
+
+function Require2faSetting({ initial }: { initial: Settings }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { data: settings } = useQuery({ ...settingsQuery(), initialData: initial });
   const [pending, setPending] = useState(false);
-  const on = settings["security.require_2fa_admins"];
-  async function toggle(next: boolean) {
+  const current = settings["security.require_2fa"];
+  async function change(next: Require2fa) {
+    if (next === current) return;
     setPending(true);
     try {
-      queryClient.setQueryData(userKeys.settings, await userApi.updateSettings({ "security.require_2fa_admins": next }));
+      queryClient.setQueryData(userKeys.settings, await userApi.updateSettings({ "security.require_2fa": next }));
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.onboarding });
+      toast.add({ type: "success", title: `Require 2FA: ${REQUIRE_2FA_LABEL[next].toLowerCase()}`, description: REQUIRE_2FA_SAVED[next] });
       router.refresh();
     } catch (e) {
       toast.add({ type: "error", title: "Couldn't save the setting", description: e instanceof Error ? e.message : undefined });
@@ -49,10 +61,21 @@ function Require2fa({ initial }: { initial: Settings }) {
     }
   }
   return (
-    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Checkbox checked={on} disabled={pending} onCheckedChange={(v) => void toggle(v === true)} />
-      Require 2FA for admins
-    </label>
+    <div className="flex items-center gap-2">
+      <span id="require-2fa-label" className="text-xs text-muted-foreground">Require 2FA</span>
+      <Select items={REQUIRE_2FA_ITEMS} value={current} disabled={pending} onValueChange={(v) => void change(v as Require2fa)}>
+        <SelectTrigger size="sm" className="w-32" aria-labelledby="require-2fa-label">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {REQUIRE_2FA_ITEMS.map((i) => (
+            <SelectItem key={i.value} value={i.value}>
+              {i.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -88,7 +111,7 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
   return (
     <>
       <PageHeader title="Users">
-        {canManage && <Require2fa initial={settings} />}
+        {canManage && <Require2faSetting initial={settings} />}
         {canManage && (
           <Button size="sm" onClick={() => setInviting(true)} title="Invite (I)">
             <UserPlusIcon data-icon="inline-start" />
