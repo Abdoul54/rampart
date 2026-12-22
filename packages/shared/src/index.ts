@@ -1,6 +1,7 @@
 export * from "./agents.ts";
 export * from "./audit.ts";
 export * from "./auth.ts";
+export * from "./bulk.ts";
 export * from "./containers.ts";
 export * from "./dashboard.ts";
 export * from "./environments.ts";

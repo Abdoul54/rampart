@@ -26,6 +26,7 @@ import { JobRunner } from "./lib/jobs.ts";
 import { ImageService, recordInterruptedPulls } from "./modules/images/service.ts";
 import { NetworkService } from "./modules/networks/service.ts";
 import { VolumeService } from "./modules/volumes/service.ts";
+import { BulkService, recordInterruptedBulk } from "./modules/bulk/service.ts";
 import { ScannerService } from "./modules/scanner/service.ts";
 import { createDashboard } from "./modules/dashboard/wire.ts";
 import { createUserManagement } from "./modules/users/wire.ts";
@@ -155,6 +156,9 @@ const sockets = new SocketRegistry({ db });
 const { settings, access, users, notices } = createUserManagement({ db, auth, authEvents, sockets });
 users.startSweeper();
 
+// Bulk actions check the user's permission again before each item.
+const bulk = new BulkService({ db, environments, containers, images, volumes, networks, access });
+
 // Daily posture snapshots (written after the first evaluation of each UTC day), fleet, what changed, checklist.
 const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, notices });
 
@@ -200,7 +204,7 @@ const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "d
 if (dockerAccess === "direct-socket") {
   console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
 }
-const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, agents, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, notices, ui });
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, agents, setup, environments, monitor, containers, stacks, images, volumes, networks, bulk, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, notices, ui });
 monitor.start();
 sockets.start();
 notify.notifications.start();
@@ -243,9 +247,10 @@ const stopTlsWatch = tls
 
 // Shells left by a previous process (crash, restart): kill them, close their audit trail.
 void reapOrphanedExecSessions({ db, environments, clients });
-// Compose jobs and pulls cut short by a crash or restart: close their audit trail (and the jobs' saved output).
+// Compose jobs, pulls and bulk actions cut short by a crash or restart: close their audit trail (and the jobs' saved output).
 recordInterruptedJobs(db);
 recordInterruptedPulls(db);
+recordInterruptedBulk(db);
 
 const shutdown = createShutdown({
   servers: servers.map(({ server }) => server as import("node:http").Server),
@@ -260,7 +265,7 @@ const shutdown = createShutdown({
   },
   sockets,
   scanner,
-  jobs: [stacks.jobs, images.jobs],
+  jobs: [stacks.jobs, images.jobs, bulk.jobs],
   ui,
   db,
   exit: (code) => process.exit(code),

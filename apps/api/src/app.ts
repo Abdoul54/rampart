@@ -19,6 +19,8 @@ import { auditMiddleware } from "./modules/audit/middleware.ts";
 import { AuditService } from "./modules/audit/query.ts";
 import { auditRoutes } from "./modules/audit/routes.ts";
 import { meRoutes, setupRoutes } from "./modules/auth/routes.ts";
+import { bulkRoutes } from "./modules/bulk/routes.ts";
+import type { BulkService } from "./modules/bulk/service.ts";
 import { containerRoutes } from "./modules/containers/routes.ts";
 import type { ContainerService } from "./modules/containers/service.ts";
 import type { HealthMonitor } from "./modules/environments/health.ts";
@@ -72,6 +74,8 @@ export interface AppDeps {
   images: ImageService;
   volumes: VolumeService;
   networks: NetworkService;
+  /** Bulk start/stop/restart/remove: one background job per environment. */
+  bulk: BulkService;
   posture: PostureService;
   policies: PolicyService;
   scanner: ScannerService;
@@ -194,6 +198,7 @@ function buildApi(deps: AppDeps) {
     )
     .route("/environments/:envId/volumes", volumeRoutes({ volumes: deps.volumes }))
     .route("/environments/:envId/networks", networkRoutes({ networks: deps.networks }))
+    .route("/environments/:envId/bulk", bulkRoutes({ bulk: deps.bulk }))
     .route(
       "/environments/:envId/posture",
       postureRoutes({ posture: deps.posture, ...(deps.evaluateLimit ? { evaluateLimit: deps.evaluateLimit } : {}) }),

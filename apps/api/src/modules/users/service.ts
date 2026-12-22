@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, type Db, desc, eq, gt, inArray, isNull, lte, schema, sql } from "@rampart/db";
 import type { UserLinkKind, UserLinkRow } from "@rampart/db";
 import {
+  type BulkItem,
+  type BulkResult,
   type CreatedLink,
   effectivePermissions,
   type Grant,
@@ -24,6 +26,7 @@ import { AppError, errors } from "../../lib/errors.ts";
 import type { NotificationFact } from "../notifications/facts.ts";
 import type { SocketRegistry } from "../../lib/ws/registry.ts";
 import { writeAuditInTransaction } from "../audit/service.ts";
+import { type BulkActor, bulkNow } from "../bulk/items.ts";
 import type { UserAccess } from "./access.ts";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -459,6 +462,31 @@ export class UsersService {
     this.#sockets.revalidateUser(userId);
     this.notify({ type: "security.user_disabled", userId, actorId: actor.id || null });
     return result;
+  }
+
+  /**
+   * Disable several users, each as if on their own (last-admin protection,
+   * sessions, notification, audit row). Never the caller's own account.
+   */
+  disableMany(actor: BulkActor, items: BulkItem[], bulk: string): BulkResult {
+    return bulkNow(items, {
+      db: this.#db,
+      bulk,
+      action: "users.disable",
+      targetType: "user",
+      envId: null,
+      actor,
+      now: this.#now,
+      itemOf: (item) => item,
+      metadata: (item) => ({ email: item.name }),
+      each: ({ id, name }) => {
+        if (id === actor.id) return { skip: "Your own account", metadata: {} };
+        const user = this.#requireUser(id);
+        if (user.disabledAt) return { skip: "Already disabled", metadata: {} };
+        if (user.email !== name.trim().toLowerCase()) return { skip: `Now ${user.email}`, metadata: {} };
+        return { metadata: this.disable(actor, id, user.email) };
+      },
+    });
   }
 
   enable(userId: string): void {

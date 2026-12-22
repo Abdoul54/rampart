@@ -1,4 +1,5 @@
-import { acceptLinkSchema, confirmUserSchema, grantInputSchema, inviteUserSchema, linkTokenSchema, updateGrantSchema } from "@rampart/shared";
+import { randomUUID } from "node:crypto";
+import { acceptLinkSchema, bulkDisableUsersSchema, confirmUserSchema, grantInputSchema, inviteUserSchema, linkTokenSchema, updateGrantSchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";
@@ -30,6 +31,14 @@ export function userRoutes(deps: { users: UsersService }) {
         metadata: { email: user.email, grants: input.grants, expiresAt: link.expiresAt },
       });
       return c.json({ user, link }, 201);
+    })
+    .post("/bulk-disable", auditAction("users.bulk_disable"), requirePermission("users:manage"), validate("json", bulkDisableUsersSchema), (c) => {
+      const { items } = c.req.valid("json");
+      const bulk = randomUUID();
+      annotateAudit(c, { metadata: { bulk, total: items.length } });
+      const result = users.disableMany({ ...actorOf(c), name: c.get("user")?.name ?? null, ip: c.get("clientIp") }, items, bulk);
+      annotateAudit(c, { metadata: result.counts });
+      return c.json({ result });
     })
     .get("/:id", requirePermission("users:read"), (c) => c.json({ user: users.get(c.req.param("id")) }))
     .post("/:id/links", auditAction("users.link_create"), requirePermission("users:manage"), (c) => {

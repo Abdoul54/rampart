@@ -508,3 +508,60 @@ const opened = <T extends { status: number }>(r: T) => {
   if (r.status !== 101) throw new Error(`expected an open socket, got ${r.status}`);
   return r as Extract<T, { status: 101 }> & { ws: import("ws").WebSocket; closed: Promise<{ code: number; reason: string }> };
 };
+
+describe("disabling several users at once", () => {
+  const people: Record<string, Grant[]> = { admin: [{ role: "admin" }], op: [{ role: "operator" }], viewer: [{ role: "viewer" }] };
+  const pick = (ids: Record<string, string>, ...names: string[]) => names.map((n) => ({ id: ids[n] ?? "", name: `${n}@example.com` }));
+
+  it("needs the word typed; then each is disabled, signed out and audited on their own", async () => {
+    const { h, ids, get, post } = await setup(people);
+    const items = pick(ids, "op", "viewer");
+    for (const confirm of [undefined, "", "remove", "op@example.com"]) {
+      expect((await post("admin", "/users/bulk-disable", { items, confirm })).status, String(confirm)).toBe(400);
+    }
+    expect((await get("op", "/me")).status).toBe(200);
+
+    const res = await post("admin", "/users/bulk-disable", { items, confirm: "disable" });
+    expect(res.status).toBe(200);
+    expect((await json(res)).result).toEqual({
+      counts: { done: 2, skipped: 0, failed: 0 },
+      results: [
+        { id: ids.op, name: "op@example.com", status: "done", reason: null },
+        { id: ids.viewer, name: "viewer@example.com", status: "done", reason: null },
+      ],
+    });
+    for (const who of ["op", "viewer"]) expect((await get(who, "/me")).status).toBe(401);
+    const rows = h.auditRows().filter((r) => r.outcome === "success" && r.action.includes("disable"));
+    expect(rows.map((r) => [r.action, r.targetRef])).toEqual([["users.disable", ids.op], ["users.disable", ids.viewer], ["users.bulk_disable", null]]);
+    expect(rows[0]).toMatchObject({ userId: ids.admin, targetType: "user", metadata: { email: "op@example.com", sessionsRevoked: 1, bulk: rows[2]?.metadata.bulk } });
+    expect(rows[2]?.metadata).toMatchObject({ total: 2, done: 2, skipped: 0, failed: 0 });
+  });
+
+  it("skips your own account, whoever is disabled already, unknown, or changed since", async () => {
+    const { h, ids, get, post } = await setup({ ...people, late: [{ role: "viewer" }] });
+    h.users.disable({ id: ids.admin ?? "" }, ids.op ?? "", "op@example.com");
+    const { result } = await json(
+      await post("admin", "/users/bulk-disable", {
+        items: [...pick(ids, "admin", "op"), { id: "nobody", name: "nobody@example.com" }, { id: ids.viewer, name: "old@example.com" }, ...pick(ids, "late")],
+        confirm: "disable",
+      }),
+    );
+    expect(result.results.map((r: any) => [r.status, r.reason])).toEqual([
+      ["skipped", "Your own account"],
+      ["skipped", "Already disabled"],
+      ["skipped", "No longer there"],
+      ["skipped", "Now viewer@example.com"],
+      ["done", null],
+    ]);
+    expect((await get("admin", "/me")).status).toBe(200);
+    expect((await get("viewer", "/me")).status).toBe(200);
+  });
+
+  it("is for global admins", async () => {
+    const { ids, get, post } = await setup({ ...people, scoped: [{ role: "admin", env: "a" }] });
+    for (const who of ["op", "viewer", "scoped"]) {
+      expect((await post(who, "/users/bulk-disable", { items: pick(ids, "viewer"), confirm: "disable" })).status, who).toBe(403);
+    }
+    expect((await get("viewer", "/me")).status).toBe(200);
+  });
+});

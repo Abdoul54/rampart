@@ -41,6 +41,8 @@ import { PostureEvaluator } from "../modules/posture/evaluator.ts";
 import { PostureService } from "../modules/posture/service.ts";
 import { PolicyService } from "../modules/policies/service.ts";
 import { VolumeService } from "../modules/volumes/service.ts";
+import { BulkService } from "../modules/bulk/service.ts";
+import type { PacerOptions } from "../lib/pacer.ts";
 import { createAuthEvents } from "../lib/auth.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import type { OutboundRequest, OutboundResponse } from "../lib/outbound/http.ts";
@@ -215,6 +217,10 @@ export class FakeEngine {
   readonly calls: { id: string; op: string; opts?: unknown }[] = [];
   readonly failNext = new Map<string, DockerError>();
   statsGate: (() => Promise<void>) | null = null;
+  /** Holds a lifecycle call (start, stop, remove…) until it resolves. */
+  opGate: ((name: string, op: string) => Promise<void>) | null = null;
+  opsInFlight = 0;
+  opsMaxInFlight = 0;
   statsInFlight = 0;
   statsMaxInFlight = 0;
   statsCalls = 0;
@@ -356,9 +362,18 @@ export class FakeEngine {
         const op = async (name: string, opts?: unknown) => {
           const entry = this.#find(ref);
           this.calls.push({ id: entry.spec.id, op: name, ...(opts !== undefined ? { opts } : {}) });
-          const fail = this.failNext.get(name);
-          if (fail) {
-            this.failNext.delete(name);
+          this.opsInFlight++;
+          this.opsMaxInFlight = Math.max(this.opsMaxInFlight, this.opsInFlight);
+          try {
+            if (this.opGate) await this.opGate(entry.spec.name, name);
+          } finally {
+            this.opsInFlight--;
+          }
+          // One container's failure (`stop:web`), or the next call's, whichever container it is.
+          for (const key of [`${name}:${entry.spec.name}`, name]) {
+            const fail = this.failNext.get(key);
+            if (!fail) continue;
+            this.failNext.delete(key);
             throw fail;
           }
           return entry;
@@ -540,6 +555,8 @@ export function createHarness(
     agentConnectLimit?: { max: number; windowMs: number };
     /** How often open agent tunnels are re-checked. */
     agentRevalidateMs?: number;
+    /** How fast a bulk action goes on an agent environment. */
+    bulkAgentPace?: PacerOptions;
     /** Real dockerode clients (the *.docker.test.ts suites), instead of FakeDocker. */
     realDocker?: boolean;
     /** The real `docker compose` runner, instead of FakeComposeRunner. */
@@ -624,6 +641,17 @@ export function createHarness(
   images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
   const sockets = new SocketRegistry({ db, now: () => new Date(clock.now) });
   const { settings, access, users, notices } = createUserManagement({ db, auth, authEvents, sockets, now: () => new Date(clock.now) });
+  const bulk = new BulkService({
+    db,
+    environments,
+    containers,
+    images,
+    volumes,
+    networks,
+    access,
+    ...(opts.bulkAgentPace ? { agentPace: opts.bulkAgentPace } : {}),
+    now: () => new Date(clock.now),
+  });
   const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, notices, now: () => new Date(clock.now) });
   if (opts.require2fa) settings.update({ "security.require_2fa": opts.require2fa }, null);
   // Fake DNS for the outbound guard: host -> addresses (unknown names don't resolve).
@@ -683,6 +711,7 @@ export function createHarness(
     images,
     volumes,
     networks,
+    bulk,
     posture,
     policies,
     scanner,
@@ -869,6 +898,7 @@ export function createHarness(
     images,
     volumes,
     networks,
+    bulk,
     evaluator,
     posture,
     policies,
