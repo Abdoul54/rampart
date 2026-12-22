@@ -151,12 +151,12 @@ scanner.onFindingsChanged = (envIds) => {
 };
 images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
 
-// Daily posture snapshots (written after the first evaluation of each UTC day), fleet, what changed, checklist.
-const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner });
-
 const sockets = new SocketRegistry({ db });
-const { settings, access, users } = createUserManagement({ db, auth, sockets });
+const { settings, access, users, notices } = createUserManagement({ db, auth, authEvents, sockets });
 users.startSweeper();
+
+// Daily posture snapshots (written after the first evaluation of each UTC day), fleet, what changed, checklist.
+const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, notices });
 
 // Notifications: channels, the outbound (SSRF) guard, and every event source.
 const notify = createNotifications({
@@ -200,7 +200,7 @@ const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "d
 if (dockerAccess === "direct-socket") {
   console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
 }
-const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, agents, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, agents, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, notices, ui });
 monitor.start();
 sockets.start();
 notify.notifications.start();

@@ -41,20 +41,22 @@ export interface AuthOptions {
 }
 
 /**
- * What the sign-in flow reports, for security notifications. The object is
- * created before the notification service exists and filled in later.
+ * What the sign-in flow reports, for security notifications and one-time
+ * notes. The object is created before their services exist and filled in later.
  */
 export interface AuthEvents {
   /** A failed email sign-in: wrong password, unknown or disabled account. */
   signInFailed: (info: { email: string | null; ip: string | null }) => void;
   /** A wrong two-factor code (five in a row lock the account's 2FA for 15 minutes). */
   twoFactorFailed: () => void;
+  /** A user confirmed their enrolment: two-factor is on. */
+  twoFactorEnabled: (info: { userId: string }) => void;
   /** A request Better Auth's rate limiter refused. */
   rateLimited: (info: { path: string; ip: string | null }) => void;
 }
 
 export function createAuthEvents(): AuthEvents {
-  return { signInFailed: () => {}, twoFactorFailed: () => {}, rateLimited: () => {} };
+  return { signInFailed: () => {}, twoFactorFailed: () => {}, twoFactorEnabled: () => {}, rateLimited: () => {} };
 }
 
 export function createAuth(opts: AuthOptions) {
@@ -205,7 +207,7 @@ export function createAuth(opts: AuthOptions) {
           if (c?.get("twoFactor")?.required) {
             // Thrown before the endpoint runs, so the after-hook won't name it.
             annotateCurrentRequest({ action: "account.2fa_disable", metadata: { reason: "TWO_FACTOR_REQUIRED" } });
-            throw new APIError("FORBIDDEN", { message: "Two-factor authentication is required for admins", code: "TWO_FACTOR_REQUIRED" });
+            throw new APIError("FORBIDDEN", { message: "Two-factor authentication is required for your account", code: "TWO_FACTOR_REQUIRED" });
           }
         }
         if (TWO_FACTOR_VERIFY_PATHS.has(ctx.path)) {
@@ -253,6 +255,7 @@ export function createAuth(opts: AuthOptions) {
           const signedIn = c?.get("user");
           if (signedIn && method === "totp" && !c?.get("twoFactor")?.enabled) {
             // Confirming a new enrolment with a first code.
+            if (!failed) opts.events?.twoFactorEnabled({ userId: signedIn.id });
             annotateCurrentRequest({ action: "account.2fa_enrol", targetType: "user", targetRef: signedIn.id, metadata: reason ? { reason } : {} });
           } else {
             const userId = signedIn?.id ?? (failed ? null : (ctx.context.newSession?.user.id ?? null));

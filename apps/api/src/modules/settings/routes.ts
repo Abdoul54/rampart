@@ -9,7 +9,7 @@ import type { SettingsService } from "./service.ts";
 
 /** The keys this route manages (notifications.* have their own route, under notifications:manage). */
 function publicSettings(all: Settings) {
-  return { "security.require_2fa_admins": all["security.require_2fa_admins"] };
+  return { "security.require_2fa": all["security.require_2fa"] };
 }
 
 /** Instance settings: read with users:read, changed with users:manage (admins). */

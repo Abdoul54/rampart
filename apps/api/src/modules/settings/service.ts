@@ -10,8 +10,8 @@ export class SettingsService {
   readonly #db: Db;
   readonly #now: () => Date;
   #cache: Settings | null = null;
-  /** Called with the keys that changed (e.g. to restart 2FA grace periods). */
-  onChange: (changed: SettingKey[]) => void = () => {};
+  /** Called with the keys that changed and the settings before (e.g. to restart 2FA grace periods). */
+  onChange: (changed: SettingKey[], before: Settings) => void = () => {};
 
   constructor(deps: { db: Db; now?: () => Date }) {
     this.#db = deps.db;
@@ -48,7 +48,7 @@ export class SettingsService {
         .run();
     }
     this.#cache = null;
-    if (changed.length) this.onChange(changed);
+    if (changed.length) this.onChange(changed, before);
     return changed;
   }
 

@@ -520,8 +520,8 @@ export function createHarness(
     scanLimit?: { max: number; windowMs: number };
     linkLimit?: { max: number; windowMs: number };
     passwordLimit?: { max: number; windowMs: number };
-    /** "Require 2FA for admins" (on by default in production; off here unless a test is about it). */
-    require2fa?: boolean;
+    /** Who must use 2FA (nobody by default, as on a new install). */
+    require2fa?: "admins" | "everyone";
     /** No BETTER_AUTH_URL: each request's own origin is trusted (the 0.2 default in production). */
     sameOrigin?: boolean;
     /** __Secure- cookies, as in production. */
@@ -622,10 +622,10 @@ export function createHarness(
   stacks.imageFacts = (envId, items) => scanner.imageFacts(envId, items, { markSeen: false });
   posture.policyFor = (envId, project) => policies.policyForProject(envId, project);
   images.onPulled = (envId, imageId, ref, actor) => scanner.onPulled(envId, imageId, ref, actor);
-  const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, now: () => new Date(clock.now) });
   const sockets = new SocketRegistry({ db, now: () => new Date(clock.now) });
-  const { settings, access, users } = createUserManagement({ db, auth, sockets, now: () => new Date(clock.now) });
-  if (!opts.require2fa) settings.update({ "security.require_2fa_admins": false }, null);
+  const { settings, access, users, notices } = createUserManagement({ db, auth, authEvents, sockets, now: () => new Date(clock.now) });
+  const { snapshots, dashboard } = createDashboard({ db, environments, posture, evaluator, scanner, notices, now: () => new Date(clock.now) });
+  if (opts.require2fa) settings.update({ "security.require_2fa": opts.require2fa }, null);
   // Fake DNS for the outbound guard: host -> addresses (unknown names don't resolve).
   const dns = new Map<string, string[]>();
   const outbound = new FakeOutbound();
@@ -696,6 +696,7 @@ export function createHarness(
     settings,
     access,
     users,
+    notices,
     authEvents,
     notifications: notify.notifications,
     agents: agentsWiring.agents,

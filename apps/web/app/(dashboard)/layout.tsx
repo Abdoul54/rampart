@@ -6,7 +6,7 @@ import { MobileNavProvider } from "@/components/shell/mobile-nav";
 import { RouteTransition } from "@/components/shell/route-transition";
 import { SessionWatch } from "@/components/shell/session-watch";
 import { Sidebar } from "@/components/shell/sidebar";
-import { TwoFactorBanner, TwoFactorRequired } from "@/components/shell/two-factor-gate";
+import { TwoFactorBanner, TwoFactorOptionalNote, TwoFactorRequired } from "@/components/shell/two-factor-gate";
 import { getEnvironments, getMe, redirectToSignIn } from "@/lib/session";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -32,6 +32,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
             <ReconnectingStrip />
             <QuickTryBanner />
             <TwoFactorBanner />
+            <TwoFactorOptionalNote />
             <PausedChannelsBanner />
             <RouteTransition>{children}</RouteTransition>
           </main>

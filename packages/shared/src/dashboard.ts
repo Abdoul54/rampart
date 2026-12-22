@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { EnvironmentStatus, EnvironmentType } from "./environments.ts";
+import type { UserNotice } from "./notices.ts";
 import type { Actor, FindingSeverity, Grade, SeverityCounts } from "./posture.ts";
 
 /** Snapshots older than this are deleted. */
@@ -130,7 +131,7 @@ export interface EnvironmentChanges {
   containers: ContainerChanges | null;
 }
 
-export const ONBOARDING_STEPS = ["environment", "scan", "posture", "risk", "invite"] as const;
+export const ONBOARDING_STEPS = ["environment", "scan", "posture", "risk", "invite", "two_factor"] as const;
 export type OnboardingStepId = (typeof ONBOARDING_STEPS)[number];
 
 export interface OnboardingStep {
@@ -138,6 +139,8 @@ export interface OnboardingStep {
   done: boolean;
   /** Where to go to do it (null: nothing the user can open). */
   href: string | null;
+  /** A recommendation: the user can dismiss this step alone, by dismissing this notice. */
+  notice?: UserNotice;
 }
 
 export interface Onboarding {

@@ -4,9 +4,11 @@ import type {
   InviteUserInput,
   LinkPreview,
   Role,
+  Require2fa,
   SessionView,
   Settings,
   UserDetail,
+  UserNotice,
   UserStatus,
   UserSummary,
 } from "@rampart/shared";
@@ -80,12 +82,15 @@ export const accountApi = {
     unwrap(await api.api.me.password.$post({ json: { currentPassword, newPassword } })),
   revokeSession: async (sessionId: string) => unwrap(await api.api.me.sessions[":sessionId"].$delete({ param: { sessionId } })),
   revokeOtherSessions: async () => unwrap(await api.api.me.sessions.$delete()),
+  dismissNotice: async (notice: UserNotice) => unwrap(await api.api.me.notices[":notice"].dismiss.$post({ param: { notice } })),
 };
 
 export const linkApi = {
   preview: async (token: string): Promise<LinkPreview> => (await unwrap(await api.api.links.preview.$post({ json: { token } }))).link as LinkPreview,
   accept: async (token: string, password: string) => unwrap(await api.api.links.accept.$post({ json: { token, password } })),
 };
+
+export const REQUIRE_2FA_LABEL: Record<Require2fa, string> = { off: "Off", admins: "Admins only", everyone: "Everyone" };
 
 export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", operator: "Operator", viewer: "Viewer" };
 

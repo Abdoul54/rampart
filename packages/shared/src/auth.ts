@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { userNoticeSchema } from "./notices.ts";
 import { roleAssignmentSchema } from "./rbac.ts";
 
 export const PASSWORD_MIN_LENGTH = 12;
@@ -52,6 +53,8 @@ export const meSchema = z.object({
     enrolBy: z.string().nullable(),
     blocked: z.boolean(),
   }),
+  /** One-time notes to show this user (the checklist carries its own). */
+  notices: z.array(userNoticeSchema),
   /**
    * How this Rampart reaches Docker. `direct-socket`: it runs in a container
    * with the Docker socket mounted, the quick-try `docker run` (no socket

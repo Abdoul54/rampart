@@ -4,6 +4,20 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Upgrading from 0.7
+
+- **Two-factor authentication stays required for admins if it was.** Until now that was the default, and requiring it is now a choice. The migration saves "Admins only" on every install that hadn't turned it off, so an upgrade never loosens it. Global admins see a note about it once.
+- The setting `security.require_2fa_admins` (`true` / `false`) in `/api/settings` is now `security.require_2fa` (`off` / `admins` / `everyone`). Update scripts that set it: the old name is refused.
+
+### Added
+
+- **Require 2FA** on the Users page has three choices: **Off**, **Admins only** and **Everyone**. Whoever it applies to gets 72 hours to set it up, as before, and switching from Admins only to Everyone doesn't restart the time admins already have. Every change is in the audit log with the values before and after.
+- "Turn on two-factor" on the getting-started checklist, and a note on the account page. Each user can dismiss them separately. Once dismissed, or once 2FA is on, they don't come back, on any device.
+
+### Changed
+
+- **New installs no longer require 2FA for admins:** no banner, and nobody is blocked for not having it.
+
 ## 0.7.1 (2026-12-22)
 
 The images now have a `latest` tag.

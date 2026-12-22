@@ -1,4 +1,4 @@
-import { trendQuerySchema } from "@rampart/shared";
+import { NO_TWO_FACTOR, trendQuerySchema } from "@rampart/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";
@@ -37,14 +37,15 @@ export function environmentDashboardRoutes(deps: { dashboard: DashboardService; 
 /** Mounted at /api/me/onboarding: the signed-in user's first-run checklist. */
 export function onboardingRoutes(deps: { dashboard: DashboardService }) {
   const userId = (c: Context<AppEnv>) => c.get("user")?.id ?? "";
+  const mine = (c: Context<AppEnv>) => ({ onboarding: deps.dashboard.onboarding(userId(c), c.get("roles"), c.get("twoFactor") ?? NO_TWO_FACTOR) });
   return new Hono<AppEnv>()
-    .get("/", requireAuth(), (c) => c.json({ onboarding: deps.dashboard.onboarding(userId(c), c.get("roles")) }))
+    .get("/", requireAuth(), (c) => c.json(mine(c)))
     .post("/posture-viewed", auditAction("onboarding.posture_viewed"), requireAuth(), (c) => {
       deps.dashboard.markPostureViewed(userId(c));
-      return c.json({ onboarding: deps.dashboard.onboarding(userId(c), c.get("roles")) });
+      return c.json(mine(c));
     })
     .post("/dismiss", auditAction("onboarding.dismiss"), requireAuth(), (c) => {
       deps.dashboard.dismiss(userId(c));
-      return c.json({ onboarding: deps.dashboard.onboarding(userId(c), c.get("roles")) });
+      return c.json(mine(c));
     });
 }

@@ -1,4 +1,5 @@
 import type { Db } from "@rampart/db";
+import type { UserNotices } from "../account/notices.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PostureEvaluator } from "../posture/evaluator.ts";
 import type { PostureService } from "../posture/service.ts";
@@ -13,6 +14,7 @@ export function createDashboard(deps: {
   posture: PostureService;
   evaluator: PostureEvaluator;
   scanner: ScannerService;
+  notices: UserNotices;
   now?: () => Date;
 }): { snapshots: SnapshotService; dashboard: DashboardService } {
   const { scanner } = deps;
@@ -25,6 +27,7 @@ export function createDashboard(deps: {
     posture: deps.posture,
     evaluator: deps.evaluator,
     snapshots,
+    notices: deps.notices,
     scanner: { criticalCves, newCriticalCves: (envId, since) => scanner.newCriticalCves(envId, since) },
     ...now,
   });

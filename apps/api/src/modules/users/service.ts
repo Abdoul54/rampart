@@ -107,7 +107,7 @@ export class UsersService {
   #twoFactorView(user: typeof schema.users.$inferSelect, roles: RoleAssignment[]): TwoFactorState {
     // Read-only view for admins (doesn't start a grace period).
     const enabled = Boolean(user.twoFactorEnabled);
-    const required = roles.some((r) => r.role === "admin") && this.#access.policyOn();
+    const required = this.#access.requires(roles);
     const pending = required && !enabled;
     const graceUntil = user.twoFactorGraceUntil;
     return {

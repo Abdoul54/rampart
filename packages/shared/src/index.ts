@@ -7,6 +7,7 @@ export * from "./environments.ts";
 export * from "./errors.ts";
 export * from "./health.ts";
 export * from "./jobs.ts";
+export * from "./notices.ts";
 export * from "./notifications.ts";
 export * from "./policies.ts";
 export * from "./posture.ts";

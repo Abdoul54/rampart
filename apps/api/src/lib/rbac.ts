@@ -21,7 +21,7 @@ export function isGuard(handler: unknown): handler is { [GUARD]: GuardInfo } {
   return typeof handler === "function" && GUARD in handler;
 }
 
-/** Admins who must enrol in 2FA and whose grace period is over can only enrol. */
+/** Users who must enrol in 2FA and whose grace period is over can only enrol. */
 export const twoFactorRequired = () =>
   new AppError(403, "two_factor_required", "Set up two-factor authentication to continue");
 

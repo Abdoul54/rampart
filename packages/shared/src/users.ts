@@ -4,13 +4,21 @@ import { can, PERMISSIONS, type Permission, type Role, roleSchema, type RoleAssi
 
 /** Invite and reset links are valid for 72 hours and work once. */
 export const USER_LINK_TTL_MS = 72 * 60 * 60 * 1000;
-/** Admins who must enrol in 2FA get this long after the requirement first applies to them. */
+/** Users who must enrol in 2FA get this long after the requirement first applies to them. */
 export const TWO_FACTOR_GRACE_MS = 72 * 60 * 60 * 1000;
 export const BACKUP_CODE_COUNT = 10;
 
+/** Who must use two-factor authentication. `admins`: anyone with an admin grant, global or scoped. */
+export const REQUIRE_2FA = ["off", "admins", "everyone"] as const;
+export type Require2fa = (typeof REQUIRE_2FA)[number];
+
+/**
+ * Defaults apply to keys missing from app_settings. Changing one changes every
+ * install that never set the key: migrate those first (see 0016).
+ */
 export const SETTINGS = {
-  /** Require two-factor authentication for anyone with an admin grant (global or scoped). */
-  "security.require_2fa_admins": { default: true, schema: z.boolean() },
+  /** Two-factor authentication is recommended, and required only where an admin says so. */
+  "security.require_2fa": { default: "off" as Require2fa, schema: z.enum(REQUIRE_2FA) },
   /** Private hosts notification channels may reach (host names, IPs, CIDRs). Changed through /api/notifications/settings. */
   "notifications.private_hosts": { default: [] as string[], schema: z.array(z.string().max(253)).max(50) },
 } as const;
@@ -18,7 +26,7 @@ export type SettingKey = keyof typeof SETTINGS;
 export type Settings = { [K in SettingKey]: z.infer<(typeof SETTINGS)[K]["schema"]> };
 
 export const updateSettingsSchema = z
-  .object({ "security.require_2fa_admins": z.boolean().optional() })
+  .object({ "security.require_2fa": z.enum(REQUIRE_2FA).optional() })
   .strict()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
@@ -71,13 +79,15 @@ export interface Grant {
 
 export interface TwoFactorState {
   enabled: boolean;
-  /** The requirement applies to this user (they hold an admin grant and the setting is on). */
+  /** The requirement applies to this user (see twoFactorRequiredFor). */
   required: boolean;
   /** Required, not enrolled: enrol by then. Null when not required or already enrolled. */
   enrolBy: string | null;
   /** Required, not enrolled and the grace period is over: only enrolment is allowed. */
   blocked: boolean;
 }
+
+export const NO_TWO_FACTOR: TwoFactorState = { enabled: false, required: false, enrolBy: null, blocked: false };
 
 export interface UserSummary {
   id: string;
@@ -178,8 +188,9 @@ export function effectivePermissions(
     .filter((e) => e.permissions.length > 0);
 }
 
-/** Holds an admin grant anywhere (global or scoped): the 2FA requirement applies. */
-export const hasAdminGrant = (grants: readonly RoleAssignment[]) => grants.some((g) => g.role === "admin");
+/** Must someone with these grants use 2FA? An admin grant anywhere (global or scoped) makes an admin. */
+export const twoFactorRequiredFor = (policy: Require2fa, grants: readonly RoleAssignment[]) =>
+  policy === "everyone" || (policy === "admins" && grants.some((g) => g.role === "admin"));
 
 /** Holds a global admin grant: counts toward last-admin protection. */
 export const isGlobalAdmin = (grants: readonly RoleAssignment[]) =>
