@@ -178,6 +178,7 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Rampart is self-h
 The steps are in CONTRIBUTING.md ("Releasing"); these are the parts that are easy to get wrong.
 
 - **Versions (0.x):** new features → minor (`0.6.0`); fixes, pin bumps and allow-list changes → patch (`0.6.1`).
+- **Tags:** `X.Y.Z` and `X.Y.Z-rN` never move; `X.Y` follows the newest patch and rebuild of its minor; `latest` is the same image for the newest release of all (release.yml's `newest`) and never moves back. Docs and compose files use `X.Y`, never `latest`: our own RP-C013 flags it.
 - **Rebuilds use the tag, not `main`.** The weekly rebuild (Mondays) runs `release.yml`, `scripts/dogfood.sh`, `scripts/dogfood-allow.json` and the Dockerfiles as they were at the latest release tag. A new allow-list entry or pin on `main` protects the rebuilds only after a release ships it, so cut one before the next Monday. An allow-list entry that expires fails the rebuilds until a patch release moves the pin.
 - **Release-age rules:** Trivy is pinned only once a release has been public for 14 days with no advisory (`scripts/trivy.lock`); Renovate and pnpm wait 7 days (`minimumReleaseAge`). Never bypass them to clear a CVE: accept it in the allow-list until the fixed release is old enough.
 - **The release PR** (`chore(release): X.Y.Z`, like #11 and #16) touches:

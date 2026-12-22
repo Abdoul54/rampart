@@ -2,14 +2,15 @@
 # Publish the gated OCI archives to every registry (release.yml, `publish` job).
 #
 #   scripts/publish-images.sh push          push, check digests, sign, SBOMs
-#   scripts/publish-images.sh move-minor    point X.Y at the pushed digests
+#   scripts/publish-images.sh move-floating point X.Y (and latest) at the pushed digests
 #
 # Environment:
 #   REGISTRIES   space-separated prefixes, e.g. "ghcr.io/abdoul54 docker.io/lo119".
 #                The first one is read for SBOMs (GHCR: no Docker Hub pull limits).
 #   IMAGES_DIR   the build job's archives: <image>.tar and digests.txt ("<image>.tar sha256:…")
-#   VERSION      X.Y.Z;  REBUILD  true|false;  MINOR  X.Y (move-minor)
-#   PRIMARY      the tag `push` published (move-minor)
+#   VERSION      X.Y.Z;  REBUILD  true|false
+#   FLOATING     the tags to move, "X.Y" or "X.Y latest" (move-floating)
+#   PRIMARY      the tag `push` published (move-floating)
 #   TRIVY        Trivy binary (push; SBOMs);  SBOM_DIR  where SBOMs go
 #   GITHUB_OUTPUT / GITHUB_ENV   step outputs and env (default: /dev/null)
 #
@@ -185,22 +186,30 @@ cmd_push() {
   done
 }
 
-cmd_move_minor() {
-  : "${MINOR:?}" "${PRIMARY:?}"
-  local reg img want have
+# Only X.Y and latest move: anything else here would overwrite an immutable tag.
+cmd_move_floating() {
+  : "${FLOATING:?}" "${PRIMARY:?}"
+  local reg img want have tag
+  local -a floating
+  read -r -a floating <<< "$FLOATING"
+  for tag in "${floating[@]}"; do
+    [[ "$tag" =~ ^([0-9]+\.[0-9]+|latest)$ ]] || fail "not a floating tag: $tag"
+  done
   for img in "${IMAGES[@]}"; do
     want=$(expected "$img")
     for reg in "${REGS[@]}"; do
-      skopeo copy --all --preserve-digests "docker://$reg/$img@$want" "docker://$reg/$img:$MINOR"
-      have=$(settled_digest "$reg/$img:$MINOR" "$want")
-      [ "$have" = "$want" ] || fail "$reg/$img:$MINOR doesn't resolve to $want"
-      log "$reg/$img:$MINOR → $want ($PRIMARY)"
+      for tag in "${floating[@]}"; do
+        skopeo copy --all --preserve-digests "docker://$reg/$img@$want" "docker://$reg/$img:$tag"
+        have=$(settled_digest "$reg/$img:$tag" "$want")
+        [ "$have" = "$want" ] || fail "$reg/$img:$tag doesn't resolve to $want"
+        log "$reg/$img:$tag → $want ($PRIMARY)"
+      done
     done
   done
 }
 
 case "${1:-}" in
   push) cmd_push ;;
-  move-minor) cmd_move_minor ;;
-  *) echo "usage: $0 push|move-minor" >&2; exit 2 ;;
+  move-floating) cmd_move_floating ;;
+  *) echo "usage: $0 push|move-floating" >&2; exit 2 ;;
 esac

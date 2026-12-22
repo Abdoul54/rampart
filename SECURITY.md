@@ -28,7 +28,7 @@ Only the newest minor release gets security fixes. While Rampart is in 0.x, a fi
 | 0.2.x | No: switch the tag to `0.7` (see the upgrade notes [from 0.2](CHANGELOG.md#upgrading-from-02), [from 0.3](CHANGELOG.md#upgrading-from-03), [from 0.4](CHANGELOG.md#upgrading-from-04), [from 0.5](CHANGELOG.md#upgrading-from-05), then [from 0.6](CHANGELOG.md#upgrading-from-06)) |
 | 0.1.x | No: switch the tag to `0.7` (see the upgrade notes [from 0.1](CHANGELOG.md#upgrading-from-01), [from 0.2](CHANGELOG.md#upgrading-from-02), [from 0.3](CHANGELOG.md#upgrading-from-03), [from 0.4](CHANGELOG.md#upgrading-from-04), [from 0.5](CHANGELOG.md#upgrading-from-05), then [from 0.6](CHANGELOG.md#upgrading-from-06)) |
 
-Images: the floating minor tag (`docker.io/lo119/rampart:0.7`, which `compose.yml` uses, or the same tag on the GHCR mirror) follows patch releases and the weekly rebuilds that pick up Alpine fixes. An immutable tag (`0.7.0`, `0.7.0-r1`) never changes, so it won't get those fixes.
+Images: the floating minor tag (`docker.io/lo119/rampart:0.7`, which `compose.yml` uses, or the same tag on the GHCR mirror) follows patch releases and the weekly rebuilds that pick up Alpine fixes. `latest` gets them too, but it also moves on to each new minor. An immutable tag (`0.7.0`, `0.7.0-r1`) never changes, so it won't get those fixes.
 
 ## Response times
 

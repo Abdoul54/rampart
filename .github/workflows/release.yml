@@ -14,10 +14,12 @@
 # image has the same digest, signatures and attestations in both
 # (scripts/publish-images.sh).
 #
-# Tags (never :latest, which Rampart's own posture flags):
+# Tags:
 #   X.Y.Z       immutable, the release as built at the tag
 #   X.Y.Z-rN    immutable, weekly rebuild N of the same source (Alpine fixes)
 #   X.Y         floating, the newest of those for the newest patch of X.Y (what docs recommend)
+#   latest      floating, the same image as X.Y for the newest release of all, so it
+#               crosses minors. For `docker pull`: Rampart's own posture flags it, docs use X.Y
 name: Release
 
 on:
@@ -57,6 +59,7 @@ jobs:
       created: ${{ steps.meta.outputs.created }}
       rebuild: ${{ steps.meta.outputs.rebuild }}
       latest_in_minor: ${{ steps.meta.outputs.latest_in_minor }}
+      newest: ${{ steps.meta.outputs.newest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +83,9 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || fail "$tag is not on main"
           highest=$(git tag -l "v$minor.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
           latest_in_minor=false; [ "$highest" = "$tag" ] && latest_in_minor=true
+          # :latest only moves forward: a patch to an older minor never takes it back.
+          newest_tag=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          newest=false; [ "$newest_tag" = "$tag" ] && newest=true
           if [ "$REBUILD" = true ] && [ "$latest_in_minor" != true ]; then
             fail "only the newest patch of $minor is rebuilt ($highest, not $tag)"
           fi
@@ -92,6 +98,7 @@ jobs:
             echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "rebuild=$REBUILD"
             echo "latest_in_minor=$latest_in_minor"
+            echo "newest=$newest"
           } | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -339,14 +346,15 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
-      # Last, so the floating tag never points at an unsigned image.
-      - name: Move the floating minor tag (both registries)
+      # Last, so a floating tag never points at an unsigned image.
+      - name: Move the floating tags (both registries)
         env:
           REGISTRIES: ${{ needs.meta.outputs.prefix }} docker.io/${{ env.DOCKERHUB_NAMESPACE }}
           IMAGES_DIR: ${{ runner.temp }}/images
           MINOR: ${{ needs.meta.outputs.minor }}
           PRIMARY: ${{ steps.push.outputs.primary }}
           LATEST_IN_MINOR: ${{ needs.meta.outputs.latest_in_minor }}
+          NEWEST: ${{ needs.meta.outputs.newest }}
         run: |
           set -euo pipefail
           {
@@ -360,11 +368,14 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$LATEST_IN_MINOR" != true ]; then
-            echo "Not the newest patch of $MINOR: :$MINOR not moved." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Not the newest patch of $MINOR: no floating tag moved." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          scripts/publish-images.sh move-minor
-          echo ":$MINOR now points to $PRIMARY in both registries." | tee -a "$GITHUB_STEP_SUMMARY"
+          FLOATING=$MINOR
+          [ "$NEWEST" = true ] && FLOATING="$MINOR latest"
+          export FLOATING
+          scripts/publish-images.sh move-floating
+          echo "Moved :${FLOATING// / and :} to $PRIMARY in both registries." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Cosmetic, and Docker Hub's update call is undocumented: warnings only.
       - name: Docker Hub descriptions (DOCKERHUB.md)
