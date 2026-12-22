@@ -120,6 +120,7 @@ Dark, dense, quiet, with chrome in liquid glass: the controls float as glass abo
 - **Colour rules:**
   - Violet is the only brand colour. It's for fills, borders, focus rings and icons, never text: as text it reaches only 3.5–4.2:1. Links are foreground text with a violet underline.
   - Severity colours are never decorative: they only ever mean severity, always next to a label.
+  - In lists, `bg-primary-subtle` means selected (`aria-selected`). The j/k cursor is a neutral outline (`CURSOR_ROW`), shown while the keyboard leads.
   - Any new text colour must pass 4.5:1 on every surface it can sit on (including `#1B1A37`). Check it before adding it.
 - **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
@@ -133,6 +134,7 @@ Dark, dense, quiet, with chrome in liquid glass: the controls float as glass abo
   - Content is never glass: rows, tables, logs, editors and the terminal sit on the slab.
   - Every material turns solid under `prefers-reduced-transparency` and `prefers-contrast: more` (and overlays without `backdrop-filter` support), with the rim as a plain border.
 - **No:** emoji, coloured left-border cards, big rounded "SaaS" cards, decorative gradients. Gradients exist only in the light field and the glass's own sheen and rim: never on text, never as a fill on content, never in severity colours.
+- **Bulk actions:** lists are `ResourceTable`; pass `selection` (`useSelection`) only to users who may act, plus a `BulkBar`. What a bulk action leaves alone, and why, is decided in `packages/shared/src/bulk.ts`, used by both the dialog and the API (which decides again per item). Docker ones are jobs (`BulkService`, one per environment, 4 at a time), with permissions checked again before each item and an audit row per item plus a summary. Destructive ones list every name and take a typed word; only what the dialog listed is sent. Never take Rampart's own resources or an environment's agent in bulk.
 - **Motion:** tokens and surface classes live in `packages/ui/src/styles/motion.css` and `globals.css`; use them, never inline curves or durations.
   - Decide first whether it should move: anything opened by keyboard or used 100+ times a day (⌘K, shortcuts, j/k) has no animation. Motion has a purpose (feedback, where something came from, a state change), never decoration.
   - Only `transform` and `opacity`. Curves: `ease-out` (`--ease-out`, the strong curve) for enter/exit, `--ease-drawer` for sheets, never `ease-in`. Durations: 120 / 180 / 240 ms (`--duration-fast|base|slow`); exits are quicker than entrances.
@@ -143,7 +145,7 @@ Dark, dense, quiet, with chrome in liquid glass: the controls float as glass abo
   - Loading is a `Skeleton` in the shape of the content (not a spinner) and says what is loading; long waits also say roughly how long (the vulnerability DB download). Page navigations show the next page's title and skeleton after 150ms (`RouteTransition`, fed by `onRouterTransitionStart` in `instrumentation-client.ts`). No `loading.tsx`: its Suspense boundary lets the sidebar's queries fill the cache before the streamed page hydrates, which breaks hydration.
   - Every list has an empty state (`EmptyState`): what the list holds, and the one action that fills it. When filters hide everything, the action clears them instead.
   - `prefers-reduced-motion`: fades stay, movement goes. E2E flows run with reduced motion.
-- **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name before any destructive action (remove, prune, down).
+- **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name (in bulk: the word `remove` or `disable`, under the full list of names) before any destructive action (remove, prune, down).
 
 ## Skills to use
 

@@ -412,7 +412,25 @@ Listed live from Docker and never stored. Open them from **Containers** in the s
 - **Rampart's own container** (label `rampart.self=true`, or detected by its container ID) can't be stopped, restarted, killed or removed without an explicit confirmation that sends `force`.
 - **Stats:** the list shows CPU and memory from one shared sample per environment, refreshed every 10 seconds with at most 8 concurrent Docker calls. CPU appears from the second sample.
 
-**Keyboard:** ⌘K / Ctrl+K opens the command palette. In the container list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it.
+**Keyboard:** ⌘K / Ctrl+K opens the command palette. In the container list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it. To select rows, see below.
+
+### Acting on several items at once
+
+Containers, images, volumes, networks, posture findings and users can be selected in their lists: with the checkboxes, `Shift` + click for a range, `x` for the row under the cursor (`Shift` + `x` for a range), and ⌘A / Ctrl+A for every row the current filters show. `Esc` clears the selection, and a filter drops the rows it hides. On a phone, **Select** turns on a select mode where tapping a row picks it. The actions are in the bar at the bottom of the list.
+
+| List | Actions | Needs |
+| --- | --- | --- |
+| Containers | start, stop, restart | operator or admin |
+| Containers | remove | admin |
+| Images, volumes, networks | remove | admin |
+| Posture findings | accept the risk, with one reason and one expiry for all | admin |
+| Users | disable | global admin |
+
+- **What happens to what:** before anything but a start, a dialog lists every name, and separately what will be left alone and why. Removing takes the word `remove`, disabling users the word `disable`. The API asks for the word too.
+- **Left alone, always:** Rampart's own containers, image, volumes and networks, and an environment's own agent. Do those one at a time, with their own confirmation. Also left alone: what is in use (images, volumes, networks), what is already in the state asked for, and an item whose name changed since you selected it. Running containers, images with several tags and images used by stopped containers need **Force**.
+- **In the background:** actions on containers, images, volumes and networks run four at a time, one bulk action per environment at a time, up to 500 items. The Activity pill follows them from page to page. The user's permission is checked again before each item, so losing a role in the middle stops the rest.
+- **Results:** one failure doesn't stop the others. If anything was skipped or failed, the message says how many ("Started 6 of 8 containers") and **View results** gives the reason for each. Results are kept in memory, for the latest bulk action of each environment.
+- **Audit:** the request (`containers.bulk_stop`), one row per item under the usual action (`containers.stop`, with the bulk action's id in `bulk`), and a summary with the counts (`containers.bulk_stop_finished`). Findings and users are done within the request, so its row (`posture.bulk_accept`, `users.bulk_disable`) is the summary. If Rampart stops in the middle, the summary is written as `interrupted` at the next start.
 
 ### Audit log
 

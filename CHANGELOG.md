@@ -12,11 +12,18 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 ### Added
 
 - **Require 2FA** on the Users page has three choices: **Off**, **Admins only** and **Everyone**. Whoever it applies to gets 72 hours to set it up, as before, and switching from Admins only to Everyone doesn't restart the time admins already have. Every change is in the audit log with the values before and after.
+- **Select several rows and act on them at once** in the lists of containers (start, stop, restart, remove), images, volumes and networks (remove), posture findings (accept the risk, with one reason and expiry) and users (disable). Checkboxes, `Shift` for a range, `x`, ⌘A / Ctrl+A and `Esc`; on a phone, a select mode. Docker actions run in the background, four at a time, with progress in the Activity pill and a result for every item. Removing and disabling list every name and take a typed word. Rampart's own containers and an environment's own agent are always left alone. Each item has its own row in the audit log, next to one for the request and one for the summary. See "Acting on several items at once" in the README.
 - "Turn on two-factor" on the getting-started checklist, and a note on the account page. Each user can dismiss them separately. Once dismissed, or once 2FA is on, they don't come back, on any device.
 
 ### Changed
 
 - **New installs no longer require 2FA for admins:** no banner, and nobody is blocked for not having it.
+- In the lists, violet now marks selected rows. The row the keyboard is on (`j`/`k`) has a neutral outline instead.
+- The users list has sortable columns, and `j`/`k` and `Enter` like the other lists.
+
+### Fixed
+
+- `Enter` on a focused button in a list page (a filter, a column header, **Prune…**) opened the row under the cursor instead of pressing the button.
 
 ### Deprecated
 
