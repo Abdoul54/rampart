@@ -7,7 +7,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 ### Upgrading from 0.7
 
 - **Two-factor authentication stays required for admins if it was.** Until now that was the default, and requiring it is now a choice. The migration saves "Admins only" on every install that hadn't turned it off, so an upgrade never loosens it. Global admins see a note about it once.
-- The setting `security.require_2fa_admins` (`true` / `false`) in `/api/settings` is now `security.require_2fa` (`off` / `admins` / `everyone`). Update scripts that set it: the old name is refused.
+- The setting `security.require_2fa_admins` (`true` / `false`) in `/api/settings` is now `security.require_2fa` (`off` / `admins` / `everyone`). The old name still works for updates in 0.8, see Deprecated below; reading the settings returns only the new one.
 
 ### Added
 
@@ -17,6 +17,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 ### Changed
 
 - **New installs no longer require 2FA for admins:** no banner, and nobody is blocked for not having it.
+
+### Deprecated
+
+- `security.require_2fa_admins` in `PATCH /api/settings`. In 0.8.x it still sets `security.require_2fa`: `true` means `admins` (also on an install set to `everyone`) and `false` means `off`. Each use writes a warning to the API log and is marked in the audit log. **0.9.0 removes it:** update scripts to send `security.require_2fa`.
 
 ## 0.7.1 (2026-12-22)
 

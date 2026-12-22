@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq, schema } from "@rampart/db";
 import { type Role, USER_LINK_TTL_MS, WS_CLOSE } from "@rampart/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHarness, FakeEngine, onlineDocker, PASSWORD } from "../../test/harness.ts";
 
 const SOCK = "unix:///var/run/a.sock";
@@ -402,7 +402,7 @@ describe("settings", () => {
     expect((await call("op", "PATCH", "/settings", { [KEY]: "admins" })).status).toBe(403);
     expect(await json(await call("admin", "PATCH", "/settings", { [KEY]: "admins" }))).toEqual({ settings: { [KEY]: "admins" } });
     expect(await json(await call("admin", "PATCH", "/settings", { [KEY]: "everyone" }))).toEqual({ settings: { [KEY]: "everyone" } });
-    for (const bad of [{ unknown: true }, { [KEY]: "sometimes" }, { [KEY]: true }, { "security.require_2fa_admins": true }]) {
+    for (const bad of [{ unknown: true }, { [KEY]: "sometimes" }, { [KEY]: true }]) {
       expect((await call("admin", "PATCH", "/settings", bad)).status).toBe(400);
     }
     const rows = h.auditRows().filter((r) => r.action === "settings.update");
@@ -411,6 +411,53 @@ describe("settings", () => {
       { [KEY]: { from: "admins", to: "everyone" } },
     ]);
     expect(rows.filter((r) => r.outcome === "denied")).toHaveLength(1);
+  });
+
+  describe("security.require_2fa_admins, the name before 0.8 (accepted until 0.9.0)", () => {
+    const OLD = "security.require_2fa_admins";
+    const warnings = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+    afterEach(() => vi.restoreAllMocks());
+
+    it("true means admins and false means off, saved under the new name", async () => {
+      warnings();
+      const { h, call, get } = await setup({ admin: [{ role: "admin" }] });
+      expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: true }))).toEqual({ settings: { [KEY]: "admins" } });
+      expect(h.settings.get(KEY)).toBe("admins");
+      expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: false }))).toEqual({ settings: { [KEY]: "off" } });
+      expect((await json(await get("admin", "/settings"))).settings).toEqual({ [KEY]: "off" });
+      expect(h.db.select().from(schema.appSettings).all().map((r) => r.key)).toEqual([KEY]);
+    });
+
+    it("warns in the API log each time, naming the new setting and when the old one goes", async () => {
+      const warn = warnings();
+      const { call } = await setup({ admin: [{ role: "admin" }] });
+      await call("admin", "PATCH", "/settings", { [KEY]: "admins" });
+      expect(warn).not.toHaveBeenCalled();
+      // Even when it changes nothing: the script sending it still has to be updated.
+      await call("admin", "PATCH", "/settings", { [OLD]: true });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toMatch(/security\.require_2fa_admins.*deprecated.*0\.9\.0.*"security\.require_2fa": "admins"/);
+    });
+
+    it("the audit row has the real change, and that the old name was used", async () => {
+      warnings();
+      const { h, call } = await setup({ admin: [{ role: "admin" }] });
+      await call("admin", "PATCH", "/settings", { [OLD]: true });
+      expect(h.auditRows().filter((r) => r.action === "settings.update").map((r) => r.metadata)).toEqual([
+        expect.objectContaining({ changed: { [KEY]: { from: "off", to: "admins" } }, deprecated: [OLD] }),
+      ]);
+    });
+
+    it("refused with the new name, with anything but true or false, and without the permission", async () => {
+      const warn = warnings();
+      const { h, call } = await setup({ admin: [{ role: "admin" }], op: [{ role: "operator" }] });
+      for (const bad of [{ [OLD]: true, [KEY]: "off" }, { [OLD]: "admins" }, { [OLD]: null }]) {
+        expect((await call("admin", "PATCH", "/settings", bad)).status).toBe(400);
+      }
+      expect((await call("op", "PATCH", "/settings", { [OLD]: true })).status).toBe(403);
+      expect(h.settings.get(KEY)).toBe("off");
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it("requiring it starts fresh grace periods, and widening it leaves the running ones alone", async () => {

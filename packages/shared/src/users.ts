@@ -25,10 +25,20 @@ export const SETTINGS = {
 export type SettingKey = keyof typeof SETTINGS;
 export type Settings = { [K in SettingKey]: z.infer<(typeof SETTINGS)[K]["schema"]> };
 
+/** The name of `security.require_2fa` before 0.8 (a boolean). Accepted in updates only. Remove in 0.9.0. */
+export const DEPRECATED_REQUIRE_2FA_ADMINS = "security.require_2fa_admins";
+
 export const updateSettingsSchema = z
-  .object({ "security.require_2fa": z.enum(REQUIRE_2FA).optional() })
+  .object({
+    "security.require_2fa": z.enum(REQUIRE_2FA).optional(),
+    [DEPRECATED_REQUIRE_2FA_ADMINS]: z.boolean().optional(),
+  })
   .strict()
-  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update")
+  .refine((v) => v["security.require_2fa"] === undefined || v[DEPRECATED_REQUIRE_2FA_ADMINS] === undefined, {
+    path: [DEPRECATED_REQUIRE_2FA_ADMINS],
+    message: "Send security.require_2fa alone: this is its old name",
+  });
 
 export const grantInputSchema = z.object({
   role: roleSchema,
