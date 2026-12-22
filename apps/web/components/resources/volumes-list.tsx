@@ -13,9 +13,12 @@ import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
+import { ListKeys, SelectButton } from "@/components/bulk/bar";
 import { useCan, useHostChange } from "@/lib/permissions";
+import { useSelection } from "@/lib/selection";
 import { formatSize, volumeSizesQuery, volumesQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
+import { VOLUMES, RemoveBar } from "./remove-bar";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
@@ -83,6 +86,10 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
   const pathname = usePathname();
   const params = useSearchParams();
   const canManage = useHostChange("resources:manage", envId).allowed;
+  // Offered to whoever may remove; on a read-only agent the bar says why it can't.
+  const canSelect = useCan("resources:manage", envId);
+  const picked = useSelection();
+  const selection = canSelect ? picked : undefined;
   const canCreateStack = useCan("stacks:manage", envId);
   const { data: volumes } = useQuery({ ...volumesQuery(envId), initialData: initial });
   const [showSizes, setShowSizes] = useState(false);
@@ -181,9 +188,8 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
             measured <RelativeTime iso={sizes.data.computedAt} />
           </span>
         )}
-        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
-          <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
-        </span>
+        {selection && <SelectButton selection={selection} />}
+        <ListKeys selectable={selection !== undefined} className="ml-auto" />
       </div>
 
       <ResourceTable
@@ -192,6 +198,9 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
         data={data}
         grid={GRID}
         getRowId={(v) => v.name}
+        selection={selection}
+        nameOf={(v) => v.name}
+        bar={selection && <RemoveBar envId={envId} of={VOLUMES} selection={selection} rows={data} />}
         groupOf={groupOf}
         groups={GROUPS}
         onOpen={(v) => router.push(`/env/${envId}/volumes/${encodeURIComponent(v.name)}`)}

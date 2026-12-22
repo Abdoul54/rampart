@@ -1,15 +1,12 @@
 "use client";
 
 import { RULES_BY_ID } from "@rampart/policy";
-import { ACCEPT_DEFAULT_DAYS, type FindingDetail } from "@rampart/shared";
+import type { FindingDetail } from "@rampart/shared";
 import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/components/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@rampart/ui/components/sheet";
 import { Spinner } from "@rampart/ui/components/spinner";
-import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -18,6 +15,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { findingQuery, postureApi, postureKeys, STATUS_LABEL } from "@/lib/posture";
+import { useAcceptFields } from "./accept-fields";
 import { SeverityLabel, StatusLabel } from "./parts";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -29,34 +27,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-const DAY_OPTIONS = [
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "180", label: "180 days" },
-  { value: "365", label: "365 days (maximum)" },
-];
-
 function AcceptDialog({ envId, finding, onClose }: { envId: string; finding: FindingDetail; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [reason, setReason] = useState(finding.status === "accepted" ? (finding.reason ?? "") : (finding.exception ?? ""));
-  const [days, setDays] = useState(String(ACCEPT_DEFAULT_DAYS));
-  const [error, setError] = useState<string | null>(null);
+  const accept = useAcceptFields(finding.status === "accepted" ? (finding.reason ?? "") : (finding.exception ?? ""));
   const [pending, setPending] = useState(false);
   const extending = finding.status === "accepted";
 
   async function submit() {
-    if (reason.trim().length < 10) {
-      setError("Explain why the risk is acceptable (at least 10 characters)");
-      return;
-    }
+    const body = accept.read();
+    if (!body) return;
     setPending(true);
     try {
-      await postureApi.accept(envId, finding.id, { reason: reason.trim(), days: Number(days) });
+      await postureApi.accept(envId, finding.id, body);
       toast.add({ type: "success", title: extending ? "Acceptance extended" : "Risk accepted", description: `${finding.ruleId} on ${finding.subject}` });
       void queryClient.invalidateQueries({ queryKey: postureKeys.all(envId) });
       onClose();
     } catch (e) {
-      setError(e instanceof ApiRequestError ? e.message : "Couldn't accept the risk");
+      accept.fail(e instanceof ApiRequestError ? e.message : "Couldn't accept the risk");
     } finally {
       setPending(false);
     }
@@ -72,37 +59,7 @@ function AcceptDialog({ envId, finding, onClose }: { envId: string; finding: Fin
             acceptance expires. Then it reopens if it's still violated. The reason is kept in the audit log.
           </DialogDescription>
         </DialogHeader>
-        <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="accept-reason">Reason</FieldLabel>
-          <Textarea
-            id="accept-reason"
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-              setError(null);
-            }}
-            rows={4}
-            placeholder="Why is this acceptable here, and what limits the risk?"
-            autoFocus
-          />
-          {error && <FieldError>{error}</FieldError>}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="accept-days">Expires after</FieldLabel>
-          <Select items={DAY_OPTIONS} value={days} onValueChange={(v) => setDays(String(v))}>
-            <SelectTrigger id="accept-days" size="sm" className="w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DAY_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldDescription>Until {new Date(Date.now() + Number(days) * 86_400_000).toLocaleDateString()}.</FieldDescription>
-        </Field>
+        {accept.fields}
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel

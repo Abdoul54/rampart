@@ -225,6 +225,23 @@
     animation: notice-in var(--duration-base) var(--ease-out) both;
   }
 
+  /*
+   * The bar of actions for the selected rows: rises 8px into place when the
+   * first row is picked, and goes at once when nothing is. Picked by keyboard
+   * (x, ⌘A): data-motion="none".
+   */
+  .motion-bar {
+    transition-property: opacity, transform;
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-out);
+  }
+  @starting-style {
+    .motion-bar {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
   /* The reconnecting strip fades in; it leaves at once, when Rampart is back. */
   .reconnecting-strip {
     animation: fade-in var(--duration-base) var(--ease-out) both;
@@ -363,6 +380,9 @@
   .row-enter,
   .notice-in {
     animation-name: fade-in;
+  }
+  .motion-bar {
+    transition-property: opacity;
   }
 }
 

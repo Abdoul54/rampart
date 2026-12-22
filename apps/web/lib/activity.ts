@@ -1,8 +1,9 @@
 "use client";
 
-import type { ImagePullJob, JobStatus, ScannerStatus, StackJobKind, StackSummary } from "@rampart/shared";
+import type { BulkJob, ImagePullJob, JobStatus, ScannerStatus, StackJobKind, StackSummary } from "@rampart/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { bulkDoing, bulkLatestQuery, bulkOutcome, bulkPill, bulkProgress } from "@/lib/bulk";
 import { useCan, useMe } from "@/lib/permissions";
 import { pullsQuery } from "@/lib/resources";
 import { jobLogHref, stacksQuery } from "@/lib/stacks";
@@ -10,7 +11,7 @@ import { scannerStatusQuery } from "@/lib/vulnerabilities";
 
 /**
  * Long-running work in the current environment, for the Activity island:
- * image pulls, stack jobs, the scan queue and the vulnerability DB download.
+ * image pulls, stack jobs, bulk actions, the scan queue and the vulnerability DB download.
  * Read from the endpoints the pages already use (jobs live in the API's
  * memory, nothing new is stored). Polls quickly only while something runs.
  */
@@ -31,6 +32,8 @@ export interface Activity {
   href: string;
   /** Live output over a WebSocket (pulls and stack jobs). */
   output: { path: string; label: string } | null;
+  /** A bulk action: how far it is ("3 of 8"), and the job whose per-item results can be opened. */
+  bulk?: { envId: string; jobId: string; progress: string };
 }
 
 const RUNNING_VERB: Record<StackJobKind, string> = {
@@ -91,6 +94,23 @@ function stackActivity(envId: string, s: StackSummary, state: ActivityState): Ac
   };
 }
 
+function bulkActivity(envId: string, job: BulkJob): Activity {
+  const running = job.status === "running";
+  const outcome = bulkOutcome(job.kind, job.counts, job.total);
+  return {
+    key: `bulk:${job.id}`,
+    // Skipped items are the action working as it should; a failure or a cut isn't.
+    state: running ? "running" : job.status === "succeeded" ? "succeeded" : "failed",
+    verb: running ? bulkDoing(job.kind, job.total) : outcome.title,
+    short: bulkPill(job),
+    target: null,
+    detail: running ? (job.startedBy ? `by ${job.startedBy}` : null) : outcome.description,
+    href: `/env/${envId}/${job.kind.split(".")[0]}`,
+    output: null,
+    bulk: { envId, jobId: job.id, progress: bulkProgress(job) },
+  };
+}
+
 function scanActivity(envId: string, q: ScannerStatus["queue"]): Activity | null {
   const total = q.running.length + q.queued.length;
   if (total === 0) return null;
@@ -131,6 +151,7 @@ export function useActivities(envId: string | null, { hold = false }: { hold?: b
   const me = useMe();
   const canPull = useCan("images:pull", envId);
   const canStacks = useCan("stacks:read", envId);
+  const canContainers = useCan("containers:read", envId);
   const canScanner = me.permissions.includes("scans:read");
   const id = envId ?? "";
 
@@ -144,6 +165,7 @@ export function useActivities(envId: string | null, { hold = false }: { hold?: b
     enabled: Boolean(envId) && canStacks,
     refetchInterval: (q) => (anyRunning(q.state.data?.stacks.flatMap((s) => (s.lastJob ? [s.lastJob] : []))) ? 2_000 : 20_000),
   });
+  const bulk = useQuery({ ...bulkLatestQuery(id), enabled: Boolean(envId) && canContainers });
   const scanner = useQuery({ ...scannerStatusQuery(), enabled: canScanner });
 
   const running = useMemo<Activity[]>(() => {
@@ -155,6 +177,7 @@ export function useActivities(envId: string | null, { hold = false }: { hold?: b
       const a = stackActivity(envId, s, "running");
       if (a) out.push(a);
     }
+    if (bulk.data?.status === "running") out.push(bulkActivity(envId, bulk.data));
     if (scanner.data) {
       const db = dbActivity(scanner.data.db);
       if (db) out.push(db);
@@ -162,7 +185,7 @@ export function useActivities(envId: string | null, { hold = false }: { hold?: b
       if (scans) out.push(scans);
     }
     return out;
-  }, [envId, pulls.data, stacks.data, scanner.data]);
+  }, [envId, pulls.data, stacks.data, bulk.data, scanner.data]);
 
   // What finished since the last poll: shown briefly with its outcome. Only
   // work seen running in this tab counts, so a page load never replays old jobs.
@@ -178,13 +201,13 @@ export function useActivities(envId: string | null, { hold = false }: { hold?: b
     for (const [key, before] of seen.current) {
       if (current.has(key)) continue;
       seen.current.delete(key);
-      const done = resolveFinished(envId, before, pulls.data, stacks.data?.stacks, scanner.data);
+      const done = resolveFinished(envId, before, pulls.data, stacks.data?.stacks, bulk.data, scanner.data);
       if (done) finished.push({ ...done, until: now + (done.state === "failed" ? SHOW_FAILED_MS : SHOW_DONE_MS) });
     }
     for (const a of running) seen.current.set(a.key, a);
     // While held, what's showing stays, even past its time.
     if (finished.length) setRecent((r) => [...finished, ...r.filter((x) => holding.current || x.until > now)]);
-  }, [envId, running, pulls.data, stacks.data, scanner.data]);
+  }, [envId, running, pulls.data, stacks.data, bulk.data, scanner.data]);
 
   // Fold finished items away when their time is up; not while held, and a
   // moment's grace after (closing the panel doesn't make things vanish at once).
@@ -219,6 +242,7 @@ function resolveFinished(
   before: Activity,
   pulls: ImagePullJob[] | undefined,
   stacks: StackSummary[] | undefined,
+  bulk: BulkJob | null | undefined,
   scanner: ScannerStatus | undefined,
 ): Activity | null {
   if (before.key.startsWith("pull:")) {
@@ -228,6 +252,9 @@ function resolveFinished(
   if (before.key.startsWith("stack:")) {
     const s = stacks?.find((x) => x.lastJob && `stack:${x.id}:${x.lastJob.id}` === before.key);
     return s?.lastJob && s.lastJob.status !== "running" ? stackActivity(envId, s, finalState(s.lastJob.status)) : null;
+  }
+  if (before.key.startsWith("bulk:")) {
+    return bulk && `bulk:${bulk.id}` === before.key && bulk.status !== "running" ? bulkActivity(envId, bulk) : null;
   }
   if (before.key === "scans") {
     return { ...before, state: "succeeded", verb: "Scans finished", target: null, detail: null };

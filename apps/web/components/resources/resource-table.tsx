@@ -1,5 +1,6 @@
 "use client";
 
+import { RowCheckbox } from "@rampart/ui/components/row-checkbox";
 import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import {
@@ -15,7 +16,9 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Selection } from "@/lib/selection";
+import { isNarrow } from "@/lib/use-narrow";
 
 export const resourceFeatures = tableFeatures({
   rowSortingFeature,
@@ -29,7 +32,24 @@ export function resourceColumns<T extends RowData>() {
 }
 
 export function isTypingTarget(target: EventTarget | null) {
-  return Boolean((target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]"));
+  return Boolean(
+    (target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]"),
+  );
+}
+
+/** Enter there belongs to the control that has the focus. */
+const isControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest("button, a[href]"));
+
+/**
+ * The j/k cursor, drawn as a neutral outline: violet means selected. Hidden
+ * where there's no keyboard to move it, and while the mouse leads.
+ */
+export const CURSOR_ROW = "outline -outline-offset-1 outline-muted-foreground/70 pointer-coarse:outline-none";
+
+/** A row's checkbox: the callback is per row, so only the rows that change render again. */
+function PickCell({ id, name, checked, focusable, onPick }: { id: string; name: string; checked: boolean; focusable: boolean; onPick: (id: string, range: boolean) => void }) {
+  const toggle = useCallback((range: boolean) => onPick(id, range), [onPick, id]);
+  return <RowCheckbox checked={checked} label={`Select ${name}`} onToggle={toggle} tabIndex={focusable ? 0 : -1} />;
 }
 
 /**
@@ -37,6 +57,10 @@ export function isTypingTarget(target: EventTarget | null) {
  * j/k to move and Enter to open. Rows are 40px; colour only for meaning.
  * Mount it once the data is there (a SkeletonRows before): the rows stagger in
  * on that first render only.
+ *
+ * With `selection`, rows can be picked: a checkbox column (on phones only in
+ * the select mode), Shift for a range, x for the row under the cursor, ⌘A for
+ * every row shown, Escape to let go. `bar` floats over the bottom of the list.
  */
 export function ResourceTable<T extends RowData>({
   label,
@@ -49,6 +73,10 @@ export function ResourceTable<T extends RowData>({
   onOpen,
   initialSorting,
   empty,
+  resetKey,
+  selection,
+  nameOf,
+  bar,
 }: {
   label: string;
   columns: ColumnDef<ResourceFeatures, T, any>[];
@@ -56,17 +84,25 @@ export function ResourceTable<T extends RowData>({
   /** Tailwind grid-cols-[...] template, in column order. */
   grid: string;
   getRowId: (row: T) => string;
-  /** Section of a row; sections render in `groups` order with their counts. */
+  /** Section of a row; sections render in `groups` order with their counts. A section named "" has no header. */
   groupOf: (row: T) => string;
   groups: readonly string[];
   onOpen: (row: T) => void;
   initialSorting: SortingState;
   /** Shown when there are no rows: an EmptyState (what the list is, and the one action that fills it). */
   empty: React.ReactNode;
+  /** The cursor goes back to the first row when this changes (e.g. the search). */
+  resetKey?: string;
+  /** Leave out when the user can't do anything with a selection. */
+  selection?: Selection | undefined;
+  /** What a row's checkbox is for, read aloud ("Select web-1"). */
+  nameOf?: (row: T) => string;
+  bar?: React.ReactNode;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
-  const [cursor, setCursor] = useState(0);
+  const [cursor, setCursor] = useState({ index: 0, mouse: false });
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const gridRef = useRef<HTMLDivElement>(null);
   const stagger = useRowStagger();
   const table = useTable({ features: resourceFeatures, columns, data, getRowId, state: { sorting }, onSortingChange: setSorting });
   const sorted = table.getRowModel().rows;
@@ -79,20 +115,62 @@ export function ResourceTable<T extends RowData>({
     [groups, sorted, groupOf],
   );
   const flat = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
-  const active = Math.min(cursor, Math.max(flat.length - 1, 0));
+  const order = useMemo(() => flat.map((r) => r.id), [flat]);
+  const active = Math.min(cursor.index, Math.max(flat.length - 1, 0));
+
+  const [resetBy, setResetBy] = useState(resetKey);
+  if (resetBy !== resetKey) {
+    setResetBy(resetKey);
+    setCursor({ index: 0, mouse: false });
+  }
+
+  // A row that isn't shown any more (a filter, or it's gone) isn't selected either.
+  const keep = selection?.retain;
+  useEffect(() => keep?.(order), [keep, order]);
+
+  // Stable for the rows' checkboxes: what is on screen is read when one is clicked.
+  const latest = useRef({ order, selection });
+  latest.current = { order, selection };
+  const onPick = useCallback((id: string, range: boolean) => {
+    const { order, selection } = latest.current;
+    selection?.pick(id, order, { range });
+    // The keyboard goes on from the row just clicked.
+    setCursor({ index: Math.max(order.indexOf(id), 0), mouse: true });
+  }, []);
+  const onPickAll = useCallback(() => latest.current.selection?.pickAll(latest.current.order), []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (event.defaultPrevented || isTypingTarget(event.target)) return;
+      if (selection && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        selection.pickAll(order, { keyboard: true, only: "select" });
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // Moving through the list takes the focus off the button clicked before it (a filter, a header), so Enter means the row again.
+      const toList = () => isControl(document.activeElement) && gridRef.current?.focus({ preventScroll: true });
       if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
-        setCursor((c) => Math.min(c + 1, flat.length - 1));
+        toList();
+        setCursor({ index: Math.min(active + 1, flat.length - 1), mouse: false });
       } else if (event.key === "k" || event.key === "ArrowUp") {
         event.preventDefault();
-        setCursor((c) => Math.max(c - 1, 0));
-      } else if (event.key === "Enter" && flat[active]) {
+        toList();
+        setCursor({ index: Math.max(active - 1, 0), mouse: false });
+      } else if (event.key === "Enter" && flat[active] && !isControl(event.target)) {
         event.preventDefault();
         onOpen(flat[active].original);
+      } else if (selection && event.key.toLowerCase() === "x" && flat[active]) {
+        event.preventDefault();
+        toList();
+        setCursor({ index: active, mouse: false });
+        selection.pick(flat[active].id, order, { range: event.shiftKey, keyboard: true });
+      } else if (selection?.selecting && event.key === "Escape") {
+        event.preventDefault();
+        // The bar goes with the selection: don't let the focus fall off the page with it.
+        if (document.activeElement?.closest("[role=toolbar]")) gridRef.current?.focus({ preventScroll: true });
+        selection.clear();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -103,72 +181,113 @@ export function ResourceTable<T extends RowData>({
     rowRefs.current[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
+  const picked = selection ? flat.reduce((n, r) => n + (selection.ids.has(r.id) ? 1 : 0), 0) : 0;
+  // The checkbox sits in the row's left padding, out of the columns' grid.
+  const pad = !selection ? "" : selection.selecting ? "pl-10 touch:pl-11" : "md:pl-10 md:pointer-coarse:pl-11";
+  // Over the row's bottom border too: the target is the row's full height (44px on touch).
+  const pickCell = cn("absolute top-0 -bottom-px left-0 w-10 touch:w-11", selection && !selection.selecting && "max-md:hidden");
+
   let index = -1;
   return (
-    <div className="flex-1 overflow-auto" role="grid" aria-label={label} aria-rowcount={flat.length}>
-      {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box, not the page. */}
-      <div className="min-w-fit">
-      <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid)}>
-        {table.getHeaderGroups()[0]?.headers.map((header) => {
-          const sortable = header.column.getCanSort();
-          const dir = header.column.getIsSorted();
-          return (
-            <div key={header.id} role="columnheader" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
-              {sortable ? (
-                <button type="button" onClick={header.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-foreground">
-                  <table.FlexRender header={header} />
-                  {dir === "asc" && <ArrowUpIcon className="size-3" />}
-                  {dir === "desc" && <ArrowDownIcon className="size-3" />}
-                </button>
-              ) : (
-                <table.FlexRender header={header} />
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {sections.map((section) => (
-        <div key={section.name} role="rowgroup">
-          <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
-            {section.name}
-            <span className="tabular-nums">{section.rows.length}</span>
-          </div>
-          {section.rows.map((row) => {
-            index += 1;
-            const i = index;
-            const enter = stagger(i);
-            return (
-              <div
-                key={row.id}
-                style={enter.style}
-                ref={(el) => {
-                  rowRefs.current[i] = el;
-                }}
-                role="row"
-                aria-selected={i === active}
-                tabIndex={-1}
-                onClick={() => onOpen(row.original)}
-                onMouseMove={() => i !== active && setCursor(i)}
-                className={cn(
-                  "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
-                  grid,
-                  enter.className,
-                  i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
-                )}
-              >
-                {row.getAllCells().map((cell) => (
-                  <div key={cell.id} role="gridcell" className="flex min-w-0 items-center">
-                    <table.FlexRender cell={cell} />
-                  </div>
-                ))}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={gridRef}
+        className={cn("flex-1 overflow-auto outline-none", bar && selection?.selecting && "scroll-pb-16 pb-16 max-md:scroll-pb-32 max-md:pb-32")}
+        role="grid"
+        tabIndex={-1}
+        aria-label={label}
+        aria-rowcount={flat.length}
+        aria-multiselectable={selection ? true : undefined}
+      >
+        {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box, not the page. */}
+        <div className="min-w-fit">
+          <div
+            role="row"
+            className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", grid, pad)}
+          >
+            {selection && (
+              <div role="columnheader" className={pickCell}>
+                <RowCheckbox checked={picked === 0 ? false : picked === flat.length ? true : "some"} label="Select all" onToggle={onPickAll} />
               </div>
-            );
-          })}
+            )}
+            {table.getHeaderGroups()[0]?.headers.map((header) => {
+              const sortable = header.column.getCanSort();
+              const dir = header.column.getIsSorted();
+              return (
+                <div key={header.id} role="columnheader" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
+                  {sortable ? (
+                    <button type="button" onClick={header.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-foreground">
+                      <table.FlexRender header={header} />
+                      {dir === "asc" && <ArrowUpIcon className="size-3" />}
+                      {dir === "desc" && <ArrowDownIcon className="size-3" />}
+                    </button>
+                  ) : (
+                    <table.FlexRender header={header} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {sections.map((section) => (
+            <div key={section.name} role="rowgroup">
+              {section.name !== "" && (
+                <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
+                  {section.name}
+                  <span className="tabular-nums">{section.rows.length}</span>
+                </div>
+              )}
+              {section.rows.map((row) => {
+                index += 1;
+                const i = index;
+                const enter = stagger(i);
+                const selected = selection?.ids.has(row.id) ?? false;
+                return (
+                  <div
+                    key={row.id}
+                    style={enter.style}
+                    ref={(el) => {
+                      rowRefs.current[i] = el;
+                    }}
+                    role="row"
+                    aria-selected={selection ? selected : undefined}
+                    data-cursor={i === active ? "" : undefined}
+                    tabIndex={-1}
+                    onMouseDown={(e) => selection && e.shiftKey && e.preventDefault()}
+                    onClick={(e) => {
+                      // Shift extends the selection from anywhere on the row; in a phone's select mode a tap picks it.
+                      if (selection && (e.shiftKey || (selection.selecting && isNarrow()))) onPick(row.id, e.shiftKey);
+                      else onOpen(row.original);
+                    }}
+                    onMouseMove={() => (i !== active || !cursor.mouse) && setCursor({ index: i, mouse: true })}
+                    className={cn(
+                      "relative grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+                      grid,
+                      pad,
+                      enter.className,
+                      selected ? "bg-primary-subtle" : "hover:bg-group-header/60",
+                      i === active && !cursor.mouse && CURSOR_ROW,
+                    )}
+                  >
+                    {selection && (
+                      <div role="gridcell" className={pickCell}>
+                        <PickCell id={row.id} name={nameOf?.(row.original) ?? row.id} checked={selected} focusable={i === active} onPick={onPick} />
+                      </div>
+                    )}
+                    {row.getAllCells().map((cell) => (
+                      <div key={cell.id} role="gridcell" data-column={cell.column.id} className="flex min-w-0 items-center">
+                        <table.FlexRender cell={cell} />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
         </div>
-      ))}
+        {flat.length === 0 && empty}
       </div>
-      {flat.length === 0 && empty}
+      {bar}
     </div>
   );
 }

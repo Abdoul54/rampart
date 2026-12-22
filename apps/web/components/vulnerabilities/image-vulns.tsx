@@ -42,6 +42,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { DetailHeader, GoneNotice } from "@/components/resources/detail-parts";
 import {
+  CURSOR_ROW,
   isTypingTarget,
   resourceColumns,
   resourceFeatures,
@@ -250,15 +251,15 @@ function CveTable({
               key={row.id}
               role="row"
               aria-rowindex={item.index + 1}
-              aria-selected={item.index === active}
+              data-cursor={item.index === active ? "" : undefined}
               onClick={() => onOpen(row.original)}
               onMouseMove={() => item.index !== active && setCursor(item.index)}
               className={cn(
                 "absolute inset-x-0 grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                 GRID,
-                item.index === active
-                  ? "bg-primary-subtle"
-                  : "hover:bg-group-header/60",
+                "hover:bg-group-header/60",
+                // Under the mouse, the hover says it.
+                item.index === active && cn(CURSOR_ROW, "hover:outline-none"),
               )}
               style={{ transform: `translateY(${item.start}px)` }}
             >

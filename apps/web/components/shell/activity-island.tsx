@@ -4,11 +4,12 @@ import { Button } from "@rampart/ui/components/button";
 import { MotionLayoutProvider } from "@rampart/ui/components/motion-provider";
 import { springIsland } from "@rampart/ui/lib/motion";
 import { cn } from "@rampart/ui/lib/utils";
-import { CheckIcon, Loader2Icon, SquareTerminalIcon, XIcon } from "lucide-react";
+import { CheckIcon, ListChecksIcon, Loader2Icon, SquareTerminalIcon, XIcon } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { useBulk } from "@/components/bulk/provider";
 import { JobOutput } from "@/components/jobs/job-output";
 import { type Activity, type ActivityState, useActivities } from "@/lib/activity";
 
@@ -73,6 +74,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
   const envId = params.envId ?? fallbackEnvId ?? null;
   const [open, setOpen] = useState(false);
   const move = useMove();
+  const bulk = useBulk();
   const { running, recent } = useActivities(envId, { hold: open });
   const items = [...recent, ...running];
   // The pill leads with what just happened (the "done" moment), else what is running.
@@ -107,7 +109,12 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
   // Escape or a click elsewhere closes it.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // One Escape, one thing closed: a list behind keeps its selection.
+      e.preventDefault();
+      setOpen(false);
+    };
     const onDown = (e: PointerEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) setOpen(false);
     };
@@ -183,8 +190,23 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                             className="min-w-0 flex-1 truncate rounded-sm text-xs underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring/50"
                           >
                             <Phrase a={a} />
+                            {a.bulk && a.state === "running" && <span className="text-muted-foreground tabular-nums"> · {a.bulk.progress}</span>}
                             {a.detail && <span className="text-muted-foreground"> · {a.detail}</span>}
                           </Link>
+                          {a.bulk && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Show each result: ${phraseText(a)}`}
+                              title="Results"
+                              onClick={() => {
+                                setOpen(false);
+                                if (a.bulk) bulk.show(a.bulk.envId, a.bulk.jobId);
+                              }}
+                            >
+                              <ListChecksIcon />
+                            </Button>
+                          )}
                           {a.output && (
                             <Button
                               variant="ghost"

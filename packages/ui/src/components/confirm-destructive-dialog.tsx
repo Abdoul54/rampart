@@ -26,6 +26,7 @@ export function ConfirmDestructiveDialog({
   confirmName,
   actionLabel,
   onConfirm,
+  disabled = false,
   children,
 }: {
   open: boolean
@@ -37,6 +38,8 @@ export function ConfirmDestructiveDialog({
   actionLabel: string
   /** Receives the typed name; throw to show an error and keep the dialog open. */
   onConfirm: (typedName: string) => Promise<void>
+  /** Nothing to do as things stand (the children say why). */
+  disabled?: boolean
   /** Extra options shown above the name field (e.g. checkboxes). */
   children?: React.ReactNode
 }) {
@@ -57,7 +60,7 @@ export function ConfirmDestructiveDialog({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!matches || pending) return
+    if (!matches || pending || disabled) return
     setPending(true)
     setError(null)
     try {
@@ -98,7 +101,7 @@ export function ConfirmDestructiveDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="destructive" disabled={!matches || pending}>
+            <Button type="submit" variant="destructive" disabled={!matches || pending || disabled}>
               {pending && <Spinner data-icon="inline-start" />}
               {actionLabel}
             </Button>
