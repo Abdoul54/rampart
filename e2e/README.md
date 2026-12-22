@@ -9,7 +9,7 @@ They are run by hand before a release or after UI work. **They are not part of C
 | Flow        | What it covers                                                                                                                                                                          |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `setup`     | The setup link: the token is prefilled and dropped from the address bar, the first admin is created, the session cookie (Secure over HTTPS), the quick-try banner, and `/setup` closing |
-| `users-2fa` | Admin 2FA grace and enrolment, sign-in with a code and a backup code, ⌘K invite, accepting a link, a live demotion and session revocation, last-admin protection, disabling a user      |
+| `users-2fa` | 2FA optional on a fresh install (the checklist step and the account note, each dismissed for good), required for admins and for everyone, the grace banner and enrolment, the note after an upgrade, sign-in with a code and a backup code, ⌘K invite, accepting a link, a live demotion and session revocation, last-admin protection, disabling a user      |
 | `palette`   | Containers list (filters, search, grouping, j/k), secret masking and Reveal, Stop, ⌘K start, the Rampart-itself and typed-name confirmations, a viewer's disabled actions               |
 | `policies`  | Built-in and custom policies, dry runs, a deploy blocked by `strict`, break-glass, a weaker stack policy, accepting the risk from the gate                                               |
 | `notifications` | Settings → Notifications, the BETTER_AUTH_URL notice, allowing a private host (loopback refused), a webhook channel with its signing secret shown once, Send test to a receiver on the LAN that checks the signature, write-only secrets after a reload, the metadata address blocked, ⌘K, audit rows, typed-name delete |
@@ -94,12 +94,12 @@ the value from `e2e/.stack/env`:
 | `--setup-url URL`       | `setup`                     | The whole printed link, `https://host:9443/setup#token=…` (instead of `--token`) |
 | `--expect-banner yes\|no` | `setup`                   | Check the quick-try banner is shown (`yes`) or not (`no`)                      |
 | `--docker-host URL`     | `users-2fa`, `palette`, `policies` | The daemon Rampart manages, for seeding containers                      |
-| `--data-dir DIR`        | `users-2fa`                 | Rampart's data dir: storage checks, and ageing an admin's 2FA grace period     |
+| `--data-dir DIR`        | `users-2fa`                 | Rampart's data dir: storage checks, ageing an admin's 2FA grace period, and the upgrade note |
 | `--out DIR`             | all                         | Screenshot folder (default `e2e/.shots/<flow>`)                                |
 | `--chromium PATH`       | all                         | Chromium executable (or `E2E_CHROMIUM`)                                        |
 | `--headed`              | all                         | Show the browser                                                               |
 
-Without `--data-dir`, `users-2fa` skips the storage checks and the past-grace admin.
+Without `--data-dir`, `users-2fa` skips the storage checks, the past-grace admin and the upgrade note.
 
 ## Without the stack script
 
