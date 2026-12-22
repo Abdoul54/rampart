@@ -112,7 +112,7 @@ describe("scanning", () => {
 
     const detail = await json(await req("viewer", `/vulnerabilities/images/${ids.old}`));
     expect(detail.image.history).toHaveLength(1);
-    expect(detail.image.latest).toMatchObject({ status: "done", trigger: "manual", scannerVersion: "0.76.2", dbUpdatedAt: "2026-12-01T06:00:00.000Z", requestedBy: { name: "op" } });
+    expect(detail.image.latest).toMatchObject({ status: "done", trigger: "manual", scannerVersion: "0.77.0", dbUpdatedAt: "2026-12-01T06:00:00.000Z", requestedBy: { name: "op" } });
     expect(detail.image.containers).toEqual([{ id: expect.any(String), name: "web", state: "running" }]);
     void a;
   });
@@ -381,7 +381,7 @@ describe("the vulnerability database", () => {
     const status = (await json(await h.request(h.app, "/api/scanner/status", { cookie: (await h.login("viewer@example.com")).cookie }))).scanner;
     expect(status.db).toMatchObject({ state: "error", updatedAt: null, error: expect.stringContaining("no such host") });
     expect(status.unavailable).toMatch(/^Vulnerability database unavailable: .*no such host/);
-    expect(status.trivy).toMatchObject({ installed: true, version: "0.76.2", expectedVersion: "0.76.2" });
+    expect(status.trivy).toMatchObject({ installed: true, version: "0.77.0", expectedVersion: "0.77.0" });
     expect((await list()).unavailable).toBe(status.unavailable);
 
     await scanNow(ids.old);

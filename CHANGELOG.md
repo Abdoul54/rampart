@@ -36,6 +36,7 @@ Remote hosts: an agent connects another Docker host to Rampart by dialing out, s
 
 ### Security
 
+- The image's docker CLI moves to 29.10.2 (built with Go 1.27.5, with compose v5.8.1) and its Trivy to 0.77.0 (its checksums verified against Trivy's signed release). That fixes CVE-2026-116591 (high, `klauspost/compress`) in compose and Trivy, and the recent Go CVEs in the docker CLI itself. Five of those Go CVEs (CVE-2026-97044, -97048, -97049, -97050, -97053, high, in Go's standard library and `golang.org/x/net`) remain in compose and Trivy: neither upstream has a release built with the fixed Go yet. The release gate accepts exactly those rows until 2027-01-05, and a patch release moves the pins once fixed releases are old enough.
 - Two new unauthenticated endpoints face the network: `POST /api/agents/enroll` (a one-time token, single use, an hour, rate limited per address, failures audited) and `/ws/agent` (no request reaches a host before both sides have signed the other's challenge). [SECURITY.md](SECURITY.md#the-agents-threat-model) has the agent's threat model, and what a full-mode agent gives Rampart.
 
 ## 0.6.1 (2026-12-13)
