@@ -9,8 +9,13 @@ import { isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, type YAM
  * `include`, `extends.file`, build contexts, label files. A compose file
  * could otherwise make it read Rampart's database or auth secret and hand
  * them to a container. So every client-side file reference is refused,
- * except the stack's own `.env`. Bind mounts are fine: the daemon resolves
- * those on the host.
+ * except the stack's own `.env`. Absolute bind mounts are fine: the daemon
+ * resolves those on its host.
+ *
+ * Relative bind sources (`./data`, `~/x`) are resolved by compose against the
+ * stack's folder inside Rampart's container, a path that means nothing on
+ * the Docker host: the daemon creates an empty folder there. On a local stack
+ * that is a warning; on an agent's host, refused.
  */
 
 /** The only env_file a stack may use: its own .env (written by Rampart). */
@@ -21,15 +26,23 @@ const MAX_ALIAS_COUNT = 100;
 
 export interface ComposeFileCheck {
   issues: StackIssue[];
+  /** Worth fixing, but compose will run it. */
+  warnings: StackIssue[];
   services: string[];
   /** Image per service, when given as a plain string. */
   images: Record<string, string | null>;
 }
 
-export function checkComposeFile(source: string, stackName: string): ComposeFileCheck {
+export interface ComposeFileCheckOptions {
+  /** The stack runs on an agent's host: relative bind sources are refused, not warned about. */
+  agent?: boolean;
+}
+
+export function checkComposeFile(source: string, stackName: string, opts: ComposeFileCheckOptions = {}): ComposeFileCheck {
   const lineCounter = new LineCounter();
   const doc = parseDocument(source, { lineCounter, uniqueKeys: true, prettyErrors: false });
   const issues: StackIssue[] = [];
+  const warnings: StackIssue[] = [];
   const services: string[] = [];
   const images: Record<string, string | null> = {};
 
@@ -38,24 +51,28 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
     const line = lineOf(node?.range?.[0]);
     issues.push(line ? { message, line } : { message });
   };
+  const warn = (message: string, node?: Node | null | undefined) => {
+    const line = lineOf(node?.range?.[0]);
+    warnings.push(line ? { message, line } : { message });
+  };
 
   for (const error of doc.errors) {
     const line = lineOf(error.pos[0]);
     issues.push(line ? { message: error.message.split("\n")[0] ?? error.message, line } : { message: error.message });
   }
-  if (issues.length) return { issues, services, images };
+  if (issues.length) return { issues, warnings, services, images };
 
   // Expanding aliases is where a hostile document gets expensive.
   try {
     doc.toJS({ maxAliasCount: MAX_ALIAS_COUNT });
   } catch (error) {
-    return { issues: [{ message: error instanceof Error ? error.message : "Invalid YAML" }], services, images };
+    return { issues: [{ message: error instanceof Error ? error.message : "Invalid YAML" }], warnings, services, images };
   }
 
   const root = doc.contents;
   if (!isMap(root)) {
     issue("The compose file must be a mapping with a `services:` section", root);
-    return { issues, services, images };
+    return { issues, warnings, services, images };
   }
 
   const get = (map: YAMLMap, key: string) => map.get(key, true) as Node | undefined;
@@ -85,7 +102,7 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
   const serviceMap = get(root, "services");
   if (!isMap(serviceMap) || serviceMap.items.length === 0) {
     issue("Add at least one service under `services:`", serviceMap ?? root);
-    return { issues, services, images };
+    return { issues, warnings, services, images };
   }
 
   for (const pair of serviceMap.items) {
@@ -123,9 +140,23 @@ export function checkComposeFile(source: string, stackName: string): ComposeFile
         issue(`${at(`env_file${path}`)}: only the stack's own \`.env\` can be used (set its variables in the .env panel)`, node);
       }
     }
+
+    for (const [path, node, source] of relativeBinds(get(svc, "volumes"))) {
+      if (opts.agent) {
+        issue(
+          `${at(`volumes${path}`)}: the relative path \`${source}\` can't be used on an agent's host (it would point inside Rampart's container); use a named volume or an absolute path on that host`,
+          node,
+        );
+      } else {
+        warn(
+          `${at(`volumes${path}`)}: the relative path \`${source}\` points inside Rampart's container, not at a folder you manage on the host; Docker will create an empty folder. Use a named volume or an absolute path`,
+          node,
+        );
+      }
+    }
   }
 
-  return { issues, services, images };
+  return { issues, warnings, services, images };
 }
 
 /** env_file: a string, a list of strings, or a list of { path, required }. */
@@ -138,6 +169,40 @@ function envFileEntries(node: Node | undefined): [string, Node][] {
     const entry = item as Node;
     if (isMap(entry)) out.push([`[${i}].path`, (entry.get("path", true) as Node | undefined) ?? entry]);
     else out.push([`[${i}]`, entry]);
+  });
+  return out;
+}
+
+/** A bind source compose resolves against the project folder (or its home): `.`, `./x`, `../x`, `~`, `~/x`. */
+function isRelativeSource(source: string): boolean {
+  return source === "." || source === ".." || source.startsWith("./") || source.startsWith("../") || source === "~" || source.startsWith("~/");
+}
+
+/**
+ * services.*.volumes entries whose source is a relative path: the short
+ * syntax (`./data:/data[:ro]`) and the long one (`type: bind`, `source:`).
+ */
+function relativeBinds(node: Node | undefined): [string, Node, string][] {
+  if (!isSeq(node)) return [];
+  const out: [string, Node, string][] = [];
+  node.items.forEach((item, i) => {
+    const entry = item as Node;
+    if (isScalar(entry) && typeof entry.value === "string") {
+      const source = entry.value.split(":", 1)[0] ?? "";
+      if (isRelativeSource(source)) out.push([`[${i}]`, entry, source]);
+    } else if (isMap(entry)) {
+      const type = entry.get("type", true) as Node | undefined;
+      const source = entry.get("source", true) as Node | undefined;
+      if (
+        isScalar(type) &&
+        type.value === "bind" &&
+        isScalar(source) &&
+        typeof source.value === "string" &&
+        isRelativeSource(source.value)
+      ) {
+        out.push([`[${i}].source`, source, source.value]);
+      }
+    }
   });
   return out;
 }

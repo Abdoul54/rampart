@@ -64,6 +64,46 @@ describe("dogfood: the recommended compose.yml", () => {
   });
 });
 
+describe("dogfood: the agent's compose.agent.yml", () => {
+  const text = readFileSync(new URL("../../../compose.agent.yml", import.meta.url), "utf8");
+  const raw = parse(text) as unknown;
+  const project = normalizeCompose(raw, { project: "rampart-agent", env: {} });
+
+  it("is one agent service: no ports (it dials out), a healthcheck, labelled as Rampart's agent", () => {
+    expect(project.services.map((s) => s.name)).toEqual(["agent"]);
+    const agent = project.services[0];
+    expect(agent?.healthcheck).toBe("defined");
+    expect(agent?.labels).toMatchObject({ "rampart.self": "true", "rampart.component": "agent" });
+    expect(selfComponent(agent?.labels)).toBe("agent");
+    // The name README's commands use (docker exec rampart-agent …), as with docker run.
+    expect((raw as { services: { agent: Record<string, unknown> } }).services.agent.container_name).toBe("rampart-agent");
+    expect((raw as { services: { agent: Record<string, unknown> } }).services.agent.ports).toBeUndefined();
+    // Root only to read the socket's group (drop-privileges); RP-C008 judges the running user.
+    expect(agent?.user).toBeNull();
+  });
+
+  it("carries no secret: the enrollment token is spent by a separate, removed container", () => {
+    expect(text).not.toMatch(/RAMPART_ENROLL_TOKEN|rpa_/);
+    expect(text).not.toMatch(/\$\{(?!RAMPART_AGENT_IMAGE:-)/);
+  });
+
+  it("uses the release's floating minor tag, like compose.yml", () => {
+    const { version } = JSON.parse(readFileSync(new URL("../../../apps/agent/package.json", import.meta.url), "utf8")) as { version: string };
+    const api = JSON.parse(readFileSync(new URL("../../../apps/api/package.json", import.meta.url), "utf8")) as { version: string };
+    expect(version).toBe(api.version);
+    const minor = version.split(".").slice(0, 2).join(".");
+    expect(project.services[0]?.image).toBe(`docker.io/lo119/rampart-agent:${minor}`);
+    expect(text).toContain(`docker.io/lo119/rampart-agent:${minor} enroll`);
+  });
+
+  it("passes every rule except the agent's docker.sock, exempt only for a verified agent", () => {
+    const found = evaluateCompose(project).flatMap((s) => s.results.map((r) => ({ service: s.service, ruleId: r.ruleId })));
+    expect(found).toEqual([{ service: "agent", ruleId: "RP-C002" }]);
+    expect(documentedException("RP-C002", "agent")?.exempt).toBe(true);
+    for (const id of ["RP-C001", "RP-C008", "RP-C009"]) expect(documentedException(id, "agent"), id).toBeNull();
+  });
+});
+
 describe("dogfood: quick-try mode (docker run with the socket)", () => {
   it("notes each expected finding on the app, with a link to the compose install, without exempting it", () => {
     for (const ruleId of QUICK_TRY_RULES) {

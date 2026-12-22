@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { backupDatabase } from "@rampart/db";
 import { AUTH_SECRET_FILE } from "../../lib/secret.ts";
 import { SECRET_KEY_FILE } from "../../lib/secret-box.ts";
+import { IDENTITY_KEY_FILE } from "../agents/identity.ts";
 
 export interface BackupResult {
   dir: string;
@@ -16,7 +17,9 @@ export interface BackupResult {
  * - the auth secret file, if the secret isn't set through the environment
  *   (without it, sessions end and 2FA enrolments can't be read);
  * - the secret key file, likewise (without it, notification channel secrets
- *   can't be decrypted and must be entered again).
+ *   can't be decrypted and must be entered again);
+ * - Rampart's identity key (agents check it on every connection: without
+ *   it, every agent must enroll again).
  * Not included: the Trivy DB (downloaded again) and stack working folders
  * (rebuilt from the database on the next deploy).
  *
@@ -35,7 +38,7 @@ export async function createBackup(opts: { databasePath: string; dataDir: string
   chmodSync(db, 0o600);
   files.push(db);
 
-  for (const file of [AUTH_SECRET_FILE, SECRET_KEY_FILE]) {
+  for (const file of [AUTH_SECRET_FILE, SECRET_KEY_FILE, IDENTITY_KEY_FILE]) {
     const secret = join(opts.dataDir, file);
     if (!existsSync(secret)) continue;
     const target = join(dir, file);

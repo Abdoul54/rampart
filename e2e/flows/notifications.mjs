@@ -82,7 +82,7 @@ export default async function notifications(run) {
     await page.getByRole("button", { name: "Create channel" }).click();
     const reveal = page.getByRole("dialog", { name: "Signing secret" });
     run.must(await reveal.waitFor({ timeout: 10_000 }).then(() => true, () => false), "the generated signing secret is shown once");
-    const secret = await reveal.getByLabel("Signing secret").inputValue();
+    const secret = await reveal.getByRole("textbox", { name: "Signing secret" }).inputValue();
     run.check(/^whsec_/.test(secret), "signing secret looks like whsec_…");
     await run.shot(page, "03-reveal");
     await reveal.getByRole("button", { name: "Done" }).click();

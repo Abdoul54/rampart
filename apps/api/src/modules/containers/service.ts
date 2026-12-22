@@ -1,6 +1,6 @@
 import type { ContainerAction, ContainerSummary } from "@rampart/shared";
 import { callDocker, mapDockerError as mapDockerErrorFor } from "../../lib/docker-call.ts";
-import { type AppError, errors } from "../../lib/errors.ts";
+import { AppError, errors } from "../../lib/errors.ts";
 import {
   DOCKER_ACTION_TIMEOUT_MS,
   DOCKER_TIMEOUT_MS,
@@ -9,7 +9,15 @@ import {
   withTimeout,
 } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
-import { containerIdentity, envValue, isSelfContainer, toContainerDetail, toContainerSummary } from "./schema.ts";
+import {
+  type AgentHint,
+  containerIdentity,
+  envValue,
+  isAgentContainer,
+  isSelfContainer,
+  toContainerDetail,
+  toContainerSummary,
+} from "./schema.ts";
 import type { LogLine } from "@rampart/shared";
 import { createLogParser } from "../logs/demux.ts";
 import type { StatsSampler } from "./stats.ts";
@@ -35,6 +43,17 @@ export interface PreparedContainer {
   name: string;
   image: string;
   isSelf: boolean;
+  /** The agent environment's own agent (see isAgentContainer); its environment's name when it is. */
+  agentOf: string | null;
+  /** How the container was told apart (for the detail view). */
+  agentHint: AgentHint | null;
+}
+
+/** What an action on an agent's own container answers when the tunnel drops mid-request. */
+export interface ActResult {
+  changed: boolean;
+  /** The agent went down with its own container: Docker carries the action out, the answer can't come back. */
+  disconnected?: true;
 }
 
 /**
@@ -66,11 +85,19 @@ export class ContainerService {
     return this.#clients.get(this.#environments.require(envId));
   }
 
+  /** On an agent environment, which container its agent runs in (null elsewhere). */
+  #agentHint(envId: string): AgentHint | null {
+    const env = this.#environments.require(envId);
+    if (env.type !== "agent") return null;
+    return { containerId: this.#environments.agentContainer?.(envId) ?? null };
+  }
+
   async list(envId: string): Promise<ContainerSummary[]> {
     const client = this.#client(envId);
     const raw = await docker(() => client.listContainers({ all: true }));
+    const agent = this.#agentHint(envId);
     return raw
-      .map((c) => toContainerSummary(c, this.#selfId))
+      .map((c) => toContainerSummary(c, this.#selfId, agent))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -78,6 +105,7 @@ export class ContainerService {
     const container = this.#client(envId).getContainer(ref);
     const raw = await docker(() => container.inspect());
     const identity = containerIdentity(raw);
+    const agentHint = this.#agentHint(envId);
     return {
       envId,
       container,
@@ -86,11 +114,13 @@ export class ContainerService {
       name: identity.name,
       image: identity.image,
       isSelf: isSelfContainer(identity, this.#selfId),
+      agentOf: isAgentContainer(identity, agentHint) ? this.#environments.require(envId).name : null,
+      agentHint,
     };
   }
 
   detail(prepared: PreparedContainer) {
-    return toContainerDetail(prepared.raw, this.#selfId);
+    return toContainerDetail(prepared.raw, this.#selfId, prepared.agentHint);
   }
 
   #guardSelf(prepared: PreparedContainer, force: boolean | undefined) {
@@ -101,9 +131,34 @@ export class ContainerService {
     }
   }
 
+  /**
+   * An agent environment's own agent: stopping it disconnects the
+   * environment, and only someone on that host can start it again.
+   */
+  #guardAgent(prepared: PreparedContainer, force: boolean | undefined) {
+    if (prepared.agentOf !== null && !force) {
+      throw errors.conflict(
+        `This is the agent of ${prepared.agentOf}: this disconnects ${prepared.agentOf}. To reconnect you'll need access to that host (docker start rampart-agent). Pass force to do it anyway.`,
+      );
+    }
+  }
+
+  /**
+   * The agent relays an action on its own container, then goes down with it:
+   * the tunnel drops before Docker answers. Docker carries the action out
+   * all the same (stop, restart and remove finish once the caller is gone).
+   */
+  #droppedByAgent(prepared: PreparedContainer, error: AppError): boolean {
+    return prepared.agentOf !== null && error.status === 503;
+  }
+
   /** Returns false when Docker reports nothing to do (already started/stopped). */
-  async act(prepared: PreparedContainer, action: ContainerAction, opts: { force?: boolean | undefined }) {
-    if (action !== "start") this.#guardSelf(prepared, opts.force);
+  async act(prepared: PreparedContainer, action: ContainerAction, opts: { force?: boolean | undefined }): Promise<ActResult> {
+    this.#environments.requireWritable(prepared.envId);
+    if (action !== "start") {
+      this.#guardSelf(prepared, opts.force);
+      this.#guardAgent(prepared, opts.force);
+    }
     const c = prepared.container;
     const run = {
       start: () => c.start(),
@@ -116,22 +171,41 @@ export class ContainerService {
       return { changed: true };
     } catch (error) {
       if ((error as { statusCode?: unknown })?.statusCode === 304) return { changed: false };
-      throw mapDockerError(error);
+      const mapped = mapDockerError(error);
+      if (action !== "start" && this.#droppedByAgent(prepared, mapped)) return { changed: true, disconnected: true };
+      throw mapped;
     }
   }
 
   async remove(
     prepared: PreparedContainer,
     opts: { confirmName: string; force?: boolean | undefined; removeVolumes?: boolean | undefined },
-  ) {
-    if (opts.confirmName !== prepared.name) {
+  ): Promise<{ disconnected?: true }> {
+    if (prepared.agentOf !== null) {
+      // Removing an environment's agent: confirmed with the environment's name.
+      if (opts.confirmName !== prepared.agentOf) {
+        throw errors.badRequest(`This is the agent of ${prepared.agentOf}: type the environment name exactly to confirm`);
+      }
+    } else if (opts.confirmName !== prepared.name) {
       throw errors.badRequest("Type the container name exactly to confirm");
     }
+    this.#environments.requireWritable(prepared.envId);
     this.#guardSelf(prepared, opts.force);
-    await docker(
-      () => prepared.container.remove({ force: opts.force === true, v: opts.removeVolumes === true }),
-      DOCKER_ACTION_TIMEOUT_MS,
-    );
+    try {
+      await docker(
+        () => prepared.container.remove({ force: opts.force === true, v: opts.removeVolumes === true }),
+        DOCKER_ACTION_TIMEOUT_MS,
+      );
+      return {};
+    } catch (error) {
+      if (error instanceof AppError && this.#droppedByAgent(prepared, error)) return { disconnected: true };
+      throw error;
+    }
+  }
+
+  /** Before a terminal opens: a read-only agent refuses exec. */
+  assertWritable(envId: string): void {
+    this.#environments.requireWritable(envId);
   }
 
   revealEnv(prepared: PreparedContainer, name: string): string {

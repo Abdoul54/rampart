@@ -4,9 +4,44 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.7.0 (2026-12-22)
+
+Remote hosts: an agent connects another Docker host to Rampart by dialing out, so that host opens no port.
+
+### Upgrading from 0.6
+
+- **Tags `0.6` and `0.6.x` stay on 0.6.** Switch `0.6` to `0.7` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command. A migration adds the agent tables on first start.
+- On first start Rampart creates `/data/identity-key`, the key agents pin. The backup command now includes it: keep it with the database, or every agent must be enrolled again after a restore.
+- The generated self-signed certificate now keeps its key when it renews, because agents pin that key. A certificate you provide works as before; when you replace it, Rampart sends connected agents the new pin.
+- Nothing else changes if you don't add an agent. If you do, and Rampart sits behind a reverse proxy, the proxy must pass WebSockets through on `/ws/agent`.
+
+### Added
+
+- Agents: **Settings → Environments → Add → Agent** (or ⌘K, "Add an agent") makes a one-time enrollment token and shows an env file plus the Compose or `docker run` commands to start the agent on the other host, then follows along until it enrolls and connects. The agent (`lo119/rampart-agent`, a second image, signed and gated like the others) runs next to that host's Docker socket and dials out to Rampart over TLS. One WebSocket carries the Docker API, so containers, logs, the terminal, stacks, images, volumes, networks, posture, scans and the overview all work on that host as on the local one.
+- Read-only agents (`RAMPART_AGENT_MODE=read-only`): Rampart can list, inspect, read logs and stats, and scan images, and nothing else. The agent enforces it with its own allow-list. Rampart disables what such an agent would refuse and says why ("This agent is read-only"), in menus as well as tooltips.
+- Mutual trust without a CA: the agent pins Rampart's TLS key and identity key, Rampart pins the agent's key, and on every connection each side signs the other's challenge. With a publicly trusted certificate behind a reverse proxy, choose **System CAs** instead of a pin.
+- Each agent's page shows its status, mode, version, host name, the address it connects from, its key fingerprint, and Rampart's current TLS pin with the repin command. From there you can re-enroll the agent with a new token, or revoke it (the environment's name, typed), which closes its tunnel at once.
+- An agent's first connection and connections from an address it hasn't used before are audited (`agents.connected`). An unseen address also sends a notification (`agent.new_address`, high). Routine reconnects stay quiet.
+- The agent logs every change it relays and every request it refuses on its own host, so the host's owner can audit Rampart independently. Bodies, queries and headers are never logged.
+- `rotate-identity --yes` replaces Rampart's identity key if it may have leaked: it revokes every agent and voids unused enrollment tokens (audited).
+- The agent's own container is marked in its environment's container list. Stopping, restarting or killing it from Rampart disconnects the environment, so Rampart asks first and says how to reconnect (`docker start rampart-agent` on that host). Removing it takes the environment's name.
+
+### Changed
+
+- Scans on an agent's host export the image over the tunnel: one export per agent at a time, behind local work unless you start the scan or pulled the image through Rampart, and only images up to `SCAN_AGENT_MAX_MB` (default 2048).
+- Posture checks on an agent's host send at most 8 Docker requests at a time (50 a second), so a host with hundreds of containers stays under the tunnel's limits.
+- Stacks: a relative bind source (`./data:/data`) is refused on an agent's host, because it would point inside Rampart's container (use a named volume or an absolute path on that host). On the local host it's now a warning, shown in the editor.
+
 ### Fixed
 
-- Publishing no longer fails when Docker Hub is slow to show a tag that was just written. The 0.6.1 release stopped when the moved `0.6` tag still read as the old image about a second after the copy, although it was correct minutes later. The check after a push and the check after moving the minor tag now read the tag again for up to about 30 seconds before failing, with the same error as before. A tag that already existed is still read only once, and any other digest there is refused (tags stay immutable). Weekly rebuilds use the scripts from the latest release tag, so they get this fix only once a patch release ships it.
+- Publishing no longer fails when Docker Hub is slow to show a tag that was just written. The 0.6.1 release stopped when the moved `0.6` tag still read as the old image about a second after the copy, although it was correct minutes later. The check after a push and the check after moving the minor tag now read the tag again for up to about 30 seconds before failing, with the same error as before. A tag that already existed is still read only once, and any other digest there is refused (tags stay immutable). Weekly rebuilds use the scripts from the latest release tag, so they have it from 0.7.0 on.
+- With "reduce motion" turned on in your system settings, the Activity island only fades in and out: it no longer grows, slides or rolls its text.
+
+### Security
+
+- The image's docker CLI moves to 29.10.2 (built with Go 1.27.5, with compose v5.8.1) and its Trivy to 0.77.0 (its checksums verified against Trivy's signed release). That fixes CVE-2026-116591 (high, `klauspost/compress`) in compose and Trivy, and the recent Go CVEs in the docker CLI itself. Five of those Go CVEs (CVE-2026-97044, -97048, -97049, -97050, -97053, high, in Go's standard library and `golang.org/x/net`) remain in compose and Trivy: neither upstream has a release built with the fixed Go yet. The release gate accepts exactly those rows until 2027-01-05, and a patch release moves the pins once fixed releases are old enough.
+- Two new unauthenticated endpoints face the network: `POST /api/agents/enroll` (a one-time token, single use, an hour, rate limited per address, failures audited) and `/ws/agent` (no request reaches a host before both sides have signed the other's challenge). [SECURITY.md](SECURITY.md#the-agents-threat-model) has the agent's threat model, and what a full-mode agent gives Rampart.
+||||||| c5ee64f
 
 ## 0.6.1 (2026-12-13)
 

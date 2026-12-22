@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   "two_factor_required",
   "link_invalid",
   "policy_blocked",
+  "agent_read_only",
   "internal",
 ] as const;
 

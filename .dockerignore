@@ -38,6 +38,7 @@ AGENTS.md
 
 # Not needed to build
 Dockerfile
+**/Dockerfile
 .dockerignore
 compose.yml
 **/*.log

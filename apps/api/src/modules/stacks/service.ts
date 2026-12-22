@@ -287,9 +287,10 @@ export class StackService {
   /** Static checks, then `docker compose config` (when compose is installed). */
   async validate(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<StackValidation> {
     const env = this.#environments.require(envId);
-    const check = checkComposeFile(input.composeYaml, input.name);
+    const check = checkComposeFile(input.composeYaml, input.name, { agent: env.type === "agent" });
     if (check.issues.length) return { ok: false, issues: check.issues };
-    if (!(await this.composeAvailability()).available) return { ok: true, services: check.services };
+    const valid: StackValidation = { ok: true, services: check.services, warnings: check.warnings };
+    if (!(await this.composeAvailability()).available) return valid;
 
     const dir = join(this.#stacksDir, ".validate", randomUUID());
     try {
@@ -306,7 +307,7 @@ export class StackService {
         },
         timeoutMs: COMPOSE_QUICK_TIMEOUT_MS,
       });
-      if (result.exitCode === 0 && !result.error) return { ok: true, services: check.services };
+      if (result.exitCode === 0 && !result.error) return valid;
       const issues: StackIssue[] = output.length
         ? output.map((message) => ({ message }))
         : [{ message: scrub(result.error ?? "docker compose rejected the file") }];
@@ -466,7 +467,7 @@ export class StackService {
       actor: StackActor;
     },
   ): Promise<{ row: StackRow; job: StackJob; check: ComposeCheckResult | null; override: { id: string; items: GateItem[] } | null }> {
-    const env = this.#environments.require(envId);
+    const env = this.#environments.requireWritable(envId);
     const row = this.require(envId, id);
     if (kind === "down" && opts.confirmName !== row.name) throw errors.badRequest("Type the stack's name to confirm");
     if (this.#jobs.isRunning(id)) throw errors.conflict("Another operation is already running on this stack");
@@ -479,6 +480,13 @@ export class StackService {
       if (!row.deployedHash) throw errors.conflict("This stack hasn't been deployed yet: an admin needs to deploy it");
       if (row.deployedHash !== hash) {
         throw errors.conflict("The file changed since the last deploy: an admin needs to deploy it");
+      }
+    }
+    if (env.type === "agent" && (kind === "deploy" || kind === "redeploy")) {
+      // Saved before the rule, or edited elsewhere: an agent's host can't use relative bind sources.
+      const { issues } = checkComposeFile(row.composeYaml, row.name, { agent: true });
+      if (issues.length) {
+        throw errors.validation(issues.map((i) => ({ path: "composeYaml", message: i.line ? `Line ${i.line}: ${i.message}` : i.message })));
       }
     }
     if (SELF_GUARDED.has(kind) && !opts.force) {

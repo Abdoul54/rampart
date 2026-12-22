@@ -1,21 +1,24 @@
 "use client";
 
-import type { ContainerAction, ContainerSummary, Permission } from "@rampart/shared";
+import type { ContainerAction, ContainerSummary } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Checkbox } from "@rampart/ui/components/checkbox";
 import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destructive-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { Spinner } from "@rampart/ui/components/spinner";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@rampart/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@rampart/ui/components/field";
 import { toast } from "@rampart/ui/components/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ExternalLinkIcon,
   MoreHorizontalIcon,
@@ -29,9 +32,10 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { ACTION_DONE, ACTION_LABEL, containerApi, containerKeys, isRunning } from "@/lib/containers";
-import { REQUIRED_ROLE, useCan } from "@/lib/permissions";
+import { environmentKeys, environmentsQuery } from "@/lib/environments";
+import { READ_ONLY_AGENT_REASON, useHostChange } from "@/lib/permissions";
 
-export type ActionTarget = Pick<ContainerSummary, "id" | "name" | "image" | "isSelf" | "state">;
+export type ActionTarget = Pick<ContainerSummary, "id" | "name" | "image" | "isSelf" | "isAgent" | "state">;
 
 interface ContainerActions {
   envId: string;
@@ -51,7 +55,68 @@ export function useContainerActions(): ContainerActions | null {
 /** How long a finished action waits for the refreshed state before its label clears anyway. */
 const REFRESH_CAP_MS = 8_000;
 
-type Dialog = { kind: "self"; container: ActionTarget; action: ContainerAction } | { kind: "remove"; container: ActionTarget } | null;
+type Dialog =
+  | { kind: "self"; container: ActionTarget; action: ContainerAction }
+  | { kind: "agent"; container: ActionTarget; action: ContainerAction }
+  | { kind: "remove"; container: ActionTarget }
+  | null;
+
+/** What stopping an agent environment's own agent costs (the API asks for `force` too). */
+export const agentDisconnectWarning = (envName: string) =>
+  `This disconnects ${envName}. To reconnect you'll need access to that host (docker start rampart-agent).`;
+
+/** Stop, restart or kill the agent an environment runs through: a dedicated confirmation. */
+function AgentActionDialog({
+  envName,
+  container,
+  action,
+  onOpenChange,
+  onConfirm,
+}: {
+  envName: string;
+  container: ActionTarget;
+  action: ContainerAction;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  return (
+    <Dialog open onOpenChange={(open) => !pending && onOpenChange(open)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {ACTION_LABEL[action]} the agent of {envName}?
+          </DialogTitle>
+          <DialogDescription>
+            <span className="font-mono">{container.name}</span> is the agent Rampart reaches {envName} through. {agentDisconnectWarning(envName)}
+            {action === "restart" && " A restart normally reconnects by itself within seconds."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={async () => {
+              setPending(true);
+              try {
+                await onConfirm();
+                onOpenChange(false);
+              } catch {
+                setPending(false);
+              }
+            }}
+          >
+            {pending && <Spinner data-icon="inline-start" />}
+            {ACTION_LABEL[action]} agent
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Runs container actions for the environment in the URL; owns the confirm dialogs. */
 export function ContainerActionsProvider({ children }: { children: React.ReactNode }) {
@@ -63,6 +128,8 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
   const [dialog, setDialog] = useState<Dialog>(null);
   const [force, setForce] = useState(false);
   const [removeVolumes, setRemoveVolumes] = useState(false);
+  const { data: environments } = useQuery({ ...environmentsQuery(), enabled: Boolean(envId) });
+  const envName = environments?.find((e) => e.id === envId)?.name ?? "this environment";
 
   // Resolves once the lists and the detail show Docker's answer, or after
   // REFRESH_CAP_MS when the API is slow to say (the label must not stick).
@@ -80,10 +147,23 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
       setInFlight((m) => new Map(m).set(container.id, action));
       try {
         const result = await containerApi.act(env, container.id, action, withForce);
-        toast.add({
-          type: "success",
-          title: result.changed ? `${container.name} ${ACTION_DONE[action]}` : `${container.name}: nothing to do`,
-        });
+        if ("disconnected" in result && result.disconnected) {
+          // The agent went down with its container: expected, and the environment shows offline.
+          toast.add({
+            type: "success",
+            title: `${envName} disconnected`,
+            description:
+              action === "restart"
+                ? "Its agent is restarting and reconnects in a few seconds."
+                : "Its agent stopped. Start it again on that host: docker start rampart-agent",
+          });
+          void queryClient.invalidateQueries({ queryKey: environmentKeys.all });
+        } else {
+          toast.add({
+            type: "success",
+            title: result.changed ? `${container.name} ${ACTION_DONE[action]}` : `${container.name}: nothing to do`,
+          });
+        }
       } catch (error) {
         toast.add({
           type: "error",
@@ -102,7 +182,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
         });
       }
     },
-    [refresh],
+    [refresh, envName, queryClient],
   );
 
   const value = useMemo<ContainerActions | null>(() => {
@@ -113,6 +193,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
       transit: (id) => inFlight.get(id) ?? null,
       act: (container, action) => {
         if (container.isSelf && action !== "start") setDialog({ kind: "self", container, action });
+        else if (container.isAgent && action !== "start") setDialog({ kind: "agent", container, action });
         else void perform(envId, container, action, false);
       },
       remove: (container) => {
@@ -137,7 +218,40 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
           onConfirm={() => perform(envId, dialog.container, dialog.action, true)}
         />
       )}
-      {envId && dialog?.kind === "remove" && (
+      {envId && dialog?.kind === "agent" && (
+        <AgentActionDialog
+          envName={envName}
+          container={dialog.container}
+          action={dialog.action}
+          onOpenChange={(open) => !open && setDialog(null)}
+          onConfirm={() => perform(envId, dialog.container, dialog.action, true)}
+        />
+      )}
+      {envId && dialog?.kind === "remove" && dialog.container.isAgent && (
+        <ConfirmDestructiveDialog
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          title={`Remove the agent of ${envName}?`}
+          description={
+            <>
+              <span className="font-mono">{dialog.container.name}</span> is the agent Rampart reaches {envName} through. Removing it
+              disconnects {envName}. To reconnect you&apos;ll need access to that host to run the agent again (its key stays in the
+              rampart-agent volume). Type the environment&apos;s name to confirm.
+            </>
+          }
+          confirmName={envName}
+          actionLabel="Remove agent"
+          onConfirm={async (typed) => {
+            const target = dialog.container;
+            await containerApi.remove(envId, target.id, { confirmName: typed, force: true });
+            toast.add({ type: "success", title: `${envName} disconnected`, description: "Its agent was removed." });
+            void queryClient.invalidateQueries({ queryKey: environmentKeys.all });
+            await refresh(envId);
+            if (pathname.includes(`/containers/${target.id}`)) router.push(`/env/${envId}/containers`);
+          }}
+        />
+      )}
+      {envId && dialog?.kind === "remove" && !dialog.container.isAgent && (
         <ConfirmDestructiveDialog
           open
           onOpenChange={(open) => !open && setDialog(null)}
@@ -184,17 +298,17 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
   );
 }
 
-/** A menu item that's disabled with an explanation when the user lacks the permission. */
+/** A menu item that's disabled with an explanation (the role, or a read-only agent). */
 function PermittedItem({
   allowed,
-  permission,
+  reason,
   disabled,
   onClick,
   variant,
   children,
 }: {
   allowed: boolean;
-  permission: Permission;
+  reason: string | null;
   disabled?: boolean;
   onClick: () => void;
   variant?: "destructive";
@@ -205,11 +319,11 @@ function PermittedItem({
       {children}
     </DropdownMenuItem>
   );
-  if (allowed) return item;
+  if (allowed || !reason) return item;
   return (
     <Tooltip>
       <TooltipTrigger render={<div />}>{item}</TooltipTrigger>
-      <TooltipContent side="left">Needs the {REQUIRED_ROLE[permission]} role</TooltipContent>
+      <TooltipContent side="left">{reason}</TooltipContent>
     </Tooltip>
   );
 }
@@ -226,8 +340,8 @@ export function ContainerActionsMenu({
   const actions = useContainerActions();
   const router = useRouter();
   const envId = actions?.envId ?? null;
-  const canOperate = useCan("containers:operate", envId);
-  const canManage = useCan("containers:manage", envId);
+  const operate = useHostChange("containers:operate", envId);
+  const manage = useHostChange("containers:manage", envId);
   if (!actions) return null;
   const running = isRunning(container);
   const busy = actions.pending(container.id);
@@ -256,26 +370,28 @@ export function ContainerActionsMenu({
           </>
         )}
         <DropdownMenuGroup>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={running || busy} onClick={() => actions.act(container, "start")}>
+          {/* Said in the menu too: a tooltip never shows on touch or to the keyboard. */}
+          {operate.reason === READ_ONLY_AGENT_REASON && <DropdownMenuLabel>{READ_ONLY_AGENT_REASON}</DropdownMenuLabel>}
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={running || busy} onClick={() => actions.act(container, "start")}>
             <PlayIcon />
             Start
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "stop")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "stop")}>
             <SquareIcon />
             Stop
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "restart")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "restart")}>
             <RotateCwIcon />
             Restart
           </PermittedItem>
-          <PermittedItem allowed={canOperate} permission="containers:operate" disabled={!running || busy} onClick={() => actions.act(container, "kill")}>
+          <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "kill")}>
             <ZapIcon />
             Kill
           </PermittedItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <PermittedItem allowed={canManage} permission="containers:manage" disabled={busy} variant="destructive" onClick={() => actions.remove(container)}>
+          <PermittedItem allowed={manage.allowed} reason={manage.reason} disabled={busy} variant="destructive" onClick={() => actions.remove(container)}>
             <Trash2Icon />
             Remove…
           </PermittedItem>

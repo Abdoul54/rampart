@@ -120,6 +120,7 @@ export class NetworkService {
     if (network.containers > 0) {
       throw errors.conflict(`${network.containers} container${network.containers === 1 ? " is" : "s are"} attached. Remove or disconnect them first.`);
     }
+    this.#environments.requireWritable(envId);
     const client = this.#client(envId);
     await callDocker(() => client.getNetwork(network.id).remove(), { ms: DOCKER_ACTION_TIMEOUT_MS, notFound: NOT_FOUND });
   }
@@ -135,7 +136,7 @@ export class NetworkService {
 
   /** Removes the unused networks one by one; anything now in use is skipped. */
   async prune(envId: string, confirmName: string): Promise<PruneResult> {
-    const env = this.#environments.require(envId);
+    const env = this.#environments.requireWritable(envId);
     if (confirmName !== env.name) throw errors.badRequest("Type the environment name exactly to confirm");
     const client = this.#client(envId);
     const result: PruneResult = { deleted: [], spaceReclaimed: null, skipped: [] };

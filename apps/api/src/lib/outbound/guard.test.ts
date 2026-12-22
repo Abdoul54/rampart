@@ -198,6 +198,16 @@ const failure = async (p: Promise<unknown>) => {
 };
 
 describe("guarded HTTP", () => {
+  it("can't address a unix socket, such as an agent environment's local Docker endpoint", async () => {
+    const { g } = guard({ allow: ["0.0.0.0/0"] });
+    // Agent endpoints are <data>/agents/<id>.sock: only TCP to a checked address is ever opened.
+    for (const url of ["http+unix://%2Fdata%2Fagents%2Fx.sock/_ping", "unix:///data/agents/x.sock", "file:///data/agents/x.sock"]) {
+      const e = await failure(guardedRequest(g, { url, body: "{}" }));
+      expect(e.message).toMatch(/must be http or https|isn't valid/);
+      expect(e.retryable).toBe(false);
+    }
+  });
+
   it("refuses a loopback target before connecting", async () => {
     let hits = 0;
     const port = await mock((_q, _b, res) => {

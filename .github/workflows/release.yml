@@ -7,7 +7,7 @@
 # and a change to this pipeline reaches rebuilt images only through a new patch
 # release (CONTRIBUTING.md, "Releasing").
 #
-# The bytes that are gated are the bytes that ship: `build` writes both multi-arch
+# The bytes that are gated are the bytes that ship: `build` writes the three multi-arch
 # images to OCI archives, `gate` runs scripts/dogfood.sh on their amd64 variant, and
 # `publish` copies the same archives to Docker Hub (docker.io/lo119, the primary
 # address) and GHCR (ghcr.io/abdoul54, a mirror) with their digests preserved, so an
@@ -73,7 +73,7 @@ jobs:
           [[ "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || fail "not a vX.Y.Z tag: $tag"
           version=${tag#v}
           minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
-          for p in apps/api/package.json apps/web/package.json; do
+          for p in apps/api/package.json apps/web/package.json apps/agent/package.json; do
             v=$(jq -r .version "$p")
             [ "$v" = "$version" ] || fail "$p is $v, the tag is $tag: bump it before tagging"
           done
@@ -118,7 +118,7 @@ jobs:
           driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       # No build cache: a release is built from scratch. Buildx's own (unsigned)
       # provenance and SBOM are off; signed ones are attached in `publish`.
-      - name: Build both images (linux/amd64, linux/arm64) to OCI archives
+      - name: Build the images (linux/amd64, linux/arm64) to OCI archives
         env:
           PREFIX: ${{ needs.meta.outputs.prefix }}
           VERSION: ${{ needs.meta.outputs.version }}
@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           out=$RUNNER_TEMP/images
           mkdir -p "$out"
-          build() { # <name> <context> <title>
+          build() { # <name> <context> <title> [dockerfile]
             docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --sbom=false \
               --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" \
               --build-arg SOURCE="$SOURCE" --build-arg CREATED="$CREATED" \
@@ -137,10 +137,11 @@ jobs:
               --annotation "index:org.opencontainers.image.version=$VERSION" \
               --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
               --annotation "index:org.opencontainers.image.created=$CREATED" \
-              --output "type=oci,dest=$out/$1.tar,name=$PREFIX/$1:$VERSION" "$2"
+              --output "type=oci,dest=$out/$1.tar,name=$PREFIX/$1:$VERSION" ${4:+-f "$4"} "$2"
           }
           build rampart . "Rampart"
           build rampart-socket-proxy docker/socket-proxy "Rampart socket proxy"
+          build rampart-agent . "Rampart agent" docker/agent/Dockerfile
           for f in "$out"/*.tar; do
             echo "$(basename "$f") $(tar -xOf "$f" index.json | jq -r '.manifests[0].digest')"
           done | tee "$out/digests.txt"
@@ -178,7 +179,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/images"
           skopeo --version
-          for img in rampart rampart-socket-proxy; do
+          for img in rampart rampart-socket-proxy rampart-agent; do
             skopeo copy --override-os linux --override-arch amd64 \
               "oci-archive:$img.tar" "docker-archive:$img-amd64.tar:$img:gate"
             docker load -i "$img-amd64.tar"
@@ -196,7 +197,7 @@ jobs:
           if [ "$REBUILD" != true ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           pkgs() { docker run --rm --network none --entrypoint apk "$1" list -I | sort; }
           changed=false
-          for img in rampart rampart-socket-proxy; do
+          for img in rampart rampart-socket-proxy rampart-agent; do
             if ! docker pull -q --platform linux/amd64 "$PREFIX/$img:$MINOR" > /dev/null; then
               echo "$PREFIX/$img:$MINOR can't be pulled: publishing"; changed=true; continue
             fi
@@ -205,7 +206,7 @@ jobs:
           echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
           [ "$changed" = true ] || echo "No package changed since $PREFIX/*:$MINOR: nothing to publish." >> "$GITHUB_STEP_SUMMARY"
       - name: scripts/dogfood.sh (amd64)
-        run: scripts/dogfood.sh --image rampart:gate --proxy-image rampart-socket-proxy:gate
+        run: scripts/dogfood.sh --image rampart:gate --proxy-image rampart-socket-proxy:gate --agent-image rampart-agent:gate
 
   publish:
     needs: [meta, gate]
@@ -222,6 +223,7 @@ jobs:
       primary: ${{ steps.push.outputs.primary }}
       rampart: ${{ steps.push.outputs.rampart }}
       proxy: ${{ steps.push.outputs.proxy }}
+      agent: ${{ steps.push.outputs.agent }}
     steps:
       # Before anything is pushed: a release must reach both registries or neither.
       - name: Check the Docker Hub secrets (release environment)
@@ -287,6 +289,12 @@ jobs:
           subject-digest: ${{ env.proxy_digest }}
           push-to-registry: true
           create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-agent
+          subject-digest: ${{ env.agent_digest }}
+          push-to-registry: true
+          create-storage-record: false
       # SBOMs (SPDX, by the pinned Trivy) on each platform image.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -316,6 +324,20 @@ jobs:
           sbom-path: ${{ runner.temp }}/sbom/rampart-socket-proxy-arm64.spdx.json
           push-to-registry: true
           create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-agent
+          subject-digest: ${{ env.agent_amd64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-agent-amd64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.meta.outputs.prefix }}/rampart-agent
+          subject-digest: ${{ env.agent_arm64 }}
+          sbom-path: ${{ runner.temp }}/sbom/rampart-agent-arm64.spdx.json
+          push-to-registry: true
+          create-storage-record: false
 
       # Last, so the floating tag never points at an unsigned image.
       - name: Move the floating minor tag (both registries)
@@ -334,6 +356,7 @@ jobs:
             for reg in $REGISTRIES; do
               echo "| \`$reg/rampart:$PRIMARY\` | \`$rampart_digest\` |"
               echo "| \`$reg/rampart-socket-proxy:$PRIMARY\` | \`$proxy_digest\` |"
+              echo "| \`$reg/rampart-agent:$PRIMARY\` | \`$agent_digest\` |"
             done
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$LATEST_IN_MINOR" != true ]; then
@@ -353,7 +376,8 @@ jobs:
         run: |
           scripts/dockerhub-description.sh \
             "$DOCKERHUB_NAMESPACE/rampart=DOCKERHUB.md" \
-            "$DOCKERHUB_NAMESPACE/rampart-socket-proxy=docker/socket-proxy/DOCKERHUB.md"
+            "$DOCKERHUB_NAMESPACE/rampart-socket-proxy=docker/socket-proxy/DOCKERHUB.md" \
+            "$DOCKERHUB_NAMESPACE/rampart-agent=docker/agent/DOCKERHUB.md"
 
   github-release:
     needs: [meta, publish]
@@ -377,6 +401,7 @@ jobs:
           REGISTRIES: docker.io/${{ env.DOCKERHUB_NAMESPACE }} ${{ needs.meta.outputs.prefix }}
           RAMPART_DIGEST: ${{ needs.publish.outputs.rampart }}
           PROXY_DIGEST: ${{ needs.publish.outputs.proxy }}
+          AGENT_DIGEST: ${{ needs.publish.outputs.agent }}
         run: |
           set -euo pipefail
           # Commits since the previous published release (a tag whose release failed,

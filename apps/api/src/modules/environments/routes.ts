@@ -1,4 +1,4 @@
-import { can, type RoleAssignment } from "@rampart/shared";
+import { type AgentView, can, type RoleAssignment } from "@rampart/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../lib/context.ts";
 import { rateLimit } from "../../lib/rate-limit.ts";
@@ -22,6 +22,8 @@ export interface EnvironmentRouteDeps {
   monitor: HealthMonitor;
   /** DOCKER_HOST as seen by the API process, for the "detect local" suggestion. */
   dockerHost: string | undefined;
+  /** An agent environment's agent (agents module). */
+  agentView?: (envId: string, opts: { canManage: boolean }) => AgentView;
   /** Injected in tests. */
   testConnectionLimit?: { max: number; windowMs: number; now?: () => number };
 }
@@ -31,7 +33,11 @@ const canManage = (roles: RoleAssignment[]) => can(roles, "environments:manage")
 export function environmentRoutes(deps: EnvironmentRouteDeps) {
   const { environments, monitor } = deps;
   const view = (row: Parameters<typeof toEnvironmentView>[0], roles: RoleAssignment[]) =>
-    toEnvironmentView(row, { canManage: canManage(roles), health: monitor.snapshot(row) });
+    toEnvironmentView(row, {
+      canManage: canManage(roles),
+      health: monitor.snapshot(row),
+      agent: row.type === "agent" ? deps.agentView?.(row.id, { canManage: canManage(roles) }) : null,
+    });
 
   return (
     new Hono<AppEnv>()

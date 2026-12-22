@@ -1,4 +1,4 @@
-import type { StackIssue, StackJob, StackJobKind, StackStatus } from "@rampart/shared";
+import type { StackIssue, StackJob, StackJobKind, StackStatus, StackValidation } from "@rampart/shared";
 import { cn } from "@rampart/ui/lib/utils";
 import { StatusDot } from "@/components/status-dot";
 import { JOB_LABEL, STATUS_LABEL } from "@/lib/stacks";
@@ -47,13 +47,25 @@ export function JobLabel({ job }: { job: StackJob }) {
 }
 
 /** Validation problems, each with its line when known. */
-export function IssueList({ issues }: { issues: StackIssue[] }) {
+/** A validation result as shown: an error, or a warning (compose runs it, but it's likely a mistake). */
+export type ShownIssue = StackIssue & { warning?: boolean };
+
+/** What validate() shows: its issues, or the warnings of a valid file. */
+export function shownIssues(result: StackValidation): ShownIssue[] {
+  return result.ok ? result.warnings.map((w) => ({ ...w, warning: true })) : result.issues;
+}
+
+export function IssueList({ issues }: { issues: ShownIssue[] }) {
   if (!issues.length) return null;
   return (
     <ul role="alert" className="flex flex-col gap-1 border-b border-border bg-group-header px-4 py-2 text-xs">
       {issues.map((issue, i) => (
         <li key={i} className="flex gap-2">
-          <span className="shrink-0 font-medium text-severity-critical">Error</span>
+          {issue.warning ? (
+            <span className="shrink-0 font-medium text-severity-medium">Warning</span>
+          ) : (
+            <span className="shrink-0 font-medium text-severity-critical">Error</span>
+          )}
           {issue.line && <span className="shrink-0 font-mono text-muted-foreground">line {issue.line}</span>}
           <span className="text-foreground">{issue.message}</span>
         </li>

@@ -3,7 +3,7 @@
 # Rampart: one image, linux/amd64 and linux/arm64.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.6.1 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.6.1 .
+#     --build-arg VERSION=0.7.0 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.7.0 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
@@ -18,7 +18,7 @@
 #            (tmpfs) and /data (volume).
 
 ARG NODE_IMAGE=node:26.13.1-alpine3.23@sha256:39d8c143e60e99ae98f014bebea1e72fc96d3c9bdf9504bc3a27af5c05bfa39f
-ARG DOCKER_CLI_IMAGE=docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d
 
 FROM ${DOCKER_CLI_IMAGE} AS docker-cli

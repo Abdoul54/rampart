@@ -12,6 +12,8 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { type Duplex, duplexPair, PassThrough } from "node:stream";
 import { serve } from "@hono/node-server";
+import { createServer as createHttpsServer } from "node:https";
+import { createAgents } from "../modules/agents/wire.ts";
 import { WebSocket } from "ws";
 import { SocketRegistry } from "../lib/ws/registry.ts";
 import type { ExecTimeouts } from "../modules/exec/session.ts";
@@ -28,7 +30,7 @@ import { ScannerService } from "../modules/scanner/service.ts";
 import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ComposeResult, ComposeRunner, ComposeRunOptions } from "../modules/stacks/compose.ts";
+import { CliComposeRunner, type ComposeResult, type ComposeRunner, type ComposeRunOptions } from "../modules/stacks/compose.ts";
 import { StackJobs } from "../modules/stacks/jobs.ts";
 import { StackService } from "../modules/stacks/service.ts";
 import { FakeResources } from "./fake-resources.ts";
@@ -513,6 +515,8 @@ export function createHarness(
     evaluateLimit?: { max: number; windowMs: number };
     scanConcurrency?: number;
     scanTimeoutMs?: number;
+    /** SCAN_AGENT_MAX_MB, in bytes. */
+    scanAgentMaxBytes?: number;
     scanLimit?: { max: number; windowMs: number };
     linkLimit?: { max: number; windowMs: number };
     passwordLimit?: { max: number; windowMs: number };
@@ -530,6 +534,16 @@ export function createHarness(
     realOutbound?: boolean;
     /** With realOutbound: addresses the guard lets through (a mock server on loopback). */
     testAllow?: (address: string, port: number) => boolean;
+    /** Where agents reach Rampart by default (BETTER_AUTH_URL when it is https). */
+    agentUrl?: string | null;
+    enrollLimit?: { max: number; windowMs: number };
+    agentConnectLimit?: { max: number; windowMs: number };
+    /** How often open agent tunnels are re-checked. */
+    agentRevalidateMs?: number;
+    /** Real dockerode clients (the *.docker.test.ts suites), instead of FakeDocker. */
+    realDocker?: boolean;
+    /** The real `docker compose` runner, instead of FakeComposeRunner. */
+    realCompose?: boolean;
   } = {},
 ) {
   const db = createDb(IN_MEMORY);
@@ -553,7 +567,7 @@ export function createHarness(
 
   const clock = { now: Date.parse("2026-12-01T12:00:00Z") };
   const docker = new FakeDocker();
-  const clients = new DockerClients(docker.factory);
+  const clients = opts.realDocker ? new DockerClients() : new DockerClients(docker.factory);
   const monitor = new HealthMonitor({ db, clients, now: () => new Date(clock.now), log: () => {} });
   const environments = new EnvironmentService({ db, monitor, clients, now: () => new Date(clock.now) });
   const policies = new PolicyService({ db, environments, now: () => new Date(clock.now) });
@@ -565,7 +579,8 @@ export function createHarness(
     selfContainerId: opts.selfContainerId ?? null,
     now: () => new Date(clock.now),
   });
-  const compose = new FakeComposeRunner();
+  const fakeCompose = new FakeComposeRunner();
+  const compose = opts.realCompose ? new CliComposeRunner("docker") : fakeCompose;
   const stacksDir = mkdtempSync(join(tmpdir(), "rp-stacks-"));
   const stacks = new StackService({
     db,
@@ -596,6 +611,7 @@ export function createHarness(
       ...config.scanner,
       concurrency: opts.scanConcurrency ?? 2,
       timeoutMs: opts.scanTimeoutMs ?? config.scanner.timeoutMs,
+      agentExportMaxBytes: opts.scanAgentMaxBytes ?? config.scanner.agentExportMaxBytes,
       cacheDir: join(scanDir, "trivy"),
       tmpDir: join(scanDir, "tmp"),
     },
@@ -633,7 +649,27 @@ export function createHarness(
     now: () => new Date(clock.now),
     log: () => {},
   });
-  connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
+  // Agents: a short temp dir (unix socket paths are limited to ~100 characters).
+  const agentsData = mkdtempSync(join(tmpdir(), "rp-ag-"));
+  /** The TLS pins Rampart reports; tests set them (listen({ tls }) does). */
+  const tlsState: { pins: string[] | null } = { pins: null };
+  /** The client address requests without x-test-ip appear to come from (agents can't set headers). */
+  const network: { clientIp: string | null } = { clientIp: null };
+  const agentsWiring = createAgents({
+    db,
+    dataDir: agentsData,
+    agentsDir: join(agentsData, "s"),
+    environments,
+    monitor,
+    tlsPins: () => tlsState.pins,
+    defaultUrl: opts.agentUrl === undefined ? "https://rampart.test:9443" : opts.agentUrl,
+    ...(opts.agentRevalidateMs ? { revalidateMs: opts.agentRevalidateMs } : {}),
+    now: () => new Date(clock.now),
+    log: () => {},
+  });
+  agentsWiring.identity.ensure();
+  connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents: agentsWiring.agents, authEvents });
+  evaluator.connectedAgent = (envId) => agentsWiring.tunnels.connected(envId)?.containerId ?? null;
   const deps = {
     db,
     config,
@@ -662,6 +698,9 @@ export function createHarness(
     users,
     authEvents,
     notifications: notify.notifications,
+    agents: agentsWiring.agents,
+    enrollLimit: { ...(opts.enrollLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
+    agentConnectLimit: { ...(opts.agentConnectLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     notificationTestLimit: { max: 1000, windowMs: 60_000, now: () => clock.now },
     linkLimit: { ...(opts.linkLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
     passwordLimit: { ...(opts.passwordLimit ?? { max: 1000, windowMs: 60_000 }), now: () => clock.now },
@@ -673,7 +712,7 @@ export function createHarness(
     auditLimiter: new UnauthenticatedAuditLimiter({ now: () => clock.now }),
     // Tests pick the "socket" IP with x-test-ip; real deployments use the socket.
     resolveClientIp: (c: { req: { header: (n: string) => string | undefined } }) =>
-      c.req.header("x-test-ip") ?? TEST_IP,
+      c.req.header("x-test-ip") ?? network.clientIp ?? TEST_IP,
     now: () => new Date(clock.now),
     ...(opts.dockerAccess ? { dockerAccess: opts.dockerAccess } : {}),
   };
@@ -681,13 +720,16 @@ export function createHarness(
   const app = createApp(deps);
 
   /** A real HTTP server with WebSockets attached (sockets need a real upgrade). */
-  async function listen() {
-    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+  async function listen(listenOpts: { tls?: { key: string; cert: string } } = {}) {
+    const server = listenOpts.tls
+      ? serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", createServer: createHttpsServer, serverOptions: { key: listenOpts.tls.key, cert: listenOpts.tls.cert } })
+      : serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
     app.injectWebSocket(server);
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     return {
       ws: `ws://127.0.0.1:${port}`,
+      https: `https://127.0.0.1:${port}`,
       server: server as import("node:http").Server,
       close: () =>
         new Promise<void>((resolve) => {
@@ -821,7 +863,7 @@ export function createHarness(
     containers,
     sampler,
     stacks,
-    compose,
+    compose: fakeCompose,
     stacksDir,
     images,
     volumes,
@@ -840,6 +882,10 @@ export function createHarness(
     users,
     notify,
     notifications: notify.notifications,
+    agentsWiring,
+    agents: agentsWiring.agents,
+    tlsState,
+    network,
     outbound,
     dns,
     box,

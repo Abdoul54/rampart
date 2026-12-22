@@ -1,15 +1,22 @@
 "use client";
 
-import { can, type Me, type Permission } from "@rampart/shared";
+import { can, type EnvironmentView, type Me, type Permission } from "@rampart/shared";
 import { toast } from "@rampart/ui/components/toast";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext } from "react";
+import { environmentsQuery } from "./environments";
 
 const MeContext = createContext<Me | null>(null);
+/** The environment list the layout fetched for this page: the same on the server and in hydration. */
+const EnvironmentsSnapshot = createContext<EnvironmentView[] | null>(null);
 
-export function MeProvider({ me, children }: { me: Me; children: React.ReactNode }) {
-  return <MeContext.Provider value={me}>{children}</MeContext.Provider>;
+export function MeProvider({ me, environments = null, children }: { me: Me; environments?: EnvironmentView[] | null; children: React.ReactNode }) {
+  return (
+    <MeContext.Provider value={me}>
+      <EnvironmentsSnapshot.Provider value={environments}>{children}</EnvironmentsSnapshot.Provider>
+    </MeContext.Provider>
+  );
 }
 
 export function useMe(): Me {
@@ -24,6 +31,35 @@ export function useMe(): Me {
  */
 export function useCan(permission: Permission, envId: string | null = null): boolean {
   return can(useMe().roles, permission, envId);
+}
+
+/** Shown on an action a read-only agent would refuse. */
+export const READ_ONLY_AGENT_REASON = "This agent is read-only";
+
+/**
+ * The environment is an agent that reports read-only: changes on its host
+ * (lifecycle, terminals, stack jobs, pulls, removals, prunes) are disabled up
+ * front. Display only, like the mode itself: the agent's allowlist refuses
+ * them whatever the UI does. Reads the environment list the switcher keeps.
+ */
+export function useReadOnlyAgent(envId: string | null): boolean {
+  // Seeded with the layout's snapshot: the server render and hydration agree (the switcher seeds the same list).
+  const snapshot = useContext(EnvironmentsSnapshot);
+  const { data } = useQuery({ ...environmentsQuery(), enabled: envId !== null, ...(snapshot ? { initialData: snapshot } : {}) });
+  const env = envId ? data?.find((e) => e.id === envId) : undefined;
+  return env?.type === "agent" && env.agent?.mode === "read-only";
+}
+
+/**
+ * Can this user change the environment's Docker host this way? `reason` says
+ * why not (the role, or a read-only agent), for a tooltip on the disabled control.
+ */
+export function useHostChange(permission: Permission, envId: string | null): { allowed: boolean; reason: string | null } {
+  const permitted = useCan(permission, envId);
+  const readOnly = useReadOnlyAgent(envId);
+  if (!permitted) return { allowed: false, reason: REQUIRED_ROLE[permission] ? `Needs the ${REQUIRED_ROLE[permission]} role` : null };
+  if (readOnly) return { allowed: false, reason: READ_ONLY_AGENT_REASON };
+  return { allowed: true, reason: null };
 }
 
 /** Role needed for a permission, for "you need…" hints. */

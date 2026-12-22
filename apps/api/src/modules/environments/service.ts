@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { DEFAULT_POLICY_ID } from "@rampart/policy";
 import { type Db, type EnvironmentRow, eq, schema, sql } from "@rampart/db";
-import { DEFAULT_DOCKER_SOCKET, normalizeEndpoint } from "@rampart/shared";
-import { errors } from "../../lib/errors.ts";
+import { type AgentMode, DEFAULT_DOCKER_SOCKET, normalizeEndpoint } from "@rampart/shared";
+import { AGENT_READ_ONLY_MESSAGE } from "../../lib/docker-call.ts";
+import { AppError, errors } from "../../lib/errors.ts";
 import type { DockerClients } from "./docker.ts";
 import { type HealthMonitor, probeDocker } from "./health.ts";
 
@@ -21,6 +22,16 @@ export class EnvironmentService {
   readonly #monitor: HealthMonitor;
   readonly #clients: DockerClients;
   readonly #now: () => Date;
+  /** After an environment is deleted (the agents module closes its tunnel and socket). */
+  onRemoved: ((row: EnvironmentRow) => void) | null = null;
+  /**
+   * The mode an agent environment's agent last reported (the agents module).
+   * Display only: the agent's own allowlist enforces it. Rampart uses it to
+   * refuse up front, with a clear message, what the agent would refuse anyway.
+   */
+  agentMode: ((envId: string) => AgentMode | null) | null = null;
+  /** Set by the agents module: the container an agent environment's connected agent reported. */
+  agentContainer: ((envId: string) => string | null) | null = null;
 
   constructor(deps: { db: Db; monitor: HealthMonitor; clients: DockerClients; now?: () => Date }) {
     this.#db = deps.db;
@@ -44,6 +55,19 @@ export class EnvironmentService {
   require(id: string): EnvironmentRow {
     const row = this.get(id);
     if (!row) throw errors.notFound("Environment not found");
+    return row;
+  }
+
+  /**
+   * The environment, for a change on its Docker host: refused when it is an
+   * agent that reports read-only (the agent would refuse it too; this says so
+   * before a job, a prune or a terminal starts).
+   */
+  requireWritable(id: string): EnvironmentRow {
+    const row = this.require(id);
+    if (row.type === "agent" && this.agentMode?.(row.id) === "read-only") {
+      throw new AppError(403, "agent_read_only", AGENT_READ_ONLY_MESSAGE);
+    }
     return row;
   }
 
@@ -84,6 +108,9 @@ export class EnvironmentService {
 
   update(id: string, input: { name?: string | undefined; endpoint?: string | undefined }) {
     const current = this.require(id);
+    if (current.type === "agent" && input.endpoint !== undefined && input.endpoint !== current.endpoint) {
+      throw errors.badRequest("An agent environment's endpoint is managed by Rampart: re-enroll the agent instead");
+    }
     if (input.name !== undefined) this.#assertNameFree(input.name, id);
     const endpointChanged = input.endpoint !== undefined && input.endpoint !== current.endpoint;
 
@@ -121,6 +148,7 @@ export class EnvironmentService {
     // user_roles grants scoped to this environment go with it (ON DELETE CASCADE).
     this.#db.delete(schema.environments).where(eq(schema.environments.id, id)).run();
     this.#monitor.forget(id);
+    this.onRemoved?.(current);
     return current;
   }
 

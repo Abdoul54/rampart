@@ -376,6 +376,42 @@ describe("running containers under a block policy", () => {
   });
 });
 
+describe("Rampart's agent on its host", () => {
+  const AGENT_ID = "a9e7".padEnd(64, "0");
+  const addAgent = (engine: Awaited<ReturnType<typeof setup>>["engine"], over: Record<string, unknown> = {}) => {
+    const official = engine.resources.addImage({ tags: ["lo119/rampart-agent:0.7"], digests: [`lo119/rampart-agent@sha256:${"b".repeat(64)}`] });
+    engine.add({
+      id: AGENT_ID,
+      name: "rampart-agent",
+      ...HARDENED,
+      imageId: official,
+      labels: { "rampart.self": "true", "rampart.component": "agent" },
+      inspectMounts: [{ Type: "bind", Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock", RW: true }],
+      ...over,
+    });
+  };
+
+  it("the agent this environment is connected through is exempt: reported, not flagged, with its reason", async () => {
+    const { h, engine, a, assignEnv, findings } = await setup();
+    await assignEnv("strict");
+    addAgent(engine);
+    h.evaluator.connectedAgent = (envId) => (envId === a.id ? AGENT_ID : null);
+    await h.evaluator.evaluate(a.id);
+    const f = (await findings()).find((x) => x.ruleId === "RP-C002");
+    expect(f).toMatchObject({ subject: "rampart-agent", exempt: true, violatesPolicy: null });
+    expect(f?.exception).toMatch(/Rampart's agent/);
+  });
+
+  it("an agent-labelled container that isn't the connected agent gets no exception", async () => {
+    const { h, engine, a, assignEnv, findings } = await setup();
+    await assignEnv("strict");
+    addAgent(engine);
+    h.evaluator.connectedAgent = () => "f".repeat(64);
+    await h.evaluator.evaluate(a.id);
+    expect((await findings()).find((x) => x.ruleId === "RP-C002")).toMatchObject({ subject: "rampart-agent", exempt: false, exception: null, violatesPolicy: "strict" });
+  });
+});
+
 describe("dry run", () => {
   it("shows what a policy would block and flag right now, before switching to it", async () => {
     const { h, engine, a, api, create } = await setup();

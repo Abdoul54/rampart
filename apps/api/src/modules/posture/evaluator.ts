@@ -19,13 +19,14 @@ import {
 import { type FindingStatus, imageRepositories } from "@rampart/shared";
 import { parse } from "yaml";
 import { writeAuditInTransaction } from "../audit/service.ts";
-import type { DockerClients } from "../environments/docker.ts";
+import type { DockerClient, DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { envFileEntries } from "../stacks/env-scrub.ts";
 import { Debouncer, EventWatcher } from "./events.ts";
 import { MainProcessUsers, type RuntimeInspect } from "./runtime-user.ts";
-import { type NetworkedInspect, verifiedSocketProxies } from "./self-proxy.ts";
+import { AGENT_PACE, type PacerOptions, pacedClient, RequestPacer } from "../../lib/pacer.ts";
+import { type NetworkedInspect, verifiedAgents, verifiedSocketProxies } from "./self-proxy.ts";
 
 /**
  * Evaluates every container of an environment against the policy and turns
@@ -120,6 +121,9 @@ export class PostureEvaluator {
   readonly #rerun = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer }>();
   readonly #runtimeUsers: MainProcessUsers;
+  /** Agent environments: one pacer each, so an evaluation stays under the tunnel's rate. */
+  readonly #pacers = new Map<string, RequestPacer>();
+  readonly #agentPace: PacerOptions;
   /** Containers already logged as an unverified socket-proxy claim. */
   readonly #unverifiedLogged = new Set<string>();
   #timers: NodeJS.Timeout[] = [];
@@ -129,6 +133,8 @@ export class PostureEvaluator {
    * without a finished scan get no facts, so no image findings.
    */
   imageFacts: ((envId: string, images: { imageId: string; repositories: string[] }[]) => Map<string, ImageScanFacts>) | null = null;
+  /** The container the environment's connected agent runs in (agent environments), for its verified exception. */
+  connectedAgent: (envId: string) => string | null = () => null;
   /** After every successful evaluation (the daily posture snapshot). Errors are logged, never thrown. */
   onEvaluated: (envId: string) => void | Promise<void> = () => {};
   /** Finding changes of one evaluation, after they're committed (notifications). */
@@ -143,6 +149,8 @@ export class PostureEvaluator {
     log?: (message: string) => void;
     intervalMs?: number;
     debounce?: { quietMs: number; maxWaitMs: number };
+    /** How an evaluation paces its requests on an agent environment. */
+    agentPace?: PacerOptions;
   }) {
     this.#db = deps.db;
     this.#environments = deps.environments;
@@ -153,6 +161,7 @@ export class PostureEvaluator {
     this.#intervalMs = deps.intervalMs ?? EVALUATE_INTERVAL_MS;
     this.#debounce = deps.debounce ?? { quietMs: 2_000, maxWaitMs: 10_000 };
     this.#runtimeUsers = new MainProcessUsers({ now: () => this.#now().getTime() });
+    this.#agentPace = deps.agentPace ?? AGENT_PACE;
   }
 
   state(envId: string): EnvironmentState | undefined {
@@ -218,8 +227,20 @@ export class PostureEvaluator {
     }
   }
 
-  async #collect(env: { id: string; endpoint: string }) {
+  /** The environment's client; an agent's is paced (its tunnel refuses requests past its rate). */
+  #client(env: { id: string; endpoint: string; type: string }): DockerClient {
     const client = this.#clients.get(env);
+    if (env.type !== "agent") return client;
+    let pacer = this.#pacers.get(env.id);
+    if (!pacer) {
+      pacer = new RequestPacer(this.#agentPace);
+      this.#pacers.set(env.id, pacer);
+    }
+    return pacedClient(client, pacer);
+  }
+
+  async #collect(env: { id: string; endpoint: string; type: string }) {
+    const client = this.#client(env);
     const list = (await withTimeout(client.listContainers({ all: true }))) as unknown as Summary[];
     const results = await mapLimit(list, INSPECT_CONCURRENCY, async (summary) => {
       try {
@@ -237,11 +258,14 @@ export class PostureEvaluator {
     const inspected = results.flatMap((r) => (r.inspect ? [r.inspect as unknown as NetworkedInspect] : []));
     const self = this.#selfContainerId ? (inspected.find((i) => i.Id.startsWith(this.#selfContainerId as string)) ?? null) : null;
     const proxies = await verifiedSocketProxies({ client, endpoint: env.endpoint, self, containers: inspected });
-    for (const [id, missing] of proxies.rejected) {
-      if (this.#unverifiedLogged.has(id)) continue;
-      this.#unverifiedLogged.add(id);
-      const name = inspected.find((i) => i.Id === id)?.Name.replace(/^\//, "") ?? id.slice(0, 12);
-      this.#log(`[posture] ${name} is labelled as Rampart's socket proxy but isn't verified (missing: ${missing.join("; ")}): its findings get no exception`);
+    const agents = await verifiedAgents({ client, connectedAgent: this.connectedAgent(env.id), containers: inspected });
+    for (const [what, rejected] of [["socket proxy", proxies.rejected], ["agent", agents.rejected]] as const) {
+      for (const [id, missing] of rejected) {
+        if (this.#unverifiedLogged.has(id)) continue;
+        this.#unverifiedLogged.add(id);
+        const name = inspected.find((i) => i.Id === id)?.Name.replace(/^\//, "") ?? id.slice(0, 12);
+        this.#log(`[posture] ${name} is labelled as Rampart's ${what} but isn't verified (missing: ${missing.join("; ")}): its findings get no exception`);
+      }
     }
 
     const subjects = new Map<string, SubjectState>();
@@ -259,7 +283,7 @@ export class PostureEvaluator {
       const subject = subjectOf(inspect);
       // This very process: the app, whatever its labels say.
       const isThisProcess = this.#selfContainerId !== null && inspect.Id.startsWith(this.#selfContainerId);
-      const component = isThisProcess ? "app" : proxies.verified.has(inspect.Id) ? "socket-proxy" : null;
+      const component = isThisProcess ? "app" : proxies.verified.has(inspect.Id) ? "socket-proxy" : agents.verified.has(inspect.Id) ? "agent" : null;
       const container: LiveContainer = {
         id: inspect.Id,
         name: inspect.Name.replace(/^\//, ""),
@@ -509,6 +533,7 @@ export class PostureEvaluator {
 
   forget(envId: string): void {
     this.#states.delete(envId);
+    this.#pacers.delete(envId);
     const w = this.#watchers.get(envId);
     if (w) {
       this.#watchers.delete(envId);

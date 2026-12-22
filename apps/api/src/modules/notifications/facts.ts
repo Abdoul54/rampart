@@ -37,6 +37,7 @@ export type NotificationFact =
   | { type: "security.failed_logins"; kind: "failures"; email: string; count: number; windowMinutes: number; ips: string[] }
   | { type: "security.failed_logins"; kind: "rate_limited"; ip: string | null; path: string }
   | { type: "security.failed_logins"; kind: "2fa_locked"; userId: string; until: Date }
+  | { type: "agent.new_address"; envId: string; address: string; known: string[]; hostname: string | null; keyFingerprint: string | null }
   | { type: "notifications.channel_paused"; channelId: string; channelName: string; failures: number; lastError: string | null };
 
 /** What describeFact needs to look up. */
@@ -274,6 +275,19 @@ export function describeFact(fact: NotificationFact, ctx: DescribeContext): Even
         lines: [],
         path: `/settings/users/${fact.userId}`,
         data: { user: u?.email ?? null },
+      };
+    }
+    case "agent.new_address": {
+      const e = env(fact.envId);
+      return {
+        ...base,
+        environment: e,
+        dedupeKey: `agent.new_address:${fact.envId}:${fact.address}`,
+        title: `The agent of ${e.name} connected from a new address`,
+        summary: `The agent of ${e.name}${fact.hostname ? ` (${short(fact.hostname, 80)})` : ""} connected from ${fact.address}, which it hasn't used before. Expected if the host moved or changed networks; otherwise revoke the agent in Rampart.`,
+        lines: fact.known.length ? [`Known addresses: ${fact.known.slice(0, MAX_LINES).join(", ")}`] : [],
+        path: `/env/${fact.envId}`,
+        data: { address: fact.address, known: fact.known, keyFingerprint: fact.keyFingerprint },
       };
     }
     case "security.user_disabled": {

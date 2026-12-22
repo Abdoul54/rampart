@@ -7,23 +7,103 @@
       "package": "golang.org/x/net",
       "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
       "expires": "2027-01-03",
-      "reason": "docker compose plugin (v5.8.0) is built with golang.org/x/net v0.60.0; no compose release ships the fixed 0.62.0 yet (v5.8.1 doesn't either). Bump the docker CLI image when one does."
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with golang.org/x/net v0.60.0; the fix is v0.62.0 or later. Bump the docker CLI image once one ships a compose with it and is 7 days old."
     },
     {
       "image": "rampart",
-      "cve": "CVE-2026-116591",
-      "package": "github.com/klauspost/compress",
+      "cve": "CVE-2026-97044",
+      "package": "stdlib",
       "target": "/usr/local/bin/trivy",
-      "expires": "2026-12-22",
-      "reason": "Trivy v0.76.2 is built with klauspost/compress v1.20.1. v0.77.0 (released 2026-12-01) ships v1.20.3, but scripts/trivy.lock only pins a release public for 14 days: bump to v0.77.0 from 2026-12-15, after verifying its checksums' Sigstore bundle."
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Move scripts/trivy.lock once a Trivy release built with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
     },
     {
       "image": "rampart",
-      "cve": "CVE-2026-116591",
-      "package": "github.com/klauspost/compress",
+      "cve": "CVE-2026-97044",
+      "package": "stdlib",
       "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
-      "expires": "2026-12-20",
-      "reason": "The pinned docker:29.10.1-cli ships compose v5.8.0, built with klauspost/compress v1.20.0. compose v5.8.1 ships v1.20.5 and is in docker:29.10.2-cli (released around 2026-12-10), which is still inside Renovate's 7-day minimumReleaseAge: bump the docker CLI image once it is out."
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Bump the docker CLI image once one ships a compose built with it and is 7 days old."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97048",
+      "package": "stdlib",
+      "target": "/usr/local/bin/trivy",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Move scripts/trivy.lock once a Trivy release built with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97048",
+      "package": "stdlib",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Bump the docker CLI image once one ships a compose built with it and is 7 days old."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97049",
+      "package": "stdlib",
+      "target": "/usr/local/bin/trivy",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Move scripts/trivy.lock once a Trivy release built with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97049",
+      "package": "stdlib",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Bump the docker CLI image once one ships a compose built with it and is 7 days old."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97050",
+      "package": "stdlib",
+      "target": "/usr/local/bin/trivy",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Move scripts/trivy.lock once a Trivy release built with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97050",
+      "package": "stdlib",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Bump the docker CLI image once one ships a compose built with it and is 7 days old."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97053",
+      "package": "stdlib",
+      "target": "/usr/local/bin/trivy",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Move scripts/trivy.lock once a Trivy release built with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97053",
+      "package": "stdlib",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with Go 1.27.4; the fix is Go 1.27.5 (or 1.26.12). Bump the docker CLI image once one ships a compose built with it and is 7 days old."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97044",
+      "package": "golang.org/x/net",
+      "target": "/usr/local/bin/trivy",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: Trivy v0.77.0, the newest release, is built with golang.org/x/net v0.62.0; the fix is v0.64.0. Move scripts/trivy.lock once a Trivy release with it has been public for 14 days with no advisory, after verifying its checksums' Sigstore bundle."
+    },
+    {
+      "image": "rampart",
+      "cve": "CVE-2026-97044",
+      "package": "golang.org/x/net",
+      "target": "/usr/local/libexec/docker/cli-plugins/docker-compose",
+      "expires": "2027-01-05",
+      "reason": "No upstream fix yet: docker compose v5.8.1, the newest release (in the pinned docker:29.10.2-cli), is built with golang.org/x/net v0.60.0; the fix is v0.64.0. Bump the docker CLI image once one ships a compose with it and is 7 days old."
     }
   ]
 }

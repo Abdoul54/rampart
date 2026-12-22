@@ -10,10 +10,10 @@ import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
-import { useCan } from "@/lib/permissions";
+import { READ_ONLY_AGENT_REASON, useCan, useReadOnlyAgent } from "@/lib/permissions";
 import { stackApi, stackKeys } from "@/lib/stacks";
 import { ComposeEditor } from "./compose-editor";
-import { IssueList, issuesFromApi } from "./status";
+import { IssueList, issuesFromApi, type ShownIssue, shownIssues } from "./status";
 
 /** keep: leave the stored .env alone; replace: send new text; remove: delete it. */
 type EnvMode = "keep" | "replace" | "remove";
@@ -129,13 +129,15 @@ export function EditorTab({
   onDeploy: () => void;
 }) {
   const canManage = useCan("stacks:manage", envId);
+  // Saving is fine on a read-only agent; deploying changes the host.
+  const readOnly = useReadOnlyAgent(envId);
   const queryClient = useQueryClient();
   const saved = stack.composeYaml ?? "";
   const [draft, setDraft] = useState(saved);
   const [base, setBase] = useState(saved);
   const [envMode, setEnvMode] = useState<EnvMode>("keep");
   const [envText, setEnvText] = useState("");
-  const [issues, setIssues] = useState<StackIssue[]>([]);
+  const [issues, setIssues] = useState<ShownIssue[]>([]);
   const [checked, setChecked] = useState<"ok" | null>(null);
   const [pending, setPending] = useState<"validate" | "save" | null>(null);
   const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
@@ -159,7 +161,7 @@ export function EditorTab({
     try {
       const env = envMode === "replace" ? envText : envMode === "remove" ? "" : undefined;
       const result = await stackApi.validate(envId, { composeYaml: draft, stackId: stack.id, ...(env !== undefined ? { env } : {}) });
-      setIssues(result.ok ? [] : result.issues);
+      setIssues(shownIssues(result));
       if (result.ok) setChecked("ok");
     } catch (error) {
       toast.add({ type: "error", title: "Couldn't validate", description: error instanceof ApiRequestError ? error.message : undefined });
@@ -239,7 +241,8 @@ export function EditorTab({
             </Button>
             <Button
               size="sm"
-              disabled={pending !== null || busy || (!dirty && !stack.changedSinceDeploy && stack.deployedAt !== null)}
+              disabled={pending !== null || busy || readOnly || (!dirty && !stack.changedSinceDeploy && stack.deployedAt !== null)}
+              title={readOnly ? READ_ONLY_AGENT_REASON : undefined}
               onClick={async () => {
                 if (dirty && !(await save())) return;
                 onDeploy();

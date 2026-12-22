@@ -1,12 +1,13 @@
 import { z } from "zod";
+import type { AgentView } from "./agents.ts";
 
-export const ENVIRONMENT_TYPES = ["local"] as const;
+export const ENVIRONMENT_TYPES = ["local", "agent"] as const;
 export type EnvironmentType = (typeof ENVIRONMENT_TYPES)[number];
 
 export const ENVIRONMENT_STATUSES = ["unknown", "online", "offline"] as const;
 export type EnvironmentStatus = (typeof ENVIRONMENT_STATUSES)[number];
 
-export type EndpointKind = "socket" | "tcp";
+export type EndpointKind = "socket" | "tcp" | "agent";
 
 /** Why a connection failed, safe to show anyone. Raw errors go to admins only. */
 export const CONNECTION_ERROR_CODES = [
@@ -14,6 +15,8 @@ export const CONNECTION_ERROR_CODES = [
   "timeout",
   "permission_denied",
   "not_docker",
+  /** An agent environment whose agent isn't connected. */
+  "agent_offline",
   "unknown",
 ] as const;
 export type ConnectionErrorCode = (typeof CONNECTION_ERROR_CODES)[number];
@@ -44,7 +47,8 @@ export function normalizeEndpoint(raw: string): string | null {
   return null;
 }
 
-export function endpointKind(endpoint: string): EndpointKind {
+export function endpointKind(endpoint: string, type: EnvironmentType = "local"): EndpointKind {
+  if (type === "agent") return "agent";
   return endpoint.startsWith("unix://") ? "socket" : "tcp";
 }
 
@@ -122,4 +126,6 @@ export interface EnvironmentView {
   createdAt: string;
   updatedAt: string;
   health: HealthSnapshot | null;
+  /** Agent environments only: the agent's state and what it reports (mode and version are display only). */
+  agent?: AgentView;
 }

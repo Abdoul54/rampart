@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
+import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { and, desc, eq, gte, inArray, isNull, type Db, schema, sql } from "@rampart/db";
 import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@rampart/db";
@@ -39,7 +40,7 @@ import type { NotificationFact } from "../notifications/facts.ts";
 import { DOCKER_TIMEOUT_MS, type DockerClient, type DockerClients, withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import { Debouncer, EventWatcher } from "../posture/events.ts";
-import { PRIORITY, type Priority, ScanQueue } from "./queue.ts";
+import { PRIORITY, type Priority, type QueueTask, ScanQueue } from "./queue.ts";
 import type { ParsedReport } from "./report.ts";
 import { TRIVY_EXPECTED_VERSION, type TrivyDbMeta, TrivyError, type TrivyRunner } from "./trivy.ts";
 
@@ -178,8 +179,19 @@ export class ScannerService {
         continue;
       }
       if (row.trigger === "initial") this.#trackInitial(row.environmentId, row.imageId);
-      this.queue.add({ key: row.imageId, priority: PRIORITY_OF[row.trigger], run: (signal) => this.#execute(row.id, signal) });
+      this.queue.add(this.#task(row.environmentId, row.imageId, row.trigger, row.id));
     }
+  }
+
+  /**
+   * A queue entry. Images on an agent's host are exported over its tunnel:
+   * one at a time per agent, and only a manual or pull-triggered scan goes
+   * ahead of the low lane (events and sweeps there wait behind local work).
+   */
+  #task(envId: string, imageId: string, trigger: ScanTrigger, scanId: string): QueueTask {
+    const agent = this.#environments.get(envId)?.type === "agent";
+    const priority = agent && PRIORITY_OF[trigger] !== PRIORITY.high ? PRIORITY.low : PRIORITY_OF[trigger];
+    return { key: imageId, priority, run: (signal) => this.#execute(scanId, signal), ...(agent ? { group: `agent:${envId}` } : {}) };
   }
 
   /** Leftover exports from a crash. Only our own scan-* dirs are touched. */
@@ -340,7 +352,7 @@ export class ScannerService {
       if (active.status === "queued" && priority < PRIORITY_OF[active.trigger]) {
         this.#db.update(schema.scans).set({ trigger, requestedBy: opts.actor?.id ?? active.requestedBy }).where(eq(schema.scans.id, active.id)).run();
       }
-      this.queue.add({ key: imageId, priority, run: (signal) => this.#execute(active.id, signal) });
+      this.queue.add(this.#task(active.environmentId, imageId, trigger, active.id));
       return { scan: this.#scanRow(active.id) ?? active, outcome: "already_queued" };
     }
     if (!opts.force && !this.#needsScan(imageId)) {
@@ -368,7 +380,7 @@ export class ScannerService {
     };
     this.#db.insert(schema.scans).values(row).run();
     if (trigger === "initial") this.#trackInitial(envId, imageId);
-    this.queue.add({ key: imageId, priority: PRIORITY_OF[trigger], run: (signal) => this.#execute(row.id, signal) });
+    this.queue.add(this.#task(envId, imageId, trigger, row.id));
     return { scan: row, outcome: "queued" };
   }
 
@@ -421,10 +433,13 @@ export class ScannerService {
       const tags = strs(inspect.RepoTags).filter((t) => !t.startsWith("<none>"));
       const digests = strs(inspect.RepoDigests);
       const size = typeof inspect.Size === "number" ? inspect.Size : 0;
+      // Over an agent's tunnel, the export crosses the network: capped.
+      const cap = env.type === "agent" ? this.#config.agentExportMaxBytes : null;
+      if (cap !== null && size > cap) throw new ScanFailure(tooLargeForAgent(size, cap));
       await this.#checkFreeSpace(size);
       dir = await mkdtemp(join(this.#config.tmpDir, "scan-"));
       const tarPath = join(dir, "image.tar");
-      await this.#export(client, row.imageId, tarPath, signal);
+      await this.#export(client, row.imageId, tarPath, signal, cap);
       const report = await this.#runTrivy(tarPath, dir, signal);
       this.#store(row, report, { tags, digests });
       this.#log(`[scanner] ${tags[0] ?? row.imageId.slice(0, 19)}: ${report.vulnerabilities.length} vulnerabilities, ${report.secrets.length} secrets`);
@@ -467,7 +482,7 @@ export class ScannerService {
     }
   }
 
-  async #export(client: DockerClient, imageId: string, tarPath: string, signal: AbortSignal): Promise<void> {
+  async #export(client: DockerClient, imageId: string, tarPath: string, signal: AbortSignal, cap: number | null): Promise<void> {
     let stream: NodeJS.ReadableStream;
     try {
       stream = await withTimeout(client.getImage(imageId).get(), 60_000);
@@ -478,10 +493,21 @@ export class ScannerService {
       }
       throw new ScanFailure(`Couldn't export the image from Docker: ${dockerMessage(error)}`);
     }
+    // The tar is a little larger than the image (headers, manifest): stop well past the cap, not at it.
+    const limit = cap === null ? null : Math.ceil(cap * 1.1) + 16 * 1024 ** 2;
+    let bytes = 0;
+    const counted = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        bytes += chunk.length;
+        if (limit !== null && bytes > limit) return done(new ScanFailure(tooLargeForAgent(bytes, cap ?? 0)));
+        done(null, chunk);
+      },
+    });
     try {
-      await pipeline(stream, createWriteStream(tarPath, { mode: 0o600 }), { signal });
+      await pipeline(stream, counted, createWriteStream(tarPath, { mode: 0o600 }), { signal });
     } catch (error) {
       if (signal.aborted) throw error;
+      if (error instanceof ScanFailure) throw error;
       throw new ScanFailure(`Exporting the image failed: ${(error as Error).message.slice(0, 200)}`);
     }
   }
@@ -1242,3 +1268,8 @@ export class ScannerService {
 
 /** A scan failure with a message meant for the user. */
 class ScanFailure extends Error {}
+
+function tooLargeForAgent(bytes: number, cap: number): string {
+  const mib = (n: number) => Math.ceil(n / 1024 ** 2);
+  return `The image is too large to export over the agent's tunnel (about ${mib(bytes)} MiB, the cap is ${mib(cap)} MiB): raise SCAN_AGENT_MAX_MB to scan it`;
+}

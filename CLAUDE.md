@@ -23,12 +23,13 @@ Tagline: *Hold the line.*
 apps/
   web/      Next.js UI
   api/      Hono API: Docker, scans, auth, audit
-  agent/    (Phase 2) lightweight Hono agent for remote hosts
+  agent/    (Phase 2) agent for remote hosts: dials out to Rampart over WSS, never listens
   cli/      (Phase 2) CI gate: `rampart deploy --policy strict`
 packages/
   shared/   Zod schemas + shared types (the API contract)
   policy/   security rules engine (pure functions, no I/O)
   db/       Drizzle schema, migrations, client
+  tunnel/   agent tunnel: HTTP/2 over one WebSocket, the agent's Docker API allowlist, the local endpoint
   ui/       shared React components
 ```
 
@@ -54,6 +55,8 @@ packages/
 - `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
 - `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
+- `agents`: environmentId, publicKey (Ed25519, the agent's only credential; kept when revoked), keyFingerprint, enrolledAt, revokedAt, mode/version/protocol/hostname/remoteAddress (the agent's own report: display only, its allowlist enforces the mode), lastConnectedAt, firstConnectedAt, seenAddresses (json, IPv6 by /64, the 16 most recent). Tunnel state is live, never stored. Connections are audited (`agents.connected`) only when first after an enrollment or from an unseen address (also notified, `agent.new_address`)
+- `agent_enrollments`: one-time tokens `rpa_<id>.<secret>`: only SHA-256(secret), compared in constant time; single use, 1 h, a new one voids the unused ones; createdBy, usedAt, usedFromIp
 - `stack_job_logs`: output of compose jobs (id = the job id in the audit rows), saved every 3 s while they run and at the end, so a crash keeps it (rows still `running` at startup become `interrupted`); scrubbed of the stack's .env secrets line by line; the last 10 per stack, 256 KiB each (the end is kept); removed with the stack
 
 ## Modules and build order
@@ -156,15 +159,18 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Rampart is self-h
 - Long-running Docker operations stream progress (pull, deploy, scan); don't block requests
 - Tests: Vitest. `packages/policy` needs unit tests for every rule.
 - Conventional commits (`feat(scanner): ...`)
+- Agent environments: their endpoint is a unix socket in `<data>/agents` that forwards over the agent's tunnel, so dockerode and compose work unchanged. The mode an agent reports is display only: Rampart refuses up front and the UI disables what a read-only agent would refuse (`requireWritable`, with the reason in text, not only a tooltip), but the agent's allowlist is the enforcement point. Bulk reads on an agent go through a per-agent pacer (`apps/api/src/lib/pacer.ts`, `AGENT_PACE`: 8 in flight, 50/s) under the tunnel's limits. The agent's own container (`isAgent`) needs force behind a dedicated confirm to stop/restart/kill, and the environment's name to remove. Commands shown in the UI come from `@rampart/shared` (`agentCommands`), which a test checks against README and `compose.agent.yml`.
+- E2E: `e2e/stack.sh up` also starts a second dind as the agent's host, with the agent image tagged as the UI names it; each flow needs a fresh stack.
 
 ## Deployment
 
 - One image (`Dockerfile`), `linux/amd64` and `linux/arm64` (buildx builder `rampart-builder`). Base `node:<version>-alpine` pinned by digest; Node is pinned to one LTS everywhere (`.nvmrc`, root `engines`, Dockerfile). Runtime has only the files the code loads: the API bundle traced with `@vercel/nft` (`apps/api/scripts/standalone.mjs`; `pnpm deploy` would pull optional peers like next/react) and Next standalone. No npm/corepack/yarn, no sharp (`images.unoptimized`). JS is built once on `$BUILDPLATFORM`; only the runtime stage runs per architecture.
+- The agent is a second image (`docker/agent/Dockerfile`, context the repo root, `lo119/rampart-agent`): the same pinned node alpine, one bundled `agent.mjs` (no node_modules), flattened into one layer without npm/corepack/yarn/headers, `drop-privileges` to 1000:1000 with the socket's group, read-only, no `EXPOSE` (it dials out). Published, gated, signed and rebuilt with the other two; the Docker Hub repository must exist (public) before its first release.
 - Runs as 1000:1000 (no `USER` in the image: the entrypoint `drop-privileges 1000:1000` starts as root only to read the Docker socket's group, then `setpriv` drops to 1000:1000 with that group, no capabilities, no-new-privileges; the socket proxy does the same as 65534) on a read-only root filesystem with `/tmp` as tmpfs: anything that writes (HOME, DOCKER_CONFIG, Next's cache) points at `/tmp`; persistent and large files (DB, auth secret, stacks, Trivy DB and scan exports) live in the `/data` volume.
 - Exposes one port (9443, HTTPS: self-signed cert generated in `/data/certs` on first start, or the user's). 3000 is the internal HTTP listener on 127.0.0.1 (Next proxying, healthcheck); `RAMPART_HTTP_PORT` adds a public plain-HTTP listener for reverse proxies. tini runs under drop-privileges (reaps Trivy and compose children). `HEALTHCHECK` hits `/api/health`. `LABEL rampart.self=true`, `rampart.component=app|socket-proxy`, plus OCI labels.
 - Ships the docker CLI and compose plugin (copied from a digest-pinned `docker:<v>-cli`): stacks run `docker compose` (spawned without a shell, minimal env). Trivy is installed from `scripts/trivy.lock` with `--require-signature` (cosign only in the build stage).
 - SIGTERM: stop accepting, close sockets (`server_shutdown`), end exec sessions (`exec.ended` reason `api_shutdown`), abort scans back to queued, stop Next, checkpoint and close the DB, all within Docker's 10 s stop timeout.
-- The recommended `compose.yml` runs the socket proxy and points Rampart at it via `DOCKER_HOST`, instead of mounting the raw socket. The proxy is our own image (`docker/socket-proxy`: `tecnativa/docker-socket-proxy` pinned by digest + `apk upgrade`, same config), rebuilt every release. `scripts/dogfood.sh` builds both images, runs that compose file on a throwaway dind and fails on fixable critical/high CVEs, secrets, or any finding but RP-C002 on socket-proxy. It then runs the documented quick-try `docker run` (socket mounted) and requires exactly RP-C002, RP-C009, RP-C010, RP-C012, RP-C018 on rampart, each with the quick-try note. CVEs with no upstream fix, or whose fixed release is still too new to pin (see Releasing), go in `scripts/dogfood-allow.json` (exact CVE + package + file, a reason that names the fixed release, an expiry of days to weeks), applied through Rampart's own risk acceptance; never loosen the gate itself.
+- The recommended `compose.yml` runs the socket proxy and points Rampart at it via `DOCKER_HOST`, instead of mounting the raw socket. The proxy is our own image (`docker/socket-proxy`: `tecnativa/docker-socket-proxy` pinned by digest + `apk upgrade`, same config), rebuilt every release. `scripts/dogfood.sh` builds the three images, runs that compose file on a throwaway dind and fails on fixable critical/high CVEs, secrets, or any finding but RP-C002 on socket-proxy. It then enrolls the agent on a second dind and runs it with `compose.agent.yml` (full) and the documented `docker run` (read-only): only RP-C002 on the agent, exempt because Rampart verified it, and read-only refuses a restart. Then it runs the documented quick-try `docker run` (socket mounted) and requires exactly RP-C002, RP-C009, RP-C010, RP-C012, RP-C018 on rampart, each with the quick-try note. CVEs with no upstream fix, or whose fixed release is still too new to pin (see Releasing), go in `scripts/dogfood-allow.json` (exact CVE + package + file, a reason that names the fixed release, an expiry of days to weeks), applied through Rampart's own risk acceptance; never loosen the gate itself.
 - License: AGPL-3.0-only (`LICENSE`, `"license"` in every package.json).
 
 ## Releasing
@@ -176,8 +182,8 @@ The steps are in CONTRIBUTING.md ("Releasing"); these are the parts that are eas
 - **Release-age rules:** Trivy is pinned only once a release has been public for 14 days with no advisory (`scripts/trivy.lock`); Renovate and pnpm wait 7 days (`minimumReleaseAge`). Never bypass them to clear a CVE: accept it in the allow-list until the fixed release is old enough.
 - **The release PR** (`chore(release): X.Y.Z`, like #11 and #16) touches:
   - `CHANGELOG.md`: keep an empty `## Unreleased`, then `## X.Y.Z (date)` with a one-line summary, `### Upgrading from <previous minor>` (the tag switch, migrations), and a `### Security` section when there is one.
-  - `version` in `apps/api` and `apps/web`.
-  - The minor tag in `compose.yml` (`dogfood.test.ts` checks it), README, `DOCKERHUB.md` and `docker/socket-proxy/DOCKERHUB.md`, including the cosign identity regex (`v0\.Y\.[0-9]+`) and the `vX.Y.Z` raw links.
+  - `version` in `apps/api`, `apps/web` and `apps/agent` (release.yml checks all three).
+  - The minor tag in `compose.yml` and `compose.agent.yml` (`dogfood.test.ts` checks both), README, `DOCKERHUB.md`, `docker/socket-proxy/DOCKERHUB.md` and `docker/agent/DOCKERHUB.md`, including the cosign identity regex (`v0\.Y\.[0-9]+`) and the `vX.Y.Z` raw links.
   - README's "From 0.Y" upgrade notes: add one for the previous minor and point the older ones at the new tag.
   - `SECURITY.md`'s supported-versions table, CONTRIBUTING.md's examples, and the version in the Dockerfile's header comment.
   - Leave `cpus: "0.5"` alone: it's a CPU limit, not a version.

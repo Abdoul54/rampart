@@ -160,7 +160,9 @@ export interface StackIssue {
   line?: number;
 }
 
-export type StackValidation = { ok: true; services: string[] } | { ok: false; issues: StackIssue[] };
+export type StackValidation =
+  | { ok: true; services: string[]; /** Compose will run it, but it's likely not what was meant. */ warnings: StackIssue[] }
+  | { ok: false; issues: StackIssue[] };
 
 /** Server -> client messages on a job output socket. */
 export type StackJobMessage = JobMessage<StackJob>;

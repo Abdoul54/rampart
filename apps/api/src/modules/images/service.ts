@@ -96,6 +96,7 @@ export class ImageService {
   async remove(envId: string, image: ImageSummary, opts: { confirmName: string; force?: boolean | undefined }) {
     if (opts.confirmName !== imageDisplayName(image)) throw errors.badRequest("Type the image name exactly to confirm");
     if (image.isSelf) throw errors.conflict("This image runs Rampart itself and can't be removed from here");
+    this.#environments.requireWritable(envId);
     const client = this.#client(envId);
     const result = await callDocker(() => client.getImage(image.id).remove({ force: opts.force === true, noprune: false }), {
       ms: DOCKER_ACTION_TIMEOUT_MS,
@@ -129,7 +130,7 @@ export class ImageService {
 
   /** Docker's own prune (it handles multi-tag and parent images); confirmed with the environment's name. */
   async prune(envId: string, mode: ImagePruneMode, confirmName: string): Promise<PruneResult> {
-    const env = this.#environments.require(envId);
+    const env = this.#environments.requireWritable(envId);
     if (confirmName !== env.name) throw errors.badRequest("Type the environment name exactly to confirm");
     const client = this.#client(envId);
     const result = await callDocker(() => client.pruneImages({ filters: { dangling: [mode === "dangling" ? "true" : "false"] } }), {
@@ -151,6 +152,7 @@ export class ImageService {
   pull(envId: string, input: string, actor: ResourceActor): ImagePullJob {
     const ref = parseImageRef(input);
     if (!ref) throw errors.badRequest("Not a valid image reference");
+    this.#environments.requireWritable(envId);
     const client = this.#client(envId);
     const started = Date.now();
     let digest: string | null = null;

@@ -1,6 +1,6 @@
 {
   "name": "@rampart/api",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
@@ -13,7 +13,9 @@
     "start": "node dist/index.mjs",
     "reset-password": "tsx src/cli/reset-password.ts",
     "backup": "tsx src/cli/backup.ts",
+    "rotate-identity": "tsx src/cli/rotate-identity.ts",
     "test": "vitest run",
+    "test:docker": "scripts/test-docker.sh",
     "test:watch": "vitest",
     "lint": "eslint . --max-warnings 0",
     "check-types": "tsc --noEmit"
@@ -25,6 +27,7 @@
     "@rampart/db": "workspace:*",
     "@rampart/policy": "workspace:*",
     "@rampart/shared": "workspace:*",
+    "@rampart/tunnel": "workspace:*",
     "better-auth": "1.7.27",
     "better-sqlite3": "13.2.0",
     "dockerode": "5.0.1",

@@ -157,7 +157,7 @@ describe("creating and editing stacks", () => {
     const { h, req, create } = await setup();
     const stack = await create("shop", { env: ENV_TEXT });
     const ok = await json(await req("admin", "/validate", { json: { composeYaml: YAML, stackId: stack.id } }));
-    expect(ok.result).toEqual({ ok: true, services: ["web", "db"] });
+    expect(ok.result).toEqual({ ok: true, services: ["web", "db"], warnings: [] });
     const dir = h.compose.runs.at(-1)?.dir ?? "";
     expect(h.compose.runs.at(-1)?.project).toBe("shop");
     expect(dir).not.toContain(stack.id);

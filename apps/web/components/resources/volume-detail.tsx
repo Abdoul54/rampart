@@ -10,7 +10,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import { useCan } from "@/lib/permissions";
+import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
+import { useHostChange } from "@/lib/permissions";
 import { isGone, resourceApi, resourceKeys, volumeQuery } from "@/lib/resources";
 import { DetailHeader, GoneNotice, Muted, RedactedRows, Row, Section, UsedByRows } from "./detail-parts";
 
@@ -18,7 +19,7 @@ export function VolumeDetailView({ envId, initial }: { envId: string; initial: V
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: volume, error } = useQuery({ ...volumeQuery(envId, initial.name), initialData: initial });
-  const canManage = useCan("resources:manage", envId);
+  const canManage = useHostChange("resources:manage", envId).allowed;
   const [removing, setRemoving] = useState(false);
   const back = `/env/${envId}/volumes`;
 
@@ -28,6 +29,7 @@ export function VolumeDetailView({ envId, initial }: { envId: string; initial: V
   return (
     <>
       <DetailHeader back="Volumes" backHref={back} title={volume.name} marker={volume.isSelf ? "this Rampart" : volume.anonymous ? "anonymous" : null}>
+        <ReadOnlyAgentNote envId={envId} permission="resources:manage" />
         {canManage && (
           <Button variant="secondary" size="sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => setRemoving(true)}>
             <Trash2Icon data-icon="inline-start" />

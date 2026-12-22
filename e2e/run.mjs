@@ -47,6 +47,9 @@ const opts = {
   out: values.out ?? join(here, ".shots", flow),
   dockerHost: values["docker-host"] ?? env.E2E_DOCKER_HOST ?? null,
   dataDir: values["data-dir"] ?? env.E2E_DATA_DIR ?? null,
+  // The agents flow: the agent's own Docker host, and Rampart's HTTPS address as a container there sees it.
+  agentDockerHost: process.env.E2E_AGENT_DOCKER_HOST ?? env.E2E_AGENT_DOCKER_HOST ?? null,
+  agentUrl: process.env.E2E_AGENT_URL ?? env.E2E_AGENT_URL ?? null,
   chromium: values.chromium ?? process.env.E2E_CHROMIUM ?? null,
   expectBanner: values["expect-banner"] ?? null,
   headed: values.headed,

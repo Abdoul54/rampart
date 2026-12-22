@@ -1,4 +1,4 @@
-import { selfComponent, type SocketProxyEvidence, verifySocketProxy } from "@rampart/policy";
+import { type AgentEvidence, selfComponent, type SocketProxyEvidence, verifyAgent, verifySocketProxy } from "@rampart/policy";
 import type { DockerClient } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 
@@ -24,6 +24,52 @@ export interface NetworkedInspect {
   NetworkSettings?: {
     Networks?: Record<string, { NetworkID?: string | null; Aliases?: string[] | null; DNSNames?: string[] | null } | null> | null;
   } | null;
+}
+
+/** RepoDigests of the candidates' images (empty when an image can't be inspected). */
+async function repoDigests(client: DockerClient, candidates: readonly NetworkedInspect[]): Promise<Map<string, string[]>> {
+  const digests = new Map<string, string[]>();
+  await Promise.all(
+    [...new Set(candidates.map((c) => c.Image).filter((i): i is string => !!i))].map(async (imageId) => {
+      try {
+        const image = (await withTimeout(client.getImage(imageId).inspect())) as { RepoDigests?: string[] | null };
+        digests.set(imageId, image.RepoDigests ?? []);
+      } catch {
+        digests.set(imageId, []);
+      }
+    }),
+  );
+  return digests;
+}
+
+/**
+ * Ids of the verified Rampart agents among `containers` (at most one: the
+ * container the environment's connected agent says it runs in), and why
+ * each other candidate isn't one.
+ */
+export async function verifiedAgents(input: {
+  client: DockerClient;
+  /** The container id the connected agent reported; null when no agent is connected. */
+  connectedAgent: string | null;
+  containers: readonly NetworkedInspect[];
+}): Promise<{ verified: Set<string>; rejected: Map<string, string[]> }> {
+  const verified = new Set<string>();
+  const rejected = new Map<string, string[]>();
+  const candidates = input.containers.filter((c) => selfComponent(c.Config.Labels) === "agent");
+  if (!candidates.length) return { verified, rejected };
+  const digests = await repoDigests(input.client, candidates);
+  for (const c of candidates) {
+    const evidence: AgentEvidence = {
+      labels: c.Config.Labels,
+      repoDigests: c.Image ? digests.get(c.Image) : [],
+      publishesPorts: publishesPorts(c),
+      isConnectedAgent: input.connectedAgent !== null && c.Id === input.connectedAgent,
+    };
+    const result = verifyAgent(evidence);
+    if (result.verified) verified.add(c.Id);
+    else rejected.set(c.Id, result.missing);
+  }
+  return { verified, rejected };
 }
 
 /** `tcp://socket-proxy:2375` → `socket-proxy`; null for unix sockets and anything else. */
@@ -78,17 +124,7 @@ export async function verifiedSocketProxies(input: {
   if (!candidates.length) return { verified, rejected };
   const host = endpointHost(input.endpoint);
   const selfNetworks = input.self ? networkIds(input.self) : new Set<string>();
-  const digests = new Map<string, string[]>();
-  await Promise.all(
-    [...new Set(candidates.map((c) => c.Image).filter((i): i is string => !!i))].map(async (imageId) => {
-      try {
-        const image = (await withTimeout(input.client.getImage(imageId).inspect())) as { RepoDigests?: string[] | null };
-        digests.set(imageId, image.RepoDigests ?? []);
-      } catch {
-        digests.set(imageId, []);
-      }
-    }),
-  );
+  const digests = await repoDigests(input.client, candidates);
   for (const c of candidates) {
     const evidence: SocketProxyEvidence = {
       labels: c.Config.Labels,

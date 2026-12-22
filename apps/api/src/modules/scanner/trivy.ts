@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { type ParsedReport, parseTrivyReport, ReportParseError } from "./report.ts";
 
 /** Must match scripts/trivy.lock (a test checks it). */
-export const TRIVY_EXPECTED_VERSION = "0.76.2";
+export const TRIVY_EXPECTED_VERSION = "0.77.0";
 
 /** Largest report read from Trivy's stdout. */
 const MAX_REPORT_BYTES = 256 * 1024 * 1024;

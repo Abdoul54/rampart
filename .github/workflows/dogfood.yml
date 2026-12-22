@@ -1,5 +1,6 @@
-# The full dogfood gate (scripts/dogfood.sh, linux/amd64): builds both images, runs
-# compose.yml as shipped on a throwaway dind, and has Rampart scan and evaluate itself.
+# The full dogfood gate (scripts/dogfood.sh, linux/amd64): builds the three images, runs
+# compose.yml as shipped on a throwaway dind and the agent on a second one, and has
+# Rampart scan and evaluate itself and its agent.
 # On PRs that can change what ships, nightly on main (new CVEs land in the Trivy DB
 # every day), and on demand. release.yml runs the same gate before anything is pushed.
 name: Dogfood
@@ -12,6 +13,7 @@ on:
       - docker/**
       - scripts/**
       - compose.yml
+      - compose.agent.yml
       - README.md
       - DOCKERHUB.md
       - .nvmrc

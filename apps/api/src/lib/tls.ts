@@ -1,4 +1,4 @@
-import { createPrivateKey, X509Certificate } from "node:crypto";
+import { createHash, createPrivateKey, X509Certificate } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createSelfSigned } from "./x509.ts";
@@ -27,6 +27,8 @@ export interface TlsCredentials {
   notAfter: Date;
   /** SHA-256 fingerprint (AA:BB:…), to compare with what the browser shows. */
   fingerprint256: string;
+  /** `sha256/<base64>` of the public key: what agents pin (it survives a renewal that keeps the key). */
+  spkiPin: string;
   /** Generated (or renewed) by this call. */
   generated: boolean;
 }
@@ -61,7 +63,12 @@ function load(certPath: string, keyPath: string, source: TlsSource): Omit<TlsCre
   } catch (error) {
     throw new TlsConfigError(`Invalid TLS certificate or key (${certPath}, ${keyPath}): ${(error as Error).message}`);
   }
-  return { cert, key, source, certPath, keyPath, notAfter: new Date(x509.validTo), fingerprint256: x509.fingerprint256 };
+  return { cert, key, source, certPath, keyPath, notAfter: new Date(x509.validTo), fingerprint256: x509.fingerprint256, spkiPin: spkiPinOf(x509) };
+}
+
+/** Same format as @rampart/tunnel's spkiPin (a test checks they agree). */
+export function spkiPinOf(x509: X509Certificate): string {
+  return `sha256/${createHash("sha256").update(x509.publicKey.export({ type: "spki", format: "der" })).digest("base64")}`;
 }
 
 /** Write a file atomically, mode 600 (the key never exists with wider permissions). */
@@ -96,7 +103,17 @@ export function resolveTls(opts: TlsOptions): TlsCredentials {
   }
   mkdirSync(opts.certsDir, { recursive: true, mode: 0o700 });
   chmodSync(opts.certsDir, 0o700);
-  const created = createSelfSigned({ names: opts.names, now: now(), days: SELF_SIGNED_DAYS });
+  // A renewal keeps the key: agents pin it (sha256 of the public key), so
+  // they keep connecting across renewals. Only a missing or unusable key is replaced.
+  const fresh = () => createSelfSigned({ names: opts.names, now: now(), days: SELF_SIGNED_DAYS });
+  let created: ReturnType<typeof createSelfSigned>;
+  try {
+    created = existsSync(own.key)
+      ? createSelfSigned({ names: opts.names, now: now(), days: SELF_SIGNED_DAYS, privateKeyPem: readFileSync(own.key, "utf8") })
+      : fresh();
+  } catch {
+    created = fresh(); // unreadable or not P-256
+  }
   writePrivate(own.key, created.keyPem);
   writePrivate(own.cert, created.certPem);
   return { ...load(own.cert, own.key, "self-signed"), generated: true };

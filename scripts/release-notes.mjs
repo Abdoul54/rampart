@@ -2,7 +2,7 @@
 // tag, grouped, then the published images and how to verify them. Used by
 // release.yml (github-release job); no dependencies, git only (no shell).
 //
-//   TAG=v0.1.3 REGISTRIES="docker.io/lo119 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… \
+//   TAG=v0.1.3 REGISTRIES="docker.io/lo119 ghcr.io/abdoul54" RAMPART_DIGEST=sha256:… PROXY_DIGEST=sha256:… AGENT_DIGEST=sha256:… \
 //   GITHUB_REPOSITORY=Abdoul54/rampart node scripts/release-notes.mjs
 //
 // TO=<ref> reads commits up to another ref (e.g. HEAD before the tag exists).
@@ -24,7 +24,11 @@ const server = env.GITHUB_SERVER_URL ?? "https://github.com";
 // The first registry is the primary address; the others are mirrors with identical digests.
 const registries = (env.REGISTRIES ?? `docker.io/lo119 ghcr.io/${repo.split("/")[0].toLowerCase()}`).split(/\s+/).filter(Boolean);
 const [primary, ...mirrors] = registries;
-const digests = { rampart: env.RAMPART_DIGEST || "sha256:<digest>", "rampart-socket-proxy": env.PROXY_DIGEST || "sha256:<digest>" };
+const digests = {
+  rampart: env.RAMPART_DIGEST || "sha256:<digest>",
+  "rampart-socket-proxy": env.PROXY_DIGEST || "sha256:<digest>",
+  "rampart-agent": env.AGENT_DIGEST || "sha256:<digest>",
+};
 const to = env.TO ?? tag;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -75,14 +79,14 @@ const identity = `${server}/${repo}/.github/workflows/release.yml@refs/tags/${ta
 out.push(
   "## Images",
   "",
-  "Both images are `linux/amd64` and `linux/arm64`, and passed the dogfood gate (`scripts/dogfood.sh`) before they were pushed.",
+  "Every image is `linux/amd64` and `linux/arm64`, and passed the dogfood gate (`scripts/dogfood.sh`) before it was pushed.",
   `They are published to ${registries.map((r) => `\`${r}\``).join(" and ")} with the same digests${mirrors.length ? ` (\`${primary}\` is the primary address, ${mirrors.map((r) => `\`${r}\``).join(", ")} an identical mirror)` : ""}.`,
   "",
   "| Image | Digest |",
   "| --- | --- |",
   ...Object.entries(digests).flatMap(([name, d]) => registries.map((r) => `| \`${r}/${name}:${version}\` | \`${d}\` |`)),
   "",
-  `\`:${version}\` never moves. \`:${minor}\` (what \`compose.yml\` uses) follows the newest patch and the weekly rebuilds (\`:${version}-r1\`, \`-r2\`…), which pick up Alpine fixes from the same source and are signed by the same workflow. There is no \`:latest\`.`,
+  `\`:${version}\` never moves. \`:${minor}\` (what \`compose.yml\` and \`compose.agent.yml\` use) follows the newest patch and the weekly rebuilds (\`:${version}-r1\`, \`-r2\`…), which pick up Alpine fixes from the same source and are signed by the same workflow. There is no \`:latest\`.`,
   "",
   "## Verify this image",
   "",

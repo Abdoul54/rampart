@@ -35,6 +35,7 @@ import { createShutdown } from "./lib/shutdown.ts";
 import { ChildSupervisor, httpReady } from "./lib/supervisor.ts";
 import { detectPublicAddress, setupBanner } from "./lib/public-address.ts";
 import { describeTls, resolveTls, type TlsCredentials, TlsConfigError, watchTls } from "./lib/tls.ts";
+import { createAgents } from "./modules/agents/wire.ts";
 
 const { config, db, auth, authEvents, secretBox, schema } = bootstrap();
 console.log(
@@ -95,6 +96,26 @@ if (config.listeners.some((l) => l.tls)) {
   console.log(`[tls] serving ${describeTls(tls)}`);
 }
 
+// Agent environments: Rampart's identity key, and one local endpoint per agent (<data>/agents/<id>.sock).
+const agentsWiring = createAgents({
+  db,
+  dataDir: config.dataDir,
+  agentsDir: config.agentsDir,
+  environments,
+  monitor,
+  // The key agents pin: the certificate served now (a renewed self-signed one keeps its key).
+  tlsPins: () => (tls ? [tls.spkiPin] : null),
+  // BETTER_AUTH_URL, when it is an https address (agents only speak TLS).
+  defaultUrl: config.auth.pinned && config.auth.baseUrl.startsWith("https:") ? new URL(config.auth.baseUrl).origin : null,
+});
+try {
+  await agentsWiring.start();
+} catch (error) {
+  console.error(`[agents] ${(error as Error).message}`);
+  process.exit(1);
+}
+const { agents } = agentsWiring;
+
 const setupToken = setup.start();
 if (setupToken) {
   // Intentionally printed: whoever can read the server logs is trusted to
@@ -104,6 +125,8 @@ if (setupToken) {
 
 const evaluator = new PostureEvaluator({ db, environments, clients, selfContainerId });
 const posture = new PostureService({ db, environments, clients, evaluator });
+// An agent environment's own agent gets the verified socket exception (it reported its container on connect).
+evaluator.connectedAgent = (envId) => agents.tunnels.connected(envId)?.containerId ?? null;
 
 const scanner = new ScannerService({
   db,
@@ -146,7 +169,7 @@ const notify = createNotifications({
   inContainer: selfContainerId !== null,
   listenPorts: config.listeners.map((l) => l.port),
 });
-connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, authEvents });
+connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents, authEvents });
 // In the image, this process runs the Next.js UI server and keeps it running
 // (CLAUDE.md rule 8). In development `next dev` runs on its own.
 const nextUrl = new URL(config.nextInternalUrl);
@@ -177,7 +200,7 @@ const dockerAccess = selfContainerId && localEndpoint.startsWith("unix://") ? "d
 if (dockerAccess === "direct-socket") {
   console.log(`[api] Quick-try mode: the Docker socket is mounted into this container. Fine for testing; for real servers use the compose install with the socket proxy: ${COMPOSE_INSTALL_URL}`);
 }
-const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
+const app = createApp({ db, config, version: pkg.version, dockerAccess, auth, authEvents, notifications: notify.notifications, agents, setup, environments, monitor, containers, stacks, images, volumes, networks, posture, policies, scanner, snapshots, dashboard, sockets, settings, access, users, ui });
 monitor.start();
 sockets.start();
 notify.notifications.start();
@@ -209,6 +232,10 @@ const stopTlsWatch = tls
       tls,
       (creds) => {
         for (const { listener, server } of servers) if (listener.tls) (server as unknown as HttpsServer).setSecureContext({ key: creds.key, cert: creds.cert });
+        const keyChanged = tls?.spkiPin !== creds.spkiPin;
+        tls = creds;
+        // A new TLS key: connected agents get the new pin, signed by Rampart's identity.
+        if (keyChanged) void agents.pushPins();
       },
       (line) => console.log(line),
     )
@@ -225,6 +252,7 @@ const shutdown = createShutdown({
   stopBackground: async () => {
     stopTlsWatch();
     monitor.stop();
+    await agents.tunnels.stop();
     sockets.stop();
     users.stopSweeper();
     notify.auditWatch.stop();

@@ -5,15 +5,15 @@
  * link to it.
  */
 
-/** Label on every container that is part of Rampart (the app and its socket proxy). */
+/** Label on every container that is part of Rampart (the app, its socket proxy and its agents). */
 export const SELF_LABEL = "rampart.self";
-/** Which part of Rampart a container is: set by each image (`app`, `socket-proxy`). */
+/** Which part of Rampart a container is: set by each image (`app`, `socket-proxy`, `agent`). */
 export const COMPONENT_LABEL = "rampart.component";
 
 /** The recommended install (compose, with the socket proxy), in the README. */
 export const COMPOSE_INSTALL_URL = "https://github.com/Abdoul54/rampart#install-with-docker-compose-recommended";
 
-export type SelfComponent = "app" | "socket-proxy";
+export type SelfComponent = "app" | "socket-proxy" | "agent";
 
 export interface DocumentedException {
   /** Why the finding is expected; shown in the panel and prefilled as the acceptance reason. */
@@ -31,6 +31,13 @@ export interface DocumentedException {
 const PROXY_SOCKET: DocumentedException = {
   reason:
     "Rampart's socket proxy is the one container that talks to Docker directly. It allows only the API sections Rampart uses, refuses the rest, runs unprivileged with a read-only filesystem, and is reachable only on Rampart's internal network.",
+  link: null,
+  exempt: true,
+};
+
+const AGENT_SOCKET: DocumentedException = {
+  reason:
+    "Rampart's agent connects this host to Rampart and is the one container here that talks to Docker. It relays only the API sections Rampart uses (in read-only mode, only reads), runs unprivileged with a read-only filesystem, listens on no port, and dials out to Rampart only.",
   link: null,
   exempt: true,
 };
@@ -57,20 +64,22 @@ export function exceptionFields(e: DocumentedException | null): { exception: str
  */
 export function selfComponent(labels: Record<string, string> | null | undefined): SelfComponent | null {
   if (labels?.[SELF_LABEL] !== "true") return null;
+  if (labels[COMPONENT_LABEL] === "app" || labels[COMPONENT_LABEL] === "agent") return labels[COMPONENT_LABEL];
   // Containers from images before 0.2 carry no component label: the self label was only documented on the proxy's exception.
-  return labels[COMPONENT_LABEL] === "app" ? "app" : "socket-proxy";
+  return "socket-proxy";
 }
 
 /**
  * The documented exception for this finding on a Rampart container, else null.
  * `component` must be *verified* by the caller, never read from labels alone:
  * "app" only for the container this process runs in, "socket-proxy" only when
- * verifySocketProxy says so. `directSocket`: the subject mounts the Docker
+ * verifySocketProxy says so, "agent" only when verifyAgent says so. `directSocket`: the subject mounts the Docker
  * socket itself (RP-C002 is among its findings), which on the app means
  * quick-try mode.
  */
 export function documentedException(ruleId: string, component: SelfComponent | null, opts: { directSocket?: boolean } = {}): DocumentedException | null {
   if (component === "socket-proxy") return ruleId === "RP-C002" ? PROXY_SOCKET : null;
+  if (component === "agent") return ruleId === "RP-C002" ? AGENT_SOCKET : null;
   if (component === "app" && opts.directSocket && (QUICK_TRY_RULES as readonly string[]).includes(ruleId)) {
     return { reason: QUICK_TRY_NOTE, link: COMPOSE_INSTALL_URL, exempt: false };
   }
@@ -102,10 +111,14 @@ export function repositoryName(ref: string): string {
  * locally built image named like the proxy has none of these.
  */
 export function officialProxyDigest(repoDigests: readonly string[] | null | undefined): string | null {
+  return officialDigest(repoDigests, OFFICIAL_SOCKET_PROXY_REPOSITORIES);
+}
+
+function officialDigest(repoDigests: readonly string[] | null | undefined, repositories: readonly string[]): string | null {
   for (const d of repoDigests ?? []) {
     const at = d.indexOf("@sha256:");
     if (at === -1) continue;
-    if ((OFFICIAL_SOCKET_PROXY_REPOSITORIES as readonly string[]).includes(repositoryName(d))) return d;
+    if (repositories.includes(repositoryName(d))) return d;
   }
   return null;
 }
@@ -133,5 +146,37 @@ export function verifySocketProxy(e: SocketProxyEvidence): { verified: boolean; 
   if (!officialProxyDigest(e.repoDigests)) missing.push(`an image pulled from ${OFFICIAL_SOCKET_PROXY_REPOSITORIES.join(" or ")}`);
   if (e.publishesPorts) missing.push("no port published on the host");
   if (!e.rampartConnectsThroughIt) missing.push("Rampart connecting to Docker through it");
+  return { verified: missing.length === 0, missing };
+}
+
+// ------------------------------------------------------------------ agent
+
+/** Where Rampart's agent is published. */
+export const OFFICIAL_AGENT_REPOSITORIES = ["docker.io/lo119/rampart-agent", "ghcr.io/abdoul54/rampart-agent"] as const;
+
+export function officialAgentDigest(repoDigests: readonly string[] | null | undefined): string | null {
+  return officialDigest(repoDigests, OFFICIAL_AGENT_REPOSITORIES);
+}
+
+/** What the API observed about a container that claims to be Rampart's agent. */
+export interface AgentEvidence {
+  labels: Record<string, string> | null | undefined;
+  repoDigests: readonly string[] | null | undefined;
+  publishesPorts: boolean;
+  /**
+   * This container is the one the environment's connected agent says it runs
+   * in. The agent proved its enrolled key on that connection, so a container
+   * that merely looks like an agent (labels, even the official image) isn't it.
+   */
+  isConnectedAgent: boolean;
+}
+
+/** Whether a container is this environment's Rampart agent, for the documented exception. Every condition is needed. */
+export function verifyAgent(e: AgentEvidence): { verified: boolean; missing: string[] } {
+  const missing: string[] = [];
+  if (e.labels?.[SELF_LABEL] !== "true" || e.labels?.[COMPONENT_LABEL] !== "agent") missing.push(`labels ${SELF_LABEL}=true and ${COMPONENT_LABEL}=agent`);
+  if (!officialAgentDigest(e.repoDigests)) missing.push(`an image pulled from ${OFFICIAL_AGENT_REPOSITORIES.join(" or ")}`);
+  if (e.publishesPorts) missing.push("no port published on the host");
+  if (!e.isConnectedAgent) missing.push("being the agent connected to Rampart for this environment");
   return { verified: missing.length === 0, missing };
 }
