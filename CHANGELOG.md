@@ -4,6 +4,8 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.7.0 (2026-12-22)
+
 Remote hosts: an agent connects another Docker host to Rampart by dialing out, so that host opens no port.
 
 ### Upgrading from 0.6

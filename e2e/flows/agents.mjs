@@ -10,12 +10,14 @@
 // writes E2E_AGENT_DOCKER_HOST and E2E_AGENT_URL to e2e/.stack/env; the
 // environment variables override them).
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bodyText, palette, sleep, until } from "../lib.mjs";
 
 const ENV = "edge";
+/** The agent image as Rampart names it (the release's minor tag); e2e/stack.sh loads it on the agent's host. */
+const AGENT_IMAGE = `lo119/rampart-agent:${JSON.parse(readFileSync(new URL("../../apps/api/package.json", import.meta.url), "utf8")).version.replace(/\.\d+$/, "")}`;
 const DISCONNECT = `This disconnects ${ENV}. To reconnect you'll need access to that host (docker start rampart-agent).`;
 
 export default async function agents(run) {
@@ -147,10 +149,10 @@ export default async function agents(run) {
   await remove.getByRole("button", { name: "Cancel" }).click();
 
   // 4. Read-only ----------------------------------------------------------------
-  dockerA("create", "--name", "web", "--label", "rampart.e2e=1", "lo119/rampart-agent:0.6", "version");
+  dockerA("create", "--name", "web", "--label", "rampart.e2e=1", AGENT_IMAGE, "version");
   dockerA("volume", "create", "data");
   dockerA("network", "create", "backend");
-  const stack = await run.api(page, "POST", `/environments/${envId}/stacks`, { name: "shop", composeYaml: "services:\n  web:\n    image: lo119/rampart-agent:0.6\n" });
+  const stack = await run.api(page, "POST", `/environments/${envId}/stacks`, { name: "shop", composeYaml: `services:\n  web:\n    image: ${AGENT_IMAGE}\n` });
   run.check(stack.status === 201, "a stack saved on the agent's host");
   dockerA("rm", "-f", "rampart-agent");
   const readOnlyRun = (await (async () => {
