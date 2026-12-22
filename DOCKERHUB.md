@@ -10,7 +10,7 @@ Source, documentation and issues: **[github.com/Abdoul54/rampart](https://github
 
 Rampart and a socket proxy ([`lo119/rampart-socket-proxy`](https://hub.docker.com/r/lo119/rampart-socket-proxy)): Rampart never touches the Docker socket, runs non-root on a read-only filesystem with no capabilities, and the proxy only allows the Docker API calls Rampart makes. No environment variable needed.
 
-Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.7.0/compose.yml`):
+Save this as `compose.yml` (or `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.7.1/compose.yml`):
 
 ```yaml
 # Rampart with its Docker socket proxy. `docker compose up -d`, then open
@@ -124,8 +124,8 @@ Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/ra
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.7.0` | never | the release, as built at its tag |
-| `0.7.0-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
+| `0.7.1` | never | the release, as built at its tag |
+| `0.7.1-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
 | `0.7` | yes | the newest of the above: what `compose.yml` and the quick-try command use |
 | `latest` | yes | the same image as `0.7` while 0.7 is the newest release. Fine for `docker pull lo119/rampart`, not for deployments: Rampart flags containers on `latest`, and it moves on to the next minor, which can come with upgrade steps |
 

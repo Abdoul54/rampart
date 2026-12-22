@@ -43,7 +43,7 @@ Maintainers only.
 1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json`, `apps/web/package.json` and `apps/agent/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md`, `docker/socket-proxy/DOCKERHUB.md` and `docker/agent/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml` and `compose.agent.yml` (the enroll command in its header too), which `dogfood.test.ts` checks. Merge to `main`.
 2. Tag the merge commit on `main` and push the tag:
    ```sh
-   git tag -s v0.7.0 -m "Rampart 0.7.0" && git push origin v0.7.0
+   git tag -s v0.7.1 -m "Rampart 0.7.1" && git push origin v0.7.1
    ```
 3. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, and pushes them to Docker Hub and GHCR (`scripts/publish-images.sh`; it checks both registries serve the same digest). It then signs them with cosign (keyless) in both registries, attaches provenance and SBOM attestations, moves the minor tag in both, updates the Docker Hub descriptions from the `DOCKERHUB.md` files, and creates the GitHub Release.
 
@@ -53,8 +53,8 @@ Maintainers only.
 
 | Tag | Moves? |
 | --- | --- |
-| `0.7.0` | Never: the release as built at the tag |
-| `0.7.0-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
+| `0.7.1` | Never: the release as built at the tag |
+| `0.7.1-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
 | `0.7` | Yes: the newest of the above for the newest patch. Docs and `compose.yml` use it |
 | `latest` | Yes: the same image as `0.7`, for the newest release of all. A patch to an older minor never takes it back. Docs and compose files don't use it: Rampart's own posture rules flag it |
 
@@ -62,6 +62,6 @@ Maintainers only.
 
 `rebuild.yml` doesn't build anything itself. Every Monday it starts `release.yml` (with `rebuild=true`) **at the latest release tag**. This way every image is built and signed by the same identity, `release.yml@refs/tags/vX.Y.Z`. The consequence:
 
-> **Rebuilds run `release.yml`, `scripts/dogfood.sh`, `scripts/dogfood-allow.json` and the Dockerfiles as they were at the tag, not as they are on `main`.** A change to the release pipeline or the gate (a new action pin, an allow-list entry, a Dockerfile fix) reaches rebuilt images only through a new patch release, for example `v0.7.1`.
+> **Rebuilds run `release.yml`, `scripts/dogfood.sh`, `scripts/dogfood-allow.json` and the Dockerfiles as they were at the tag, not as they are on `main`.** A change to the release pipeline or the gate (a new action pin, an allow-list entry, a Dockerfile fix) reaches rebuilt images only through a new patch release, for example `v0.7.2`.
 
 A rebuild publishes `X.Y.Z-rN` and moves `X.Y` only if an Alpine package changed and the gate passes. If it fails (often a new fixable CVE, or an expired `dogfood-allow.json` entry), it opens an issue labelled `rebuild-failed`. The fix is a patch release.
