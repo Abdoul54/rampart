@@ -135,6 +135,14 @@ export default async function agents(run) {
   dockerA("start", "rampart-agent");
   run.check(await until(async () => (await run.api(page, "GET", `/environments/${envId}/agent`)).body?.agent?.connected, 30_000), "docker start rampart-agent reconnects it");
 
+  // In bulk it's left alone: that takes its own confirmation.
+  await page.reload();
+  await page.getByRole("checkbox", { name: "Select rampart-agent", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Actions for the selected rows" }).getByRole("button", { name: "Stop", exact: true }).click();
+  run.check((await page.getByRole("dialog").innerText()).includes("This environment's own agent"), "in bulk: the agent is left alone, with the reason");
+  run.check(await page.getByRole("dialog").getByText("Nothing to stop", { exact: true }).isVisible(), "in bulk: nothing else selected, nothing to stop");
+  await page.keyboard.press("Escape");
+
   await page.reload();
   await page.getByRole("button", { name: "Actions for rampart-agent" }).click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
@@ -181,6 +189,15 @@ export default async function agents(run) {
     return note;
   }
   await audit(`/env/${envId}/containers`, "containers");
+  // Selecting still works, and the bar says why nothing in it does.
+  await page.getByRole("checkbox", { name: "Select web", exact: true }).click();
+  const bulkBar = page.getByRole("toolbar", { name: "Actions for the selected rows" });
+  const bulkButtons = bulkBar.getByRole("button", { name: /^(Start|Stop|Restart|Remove…)$/ });
+  const bulkOff = await bulkButtons.evaluateAll((bs) => bs.map((b) => b.disabled));
+  run.check(bulkOff.length === 4 && bulkOff.every(Boolean), `read-only, selected rows: every action disabled (${bulkOff.join(", ")})`);
+  run.check((await bulkBar.innerText()).includes("This agent is read-only"), "read-only, selected rows: the bar says why");
+  await run.shot(page, "07-read-only-bulk");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Actions for web" }).click();
   const items = await page.getByRole("menuitem").all();
   const enabledItems = [];

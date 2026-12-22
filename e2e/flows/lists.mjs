@@ -60,7 +60,7 @@ export default async function lists(run) {
   // sh as PID 1 ignores SIGTERM: Stop waits out Docker's 10 s timeout.
   run.docker("run", "-d", "-q", "--name", "slow", "alpine:3.22", "sh", "-c", "while true; do sleep 1; done");
   const slow = page.getByRole("row").filter({ hasText: "slow" }).first();
-  const slowState = async () => (await slow.getByRole("gridcell").first().innerText()).trim();
+  const slowState = async () => (await slow.locator("[data-column=state]").innerText()).trim();
   run.must(await until(async () => (await slowState()) === "Running", 20_000, 300), "containers: the slow container is listed as Running");
   await slow.getByRole("button", { name: "Actions for slow" }).click();
   await page.getByRole("menuitem", { name: "Stop", exact: true }).click();

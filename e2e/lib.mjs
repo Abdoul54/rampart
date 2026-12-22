@@ -230,6 +230,25 @@ export async function pick(page, trigger, option) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+/** Selecting rows and acting on them (the bulk and bulk-lists flows). */
+// Not a toast, which has the dialog role too.
+const bulkDialog = (page) => page.locator("[data-slot=dialog-content]");
+const bulkList = (page, heading) => bulkDialog(page).getByRole("list", { name: heading, exact: true });
+export const bulkHelpers = {
+  box: (page, name) => page.getByRole("checkbox", { name: `Select ${name}`, exact: true }),
+  /** Names of the rows selected now, sorted. */
+  selected: async (page) => (await page.locator("[role=row][aria-selected=true] [data-column=name]").allInnerTexts()).map((t) => t.trim()).sort(),
+  bar: (page) => page.getByRole("toolbar", { name: "Actions for the selected rows" }),
+  dialog: bulkDialog,
+  /** The rows under one heading of the open dialog ("Left alone"): "name reason", sorted. */
+  listed: async (page, heading) =>
+    (await bulkList(page, heading).count())
+      ? (await bulkList(page, heading).getByRole("listitem").allInnerTexts()).map((t) => t.trim().replace(/\s+/g, " ")).sort()
+      : [],
+  toast: (page, text) => page.locator("[data-slot=toast]").filter({ hasText: text }).last(),
+  same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+};
+
 export const bodyText = (page) => page.locator("body").innerText();
 
 // TOTP, as an authenticator app computes it (RFC 6238: SHA-1, 30 s, 6 digits).

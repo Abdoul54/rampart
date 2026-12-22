@@ -28,7 +28,7 @@ export default async function containers(run) {
   const admin = await run.setupAdmin();
   const envId = (await run.api(admin, "GET", "/environments")).body.environments[0].id;
   const env = `${base}/env/${envId}`;
-  const rowNames = (page) => page.locator("[role=row][aria-selected]").locator("[role=gridcell]:nth-child(2)").allInnerTexts();
+  const rowNames = (page) => page.locator("[role=row] [role=gridcell][data-column=name]").allInnerTexts();
   const toast = (page) => page.locator("[data-slot=toast-title]").last();
   const ok = (promise) => promise.then(() => true, () => false);
 

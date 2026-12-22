@@ -4,7 +4,8 @@
 // items don't overlap, and every control and row is at least 44px. On the
 // phone the sidebar is a sheet: the menu button opens it, focus stays inside,
 // Escape closes it and gives focus back, following a link closes it, and the
-// Activity island is a pill at the bottom of the screen. The critical chip in
+// Activity island is a pill at the bottom of the screen, under the bar of a
+// select mode. Lists are checked with rows selected too. The critical chip in
 // the header is clean. Needs a fresh stack (--token, --docker-host).
 import { sleep, until } from "../lib.mjs";
 
@@ -183,6 +184,8 @@ export default async function viewport(run) {
     ["notification-new", "/settings/notifications/new"],
   ];
 
+  const SELECTABLE = new Set(["containers", "images", "volumes", "networks", "posture", "users"]);
+
   const cookies = await admin.context().cookies();
   const open = async (width, height) => {
     const ctx = await run.browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
@@ -197,6 +200,10 @@ export default async function viewport(run) {
     [768, 1024],
   ]) {
     const page = await open(width, height);
+    // Some 40 page loads in a row, faster than anyone browses: over the API's 30
+    // sockets a minute the app would say it's reconnecting. Its presence socket
+    // isn't what this looks at, so it opens here without reaching the API.
+    await page.routeWebSocket(/\/ws\/presence$/, () => {});
     for (const [name, path] of pages) {
       await page.goto(`${base}${path}`);
       await page.locator("main header h1").first().waitFor({ timeout: 15_000 });
@@ -206,6 +213,17 @@ export default async function viewport(run) {
       const issues = await page.evaluate(audit, { touch: true });
       run.check(issues.length === 0, `${width}px ${name}: fits${issues.length ? `\n         ${issues.slice(0, 60).join("\n         ")}` : ""}`);
       await run.shot(page, `${width}-${name}`);
+      // With rows selected: the checkboxes, and the bar of actions over the list.
+      if (!SELECTABLE.has(name)) continue;
+      const select = page.getByRole("button", { name: "Select", exact: true });
+      if (await select.isVisible()) await select.tap();
+      await page.getByRole("grid").getByRole("checkbox").nth(1).tap();
+      await page.getByRole("toolbar", { name: "Actions for the selected rows" }).waitFor({ timeout: 5000 });
+      // The button just pressed springs back, and the bar fades in: measure them at rest.
+      await sleep(400);
+      const selecting = await page.evaluate(audit, { touch: true });
+      run.check(selecting.length === 0, `${width}px ${name}, selecting: fits${selecting.length ? `\n         ${selecting.slice(0, 60).join("\n         ")}` : ""}`);
+      await run.shot(page, `${width}-${name}-selecting`);
     }
     await page.context().close();
   }
@@ -266,6 +284,13 @@ export default async function viewport(run) {
   const pillBox = await pill.boundingBox();
   run.check(Boolean(pillBox && pillBox.y + pillBox.height <= 844 && pillBox.y > 700 && pillBox.height >= 44), `island: at the bottom of the screen, 44px (${JSON.stringify(pillBox)})`);
   await run.shot(phone, "390-island");
+  // The bar of a select mode sits above the pill, not under it.
+  await phone.getByRole("button", { name: "Select", exact: true }).tap();
+  const barBox = await phone.getByRole("toolbar", { name: "Actions for the selected rows" }).boundingBox();
+  const over = (await pill.isVisible()) ? await pill.boundingBox() : null;
+  run.check(Boolean(barBox && (!over || barBox.y + barBox.height <= over.y)), `island: the select mode's bar sits above it (${Math.round((barBox?.y ?? 0) + (barBox?.height ?? 0))} ≤ ${Math.round(over?.y ?? 0)})`);
+  await run.shot(phone, "390-island-selecting");
+  await phone.getByRole("toolbar", { name: "Actions for the selected rows" }).getByRole("button", { name: "Done" }).tap();
   await pill.click();
   const panel = phone.getByRole("region", { name: "Activity" });
   run.check(await until(() => panel.isVisible(), 3000, 100), "island: opens into its panel");
