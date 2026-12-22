@@ -20,6 +20,9 @@ export function useNarrow() {
   return useSyncExternalStore(subscribe, () => window.matchMedia(NARROW).matches, () => false);
 }
 
+/** The same, asked once in an event handler. */
+export const isNarrow = () => window.matchMedia(NARROW).matches;
+
 const TOUCH = "(max-width: 47.98rem), (pointer: coarse)";
 
 function subscribeTouch(onChange: () => void) {

@@ -25,6 +25,9 @@ import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { StripSkeleton } from "@/components/strip-skeleton";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useCan } from "@/lib/permissions";
+import { useSelection } from "@/lib/selection";
+import { SelectButton } from "@/components/bulk/bar";
+import { AcceptBar } from "./accept-bar";
 
 const ANY = "__any";
 const GROUPS = FINDING_SEVERITIES.map((s) => SEVERITY_LABEL[s]);
@@ -101,6 +104,9 @@ export function PostureView({ envId }: { envId: string }) {
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const canCreateStack = useCan("stacks:manage", envId);
+  const canAccept = useCan("posture:accept", envId);
+  const picked = useSelection();
+  const selection = canAccept ? picked : undefined;
   // "Review the posture" on the first-run checklist.
   useRecordPostureVisit();
   const filters = useMemo(() => parseFilters(new URLSearchParams(params)), [params]);
@@ -257,6 +263,7 @@ export function PostureView({ envId }: { envId: string }) {
             Clear filters
           </Button>
         )}
+        {selection && <SelectButton selection={selection} />}
         {data?.score && filters.stack && (
           <span className="ml-auto text-xs text-muted-foreground">
             Stack <span className="font-mono text-foreground">{filters.stack}</span> scores{" "}
@@ -276,6 +283,9 @@ export function PostureView({ envId }: { envId: string }) {
           data={findings}
           grid={GRID}
           getRowId={(f) => f.id}
+          selection={selection}
+          nameOf={(f) => `${f.ruleId} on ${f.subject}`}
+          bar={selection && <AcceptBar envId={envId} selection={selection} findings={findings} />}
           groupOf={groupOf}
           groups={GROUPS}
           onOpen={(f) => setParam("finding", f.id)}

@@ -4,28 +4,21 @@ import type { ContainerStatsLite, ContainerSummary } from "@rampart/shared";
 import { Input } from "@rampart/ui/components/input";
 import { Toggle } from "@rampart/ui/components/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
-import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
-import { cn } from "@rampart/ui/lib/utils";
-import {
-  createColumnHelper,
-  createSortedRowModel,
-  rowSortingFeature,
-  type SortingState,
-  sortFn_alphanumeric,
-  sortFn_basic,
-  tableFeatures,
-  useTable,
-} from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownIcon, ArrowUpIcon, BoxIcon, LayersIcon, SearchIcon } from "lucide-react";
+import { BoxIcon, LayersIcon, SearchIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ListKeys, SelectButton } from "@/components/bulk/bar";
+import { useBulk } from "@/components/bulk/provider";
 import { EmptyState } from "@/components/empty-state";
+import { isTypingTarget, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
+import { useSelection } from "@/lib/selection";
 import { containerStatsQuery, containersQuery, formatPorts, isRunning } from "@/lib/containers";
 import { formatBytes } from "@/lib/environments";
 import { ContainerActionsMenu, useContainerActions } from "./actions";
+import { ContainersBulkBar } from "./bulk-bar";
 import { ContainerStateLabel } from "./status";
 
 export const CONTAINER_FILTERS = ["all", "running", "stopped", "unhealthy"] as const;
@@ -49,16 +42,12 @@ type Row = ContainerSummary & { stats: ContainerStatsLite | undefined };
 
 /** The state as Docker last said it, or the action on its way ("Stopping…"). */
 function StateCell({ container }: { container: Row }) {
-  const transit = useContainerActions()?.transit(container.id) ?? null;
+  const single = useContainerActions()?.transit(container.id) ?? null;
+  const transit = useBulk().transit(container.id) ?? single;
   return <ContainerStateLabel state={container.state} health={container.health} transit={transit} />;
 }
 
-const features = tableFeatures({
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic },
-});
-const helper = createColumnHelper<typeof features, Row>();
+const helper = resourceColumns<Row>();
 
 const columns = helper.columns([
   helper.accessor("state", {
@@ -119,14 +108,15 @@ const columns = helper.columns([
 ]);
 
 /** Column widths (grid template), in column order. */
-const GRID = "grid-cols-[9.5rem_minmax(9rem,1.2fr)_minmax(9rem,1.4fr)_7rem_minmax(7rem,1fr)_8rem_4.5rem_5.5rem_2.5rem]";
+const GRID = "grid-cols-[9.5rem_minmax(8.5rem,1.2fr)_minmax(8.5rem,1.4fr)_minmax(6rem,7rem)_minmax(6rem,1fr)_7.5rem_4rem_5rem_2.5rem]";
 
 const emptyRows: Row[] = [];
 
-function isTypingTarget(target: EventTarget | null) {
-  const el = target as HTMLElement | null;
-  return Boolean(el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]"));
-}
+const NO_STACK = "No stack";
+const stackOf = (c: Row) => c.stack ?? NO_STACK;
+/** One section without a header: the list as it is. */
+const UNGROUPED = [""];
+const ungrouped = () => "";
 
 export function ContainerList({ envId, initial }: { envId: string; initial: ContainerSummary[] }) {
   const router = useRouter();
@@ -137,11 +127,11 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
   const [search, setSearch] = useState("");
   const canCreateStack = useCan("stacks:manage", envId);
   const [groupByStack, setGroupByStack] = useState(false);
-  const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }]);
-  const [cursor, setCursor] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
-  const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const stagger = useRowStagger();
+  // Offered to whoever may start or stop containers; on a read-only agent the bar says why it can't.
+  const canSelect = useCan("containers:operate", envId);
+  const picked = useSelection();
+  const selection = canSelect ? picked : undefined;
 
   const { data: containers } = useQuery({ ...containersQuery(envId), initialData: initial });
   const { data: stats } = useQuery(containerStatsQuery(envId));
@@ -160,30 +150,11 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
     return rows.length ? rows : emptyRows;
   }, [containers, stats, filter, search]);
 
-  const table = useTable({
-    features,
-    columns,
-    data,
-    getRowId: (row) => row.id,
-    state: { sorting },
-    onSortingChange: setSorting,
-  });
-  const sortedRows = table.getRowModel().rows;
-
-  // Optional grouping by compose project, preserving the sort inside each group.
-  const sections = useMemo(() => {
-    if (!groupByStack) return [{ stack: null as string | null, rows: sortedRows }];
-    const groups = new Map<string, typeof sortedRows>();
-    for (const row of sortedRows) {
-      const key = row.original.stack ?? "";
-      groups.set(key, [...(groups.get(key) ?? []), row]);
-    }
-    return [...groups.entries()]
-      .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
-      .map(([stack, rows]) => ({ stack: stack || "No stack", rows }));
-  }, [groupByStack, sortedRows]);
-  const flat = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
-  const active = Math.min(cursor, Math.max(flat.length - 1, 0));
+  // Optional grouping by compose project, the containers of none last.
+  const groups = useMemo(
+    () => (groupByStack ? [...new Set(data.map(stackOf))].sort((a, b) => (a === NO_STACK ? 1 : b === NO_STACK ? -1 : a.localeCompare(b))) : UNGROUPED),
+    [groupByStack, data],
+  );
 
   function setFilter(next: ContainerFilter) {
     const params = new URLSearchParams(searchParams);
@@ -193,47 +164,26 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
-  const open = (id: string) => router.push(`/env/${envId}/containers/${id}`);
-
-  // j/k move, Enter opens, "/" focuses search, Esc clears it.
+  // "/" focuses the search, Esc clears it. The table has the rest (j/k, Enter, x).
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setSearch("");
         searchRef.current?.blur();
-        return;
-      }
-      if (isTypingTarget(event.target)) return;
-      if (event.key === "/") {
+      } else if (event.key === "/" && !isTypingTarget(event.target)) {
         event.preventDefault();
         searchRef.current?.focus();
-      } else if (event.key === "j" || event.key === "ArrowDown") {
-        event.preventDefault();
-        setCursor((c) => Math.min(c + 1, flat.length - 1));
-      } else if (event.key === "k" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setCursor((c) => Math.max(c - 1, 0));
-      } else if (event.key === "Enter" && flat[active]) {
-        event.preventDefault();
-        open(flat[active].id);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
-  useEffect(() => {
-    rowRefs.current[active]?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  let index = -1;
   return (
     <>
       <PageHeader title="Containers">
-        <span className="max-md:hidden text-xs text-muted-foreground">
-          <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
-        </span>
+        <ListKeys selectable={canSelect} />
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
@@ -256,10 +206,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
           <Input
             ref={searchRef}
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setCursor(0);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name or image  /"
             aria-label="Search containers"
             className="h-7 pl-8 text-xs"
@@ -269,75 +216,25 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
           <LayersIcon />
           Group by stack
         </Toggle>
+        {selection && <SelectButton selection={selection} />}
       </div>
 
-      <div className="flex-1 overflow-auto" role="grid" aria-label="Containers" aria-rowcount={flat.length}>
-        {/* As wide as the columns need: on a narrow screen the list scrolls sideways in its box. */}
-        <div className="min-w-fit">
-        <div role="row" className={cn("sticky top-0 z-10 grid h-8 touch:h-11 items-center gap-3 border-b border-border material-bar px-4 text-xs text-muted-foreground", GRID)}>
-          {table.getHeaderGroups()[0]?.headers.map((header) => {
-            const sortable = header.column.getCanSort();
-            const dir = header.column.getIsSorted();
-            return (
-              <div key={header.id} role="columnheader" aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : undefined}>
-                {sortable ? (
-                  <button type="button" onClick={header.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-foreground">
-                    <table.FlexRender header={header} />
-                    {dir === "asc" && <ArrowUpIcon className="size-3" />}
-                    {dir === "desc" && <ArrowDownIcon className="size-3" />}
-                  </button>
-                ) : (
-                  <table.FlexRender header={header} />
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {sections.map((section) => (
-          <div key={section.stack ?? "all"} role="rowgroup">
-            {section.stack !== null && (
-              <div className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
-                {section.stack}
-                <span className="tabular-nums">{section.rows.length}</span>
-              </div>
-            )}
-            {section.rows.map((row) => {
-              index += 1;
-              const i = index;
-              const enter = stagger(i);
-              return (
-                <div
-                  key={row.id}
-                  style={enter.style}
-                  ref={(el) => {
-                    rowRefs.current[i] = el;
-                  }}
-                  role="row"
-                  aria-selected={i === active}
-                  tabIndex={-1}
-                  onClick={() => open(row.original.id)}
-                  onMouseMove={() => i !== active && setCursor(i)}
-                  className={cn(
-                    "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
-                    GRID,
-                    enter.className,
-                    i === active ? "bg-primary-subtle" : "hover:bg-group-header/60",
-                  )}
-                >
-                  {row.getAllCells().map((cell) => (
-                    <div key={cell.id} role="gridcell" className="flex min-w-0 items-center">
-                      <table.FlexRender cell={cell} />
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-        </div>
-        {flat.length === 0 &&
-          (containers.length === 0 ? (
+      <ResourceTable
+        label="Containers"
+        columns={columns}
+        data={data}
+        grid={GRID}
+        getRowId={(c) => c.id}
+        groupOf={groupByStack ? stackOf : ungrouped}
+        groups={groups}
+        onOpen={(c) => router.push(`/env/${envId}/containers/${c.id}`)}
+        initialSorting={[{ id: "name", desc: false }]}
+        resetKey={search}
+        selection={selection}
+        nameOf={(c) => c.name}
+        bar={selection && <ContainersBulkBar envId={envId} selection={selection} rows={data} />}
+        empty={
+          containers.length === 0 ? (
             <EmptyState
               icon={<BoxIcon />}
               title="No containers yet"
@@ -356,8 +253,9 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
                 },
               }}
             />
-          ))}
-      </div>
+          )
+        }
+      />
     </>
   );
 }

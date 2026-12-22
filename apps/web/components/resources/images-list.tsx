@@ -11,9 +11,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { ReadOnlyAgentNote } from "@/components/agents/read-only-note";
-import { useHostChange } from "@/lib/permissions";
+import { ListKeys, SelectButton } from "@/components/bulk/bar";
+import { useCan, useHostChange } from "@/lib/permissions";
+import { useSelection } from "@/lib/selection";
 import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
 import { PruneDialog } from "./prune-dialog";
+import { IMAGES, RemoveBar } from "./remove-bar";
 import { PullDialog } from "./pull-dialog";
 import { isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
@@ -84,6 +87,10 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
   const params = useSearchParams();
   const canPull = useHostChange("images:pull", envId).allowed;
   const canManage = useHostChange("resources:manage", envId).allowed;
+  // Offered to whoever may remove; on a read-only agent the bar says why it can't.
+  const canSelect = useCan("resources:manage", envId);
+  const picked = useSelection();
+  const selection = canSelect ? picked : undefined;
   const { data: images } = useQuery({ ...imagesQuery(envId), initialData: initial });
   const { data: pulls = [] } = useQuery({ ...pullsQuery(envId), enabled: canPull });
   const [search, setSearch] = useState("");
@@ -211,9 +218,8 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
             className="h-7 pl-8 text-xs"
           />
         </div>
-        <span className="max-md:hidden ml-auto text-xs text-muted-foreground">
-          <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
-        </span>
+        {selection && <SelectButton selection={selection} />}
+        <ListKeys selectable={selection !== undefined} className="ml-auto" />
       </div>
 
       <ResourceTable
@@ -222,6 +228,9 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         data={data}
         grid={GRID}
         getRowId={(i) => i.id}
+        selection={selection}
+        nameOf={(i) => imageDisplayName(i)}
+        bar={selection && <RemoveBar envId={envId} of={IMAGES} selection={selection} rows={data} />}
         groupOf={groupOf}
         groups={GROUPS}
         onOpen={(i) => router.push(`/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`)}

@@ -9,18 +9,20 @@ import { UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SelectButton } from "@/components/bulk/bar";
+import { EmptyState } from "@/components/empty-state";
+import { ResourceTable, resourceColumns } from "@/components/resources/resource-table";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { dashboardKeys } from "@/lib/dashboard";
 import { useCan } from "@/lib/permissions";
+import { useSelection } from "@/lib/selection";
 import { REQUIRE_2FA_LABEL, STATUS_LABEL, settingsQuery, userApi, userKeys, usersQuery } from "@/lib/users";
+import { DisableBar } from "./disable-bar";
 import { InviteDialog } from "./invite-dialog";
 
-const GROUPS: { title: string; statuses: UserStatus[] }[] = [
-  { title: "Invited", statuses: ["invited", "invite_expired"] },
-  { title: "Active", statuses: ["active"] },
-  { title: "Disabled", statuses: ["disabled"] },
-];
+const GROUPS = ["Invited", "Active", "Disabled"] as const;
+const groupOf = (u: UserSummary) => (u.status === "active" ? "Active" : u.status === "disabled" ? "Disabled" : "Invited");
 
 export function StatusLabel({ status }: { status: UserStatus }) {
   const tone = status === "active" ? "bg-status-running" : status === "invited" ? "bg-status-restarting" : "bg-status-exited";
@@ -31,6 +33,58 @@ export function StatusLabel({ status }: { status: UserStatus }) {
     </span>
   );
 }
+
+const col = resourceColumns<UserSummary>();
+const columns = col.columns([
+  col.accessor("name", {
+    header: "Name",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      // A link of its own: Tab reaches it, and it opens in a new tab like any other.
+      <Link
+        href={`/settings/users/${info.row.original.id}`}
+        onClick={(e) => e.stopPropagation()}
+        className="truncate rounded-sm text-foreground underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        {info.getValue()}
+      </Link>
+    ),
+  }),
+  col.accessor("email", {
+    header: "Email",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor((u) => grantsSummary(u.grants), {
+    id: "roles",
+    header: "Roles",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="truncate text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor((u) => (u.twoFactorEnabled ? "2FA on" : "No 2FA"), {
+    id: "twoFactor",
+    header: "2FA",
+    sortFn: "alphanumeric",
+    cell: (info) => <span className="text-xs text-muted-foreground">{info.getValue()}</span>,
+  }),
+  col.accessor((u) => u.lastActiveAt ?? "", {
+    id: "lastActive",
+    header: "Last active",
+    sortFn: "alphanumeric",
+    cell: (info) => (
+      <span className="text-xs text-muted-foreground">
+        <RelativeTime iso={info.row.original.lastActiveAt} fallback="Never active" />
+      </span>
+    ),
+  }),
+  col.accessor("status", {
+    header: "Status",
+    sortFn: "alphanumeric",
+    cell: (info) => <StatusLabel status={info.getValue()} />,
+  }),
+]);
+
+const GRID = "grid-cols-[minmax(9rem,1fr)_minmax(12rem,1.3fr)_minmax(10rem,1.5fr)_4.5rem_7rem_7.5rem]";
 
 const REQUIRE_2FA_ITEMS = REQUIRE_2FA.map((value) => ({ value, label: REQUIRE_2FA_LABEL[value] }));
 /** What the change means for people, said once it's saved. */
@@ -86,6 +140,8 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
   const canManage = useCan("users:manage");
   const { data: users } = useQuery({ ...usersQuery(), initialData: initial });
   const [inviting, setInviting] = useState(false);
+  const picked = useSelection();
+  const selection = canManage ? picked : undefined;
 
   // ?invite=1 (⌘K "Invite user", the checklist): open the dialog once.
   useEffect(() => {
@@ -119,38 +175,26 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
           </Button>
         )}
       </PageHeader>
-      <div className="flex-1 overflow-y-auto">
-        {GROUPS.map((group) => {
-          const rows = users.filter((u) => group.statuses.includes(u.status));
-          if (!rows.length) return null;
-          return (
-            <section key={group.title} aria-label={group.title}>
-              <h2 className="flex h-8 items-center gap-2 bg-group-header px-4 text-xs font-medium text-muted-foreground">
-                {group.title}
-                <span className="font-normal">{rows.length}</span>
-              </h2>
-              <ul>
-                {rows.map((u) => (
-                  <li key={u.id} className="border-b border-border">
-                    <Link href={`/settings/users/${u.id}`} className="flex h-10 touch:h-11 items-center gap-4 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none">
-                      <span className="w-40 shrink-0 truncate text-foreground">{u.name}</span>
-                      <span className="w-56 shrink-0 truncate text-xs text-muted-foreground">{u.email}</span>
-                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{grantsSummary(u.grants)}</span>
-                      <span className="w-20 shrink-0 text-xs text-muted-foreground">{u.twoFactorEnabled ? "2FA on" : "No 2FA"}</span>
-                      <span className="w-28 shrink-0 text-xs text-muted-foreground">
-                        <RelativeTime iso={u.lastActiveAt} fallback="Never active" />
-                      </span>
-                      <span className="w-28 shrink-0">
-                        <StatusLabel status={u.status} />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      {selection && (
+        <div className="flex items-center border-b border-border px-4 py-2 md:hidden">
+          <SelectButton selection={selection} />
+        </div>
+      )}
+      <ResourceTable
+        label="Users"
+        columns={columns}
+        data={users}
+        grid={GRID}
+        getRowId={(u) => u.id}
+        groupOf={groupOf}
+        groups={GROUPS}
+        onOpen={(u) => router.push(`/settings/users/${u.id}`)}
+        initialSorting={[{ id: "name", desc: false }]}
+        selection={selection}
+        nameOf={(u) => u.email}
+        bar={selection && <DisableBar selection={selection} users={users} />}
+        empty={<EmptyState title="No users" description="People who can log in to Rampart show up here, with their roles." action={canManage ? { label: "Invite someone", onClick: () => setInviting(true) } : undefined} />}
+      />
       <InviteDialog open={inviting} onOpenChange={setInviting} onInvited={() => void queryClient.invalidateQueries({ queryKey: userKeys.all })} />
     </>
   );

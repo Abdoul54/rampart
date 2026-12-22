@@ -5,6 +5,7 @@ import { Toaster } from "@rampart/ui/components/toast";
 import { TooltipProvider } from "@rampart/ui/components/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { BulkProvider } from "@/components/bulk/provider";
 import { CommandPalette } from "@/components/command-palette";
 import { ContainerActionsProvider } from "@/components/containers/actions";
 import { MeProvider } from "@/lib/permissions";
@@ -32,10 +33,12 @@ export function Providers({ me, environments = null, children }: { me: Me; envir
     <QueryClientProvider client={client}>
       <MeProvider me={me} environments={environments}>
         <TooltipProvider delay={300}>
-          <ContainerActionsProvider>
-            {children}
-            <CommandPalette />
-          </ContainerActionsProvider>
+          <BulkProvider>
+            <ContainerActionsProvider>
+              {children}
+              <CommandPalette />
+            </ContainerActionsProvider>
+          </BulkProvider>
           <Toaster />
         </TooltipProvider>
       </MeProvider>
