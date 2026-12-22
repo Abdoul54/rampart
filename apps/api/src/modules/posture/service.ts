@@ -15,6 +15,8 @@ import {
 import type {
   AcceptFindingInput,
   Actor,
+  BulkAcceptFindingsInput,
+  BulkResult,
   Finding,
   FindingDetail,
   FindingSeverity,
@@ -27,6 +29,7 @@ import type {
 import { z } from "zod";
 import { mapDockerError } from "../../lib/docker-call.ts";
 import { errors } from "../../lib/errors.ts";
+import { type BulkActor, bulkNow } from "../bulk/items.ts";
 import type { DockerClients } from "../environments/docker.ts";
 import { withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
@@ -283,6 +286,47 @@ export class PostureService {
         .run();
     });
     return { finding: this.finding(envId, id), row, until };
+  }
+
+  /**
+   * Accept several open findings with one reason and expiry, each with its own
+   * history and audit row. One that is already accepted keeps its acceptance.
+   */
+  acceptMany(envId: string, input: BulkAcceptFindingsInput, actor: BulkActor, bulk: string): BulkResult {
+    this.#environments.require(envId);
+    const rows = new Map(
+      this.#db
+        .select()
+        .from(schema.findings)
+        .where(and(eq(schema.findings.environmentId, envId), inArray(schema.findings.id, input.ids)))
+        .all()
+        .map((r) => [r.id, r]),
+    );
+    const { reason, days } = input;
+    return bulkNow(input.ids, {
+      db: this.#db,
+      bulk,
+      action: "posture.accept",
+      targetType: "finding",
+      envId,
+      actor,
+      now: this.#now,
+      itemOf: (id) => {
+        const row = rows.get(id);
+        return { id, name: row ? `${row.ruleId} ${row.targetRef}` : id };
+      },
+      metadata: (id) => {
+        const row = rows.get(id);
+        return { days, reason, ...(row ? { ruleId: row.ruleId, subject: row.targetRef, severity: row.severity, from: row.status } : {}) };
+      },
+      each: (id) => {
+        const row = rows.get(id);
+        if (!row) return { skip: "No longer there", code: 404, metadata: {} };
+        if (row.status !== "open") return { skip: `Already ${row.status}`, metadata: {} };
+        const { until } = this.accept(envId, id, { reason, days }, actor);
+        return { metadata: { acceptedUntil: until.toISOString() } };
+      },
+    });
   }
 
   /**

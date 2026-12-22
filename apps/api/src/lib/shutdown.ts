@@ -14,7 +14,7 @@ export interface ShutdownDeps {
   sockets: Pick<SocketRegistry, "closeAll">;
   /** Aborts running scans (their rows go back to "queued") and kills Trivy. */
   scanner: { stop(): Promise<void> };
-  /** Compose and pull jobs: aborted, then given time to record their outcome. */
+  /** Compose, pull and bulk jobs: aborted, then given time to record their outcome. */
   jobs: { abortAll(): void; settle(ms: number): Promise<unknown> }[];
   ui?: Pick<ChildSupervisor, "stop"> | null;
   db: Db;

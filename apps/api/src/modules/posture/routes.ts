@@ -1,4 +1,5 @@
-import { acceptFindingSchema, findingsQuerySchema, revokeAcceptanceSchema } from "@rampart/shared";
+import { randomUUID } from "node:crypto";
+import { acceptFindingSchema, bulkAcceptFindingsSchema, findingsQuerySchema, revokeAcceptanceSchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";
@@ -36,6 +37,23 @@ export function postureRoutes(deps: PostureRouteDeps) {
       c.header("Cache-Control", "no-store");
       return c.json({ finding: posture.finding(envId, id) });
     })
+    .post(
+      "/findings/bulk-accept",
+      auditAction("posture.bulk_accept"),
+      requirePermission("posture:accept", ENV),
+      validate("param", envParams),
+      validate("json", bulkAcceptFindingsSchema),
+      (c) => {
+        const { envId } = c.req.valid("param");
+        const input = c.req.valid("json");
+        const bulk = randomUUID();
+        annotateAudit(c, { targetType: "environment", targetRef: envId, envId, metadata: { bulk, days: input.days, reason: input.reason, total: input.ids.length } });
+        const user = c.get("user");
+        const result = posture.acceptMany(envId, input, { id: user?.id ?? "", name: user?.name ?? null, ip: c.get("clientIp") }, bulk);
+        annotateAudit(c, { metadata: result.counts });
+        return c.json({ result });
+      },
+    )
     .post(
       "/findings/:id/accept",
       auditAction("posture.accept"),

@@ -692,3 +692,66 @@ describe("pacing on agent hosts", () => {
     expect(rec.maxOpen()).toBe(8);
   });
 });
+
+describe("accepting several findings at once", () => {
+  const reason = "Internal batch host, no inbound traffic";
+
+  it("takes one reason and expiry for all, with a result and an audit row for each", async () => {
+    const { h, a, engine, evaluate, find, req } = await setup();
+    engine.add({ name: "one", ...HARDENED, privileged: true });
+    engine.add({ name: "two", ...HARDENED, privileged: true });
+    await evaluate();
+    const [one, two] = [await find("RP-C001", "one"), await find("RP-C001", "two")];
+    const res = await req("admin", "/findings/bulk-accept", { json: { ids: [one?.id, two?.id], reason, days: 30 } });
+    expect(res.status).toBe(200);
+    const { result } = await json(res);
+    expect(result.counts).toEqual({ done: 2, skipped: 0, failed: 0 });
+    expect(result.results).toEqual([
+      { id: one?.id, name: "RP-C001 one", status: "done", reason: null },
+      { id: two?.id, name: "RP-C001 two", status: "done", reason: null },
+    ]);
+    const until = new Date(h.clock.now + 30 * DAY).toISOString();
+    for (const subject of ["one", "two"]) expect(await find("RP-C001", subject)).toMatchObject({ status: "accepted", reason, acceptedUntil: until });
+
+    const rows = h.auditRows().filter((r) => r.action.startsWith("posture.accept") || r.action === "posture.bulk_accept");
+    expect(rows.map((r) => [r.action, r.outcome])).toEqual([["posture.accept", "success"], ["posture.accept", "success"], ["posture.bulk_accept", "success"]]);
+    expect(rows[0]).toMatchObject({ targetType: "finding", targetRef: one?.id, envId: a.id, userId: rows[2]?.userId, ip: rows[2]?.ip });
+    expect(rows[0]?.metadata).toMatchObject({ ruleId: "RP-C001", subject: "one", severity: "critical", from: "open", days: 30, reason, acceptedUntil: until });
+    expect(rows[2]?.metadata).toMatchObject({ bulk: rows[0]?.metadata.bulk, days: 30, reason, total: 2, done: 2, skipped: 0, failed: 0 });
+  });
+
+  it("leaves accepted, fixed and unknown findings alone and says so", async () => {
+    const { h, b, engine, evaluate, find, req } = await setup();
+    for (const name of ["kept", "gone", "open"]) engine.add({ name, ...HARDENED, privileged: true });
+    await evaluate();
+    const [kept, gone, open] = [await find("RP-C001", "kept"), await find("RP-C001", "gone"), await find("RP-C001", "open")];
+    expect((await req("admin", `/findings/${kept?.id}/accept`, { json: { reason: "Reviewed by the platform team", days: 365 } })).status).toBe(200);
+    h.db.update(schema.findings).set({ status: "fixed" }).where(eq(schema.findings.id, gone?.id)).run();
+    const unknown = "11111111-1111-4111-8111-111111111111";
+    // A finding of another environment is as unknown as one that doesn't exist.
+    h.db.insert(schema.findings).values({ ...(h.db.select().from(schema.findings).where(eq(schema.findings.id, open?.id)).get() as typeof schema.findings.$inferSelect), id: "22222222-2222-4222-8222-222222222222", environmentId: b.id }).run();
+    const { result } = await json(await req("admin", "/findings/bulk-accept", { json: { ids: [kept?.id, gone?.id, open?.id, unknown, "22222222-2222-4222-8222-222222222222"], reason, days: 30 } }));
+    expect(result.results.map((r: any) => [r.status, r.reason])).toEqual([
+      ["skipped", "Already accepted"],
+      ["skipped", "Already fixed"],
+      ["done", null],
+      ["skipped", "No longer there"],
+      ["skipped", "No longer there"],
+    ]);
+    // The earlier acceptance keeps its own reason and expiry.
+    expect(await find("RP-C001", "kept")).toMatchObject({ reason: "Reviewed by the platform team" });
+    expect(h.auditRows().filter((r) => r.action === "posture.accept" && r.metadata.skipped).map((r) => r.outcome)).toEqual(["error", "error", "error", "error"]);
+  });
+
+  it("needs posture:accept there, a reason, and 1 to 500 findings", async () => {
+    const { engine, evaluate, find, req } = await setup();
+    engine.add({ name: "one", ...HARDENED, privileged: true });
+    await evaluate();
+    const id = (await find("RP-C001", "one"))?.id;
+    for (const who of ["op", "viewer", "bAdmin"]) expect((await req(who, "/findings/bulk-accept", { json: { ids: [id], reason } })).status, who).toBe(403);
+    expect((await req("admin", "/findings/bulk-accept", { json: { ids: [id], reason: "because" } })).status).toBe(400);
+    expect((await req("admin", "/findings/bulk-accept", { json: { ids: [], reason } })).status).toBe(400);
+    expect((await req("admin", "/findings/bulk-accept", { json: { ids: Array.from({ length: 501 }, () => crypto.randomUUID()), reason } })).status).toBe(400);
+    expect((await find("RP-C001", "one"))?.status).toBe("open");
+  });
+});
