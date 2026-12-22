@@ -41,9 +41,32 @@ key() { # the output/env name: rampart, proxy, agent
 # (through a file: $() would strip a trailing newline and change the hash).
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-remote_digest() {
-  skopeo inspect --raw "docker://$1" > "$TMP/manifest" || fail "can't read $1"
+read_digest() { # non-zero (skopeo's error in $TMP/inspect.err) if unreadable
+  skopeo inspect --raw "docker://$1" > "$TMP/manifest" 2> "$TMP/inspect.err" || return 1
   echo "sha256:$(sha256sum < "$TMP/manifest" | cut -d' ' -f1)"
+}
+remote_digest() {
+  read_digest "$1" || { cat "$TMP/inspect.err" >&2; fail "can't read $1"; }
+}
+
+# The digest a tag we just wrote resolves to. Docker Hub can serve the previous
+# manifest (or none) for a few seconds after a write (0.6.1: the 0.6 tag read
+# wrong ~1 s after the copy, right minutes later), so a read that doesn't match
+# yet is retried for ~30 s; the last try is a plain remote_digest, and the caller
+# still fails on a mismatch. Only after our own writes: a tag that existed before
+# is read once, so a different digest there is refused straight away (immutable).
+SETTLE_TRIES=10 SETTLE_DELAY=3
+settled_digest() { # <reference> <expected digest>
+  local have i
+  for (( i = 1; i < SETTLE_TRIES; i++ )); do
+    if have=$(read_digest "$1") && [ "$have" = "$2" ]; then
+      echo "$have"
+      return
+    fi
+    log "$1: serves ${have:-nothing readable} yet, not $2; reading again in ${SETTLE_DELAY}s" >&2
+    sleep "$SETTLE_DELAY"
+  done
+  remote_digest "$1"
 }
 
 # Tags of a repository. A missing GHCR package is "no tags" for a first release
@@ -133,7 +156,7 @@ cmd_push() {
       log "$reg/$img:$primary → $have"
     done
     for reg in "${REGS[@]}"; do
-      have=$(remote_digest "$reg/$img:$primary")
+      have=$(settled_digest "$reg/$img:$primary" "$want")
       [ "$have" = "$want" ] || fail "$reg/$img:$primary resolves to $have, expected $want"
     done
     log "$img: every registry serves $want"
@@ -164,12 +187,13 @@ cmd_push() {
 
 cmd_move_minor() {
   : "${MINOR:?}" "${PRIMARY:?}"
-  local reg img want
+  local reg img want have
   for img in "${IMAGES[@]}"; do
     want=$(expected "$img")
     for reg in "${REGS[@]}"; do
       skopeo copy --all --preserve-digests "docker://$reg/$img@$want" "docker://$reg/$img:$MINOR"
-      [ "$(remote_digest "$reg/$img:$MINOR")" = "$want" ] || fail "$reg/$img:$MINOR doesn't resolve to $want"
+      have=$(settled_digest "$reg/$img:$MINOR" "$want")
+      [ "$have" = "$want" ] || fail "$reg/$img:$MINOR doesn't resolve to $want"
       log "$reg/$img:$MINOR → $want ($PRIMARY)"
     done
   done
