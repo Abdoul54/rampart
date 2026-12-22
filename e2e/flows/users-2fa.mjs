@@ -1,5 +1,7 @@
-// Users and 2FA: the admin's 2FA grace banner and enrolment (QR, manual key, backup
-// codes), sign-in with a code and with a backup code (once), ⌘K "Invite user", an
+// Users and 2FA: optional and recommended on a fresh install (checklist step, account
+// note, each dismissed for good), then required for admins: the grace banner and
+// enrolment (QR, manual key, backup codes), required for everyone, the one-time note
+// after an upgrade, sign-in with a code and with a backup code (once), ⌘K "Invite user", an
 // operator accepting the link and seeing only their environment, a live demotion
 // while streaming logs (no reload), revoking sessions, last-admin protection,
 // disabling a user (generic sign-in error, links revoked), and a second admin
@@ -34,15 +36,51 @@ export default async function users2fa(run) {
   const audit = () => run.audit(admin);
   const envId = (await api(admin, "GET", "/environments")).body.environments[0].id;
 
-  // ===== The admin: 2FA required, 72 h grace, a banner ---------------------------
+  const onboarding = async (page) => (await api(page, "GET", "/me/onboarding")).body.onboarding.steps;
+  const BANNER = /Two-factor authentication is required for your account/;
+  const UPGRADE_NOTE = /Requiring two-factor authentication is now optional/;
+  const RECOMMENDED = /someone who gets your password still can't log in/;
+  /** Users → Require 2FA, as an admin does it. */
+  const require2fa = async (option) => {
+    await admin.goto(`${base}/settings/users`);
+    await admin.waitForLoadState("networkidle");
+    await pick(admin, "Require 2FA", option);
+    return until(async () => new RegExp(`Require 2FA: ${option}`, "i").test(await bodyText(admin)), 5000);
+  };
+
+  // ===== A fresh install: 2FA is optional, recommended twice, each until dismissed -----
   let m = await me(admin);
-  run.check(m.twoFactor.required && !m.twoFactor.enabled && Boolean(m.twoFactor.enrolBy), "fresh install: 2FA required for the admin, with a grace period");
+  run.check(!m.twoFactor.required && !m.twoFactor.enabled && m.twoFactor.enrolBy === null, "fresh install: 2FA not required, no grace period");
+  let text = await bodyText(admin);
+  run.check(!BANNER.test(text) && !UPGRADE_NOTE.test(text), "no 2FA banner, no upgrade note");
+  run.check(/Turn on two-factor/.test(text), 'checklist: "Turn on two-factor" shown');
+  const inviteStep = (await onboarding(admin)).find((s) => s.id === "invite");
+  run.check(inviteStep && !inviteStep.done, 'checklist: "Invite a teammate" present, not done');
+  await run.shot(admin, "01-fresh-checklist");
+  await admin.getByRole("button", { name: "Skip: Turn on two-factor" }).click();
+  run.check(await until(async () => !/Turn on two-factor/.test(await bodyText(admin)), 5000), "skipping that step removes it");
+  await admin.reload();
+  await admin.getByText("Getting started").waitFor();
+  run.check(!(await onboarding(admin)).some((s) => s.id === "two_factor") && !/Turn on two-factor/.test(await bodyText(admin)), "it stays gone after a reload; the rest of the checklist stays");
+
+  await admin.goto(`${base}/settings/account`);
+  run.check(await until(async () => RECOMMENDED.test(await bodyText(admin)), 8000), "account page: 2FA recommended");
+  await run.shot(admin, "02-account-recommended");
+  await admin.getByRole("button", { name: "Dismiss the two-factor recommendation" }).click();
+  run.check(await until(async () => !RECOMMENDED.test(await bodyText(admin)), 5000), "dismissing the note removes it");
+  await admin.reload();
+  await admin.getByRole("button", { name: "Set up two-factor authentication" }).waitFor();
+  run.check(!RECOMMENDED.test(await bodyText(admin)), "it stays gone after a reload; setting 2FA up is still offered");
+
+  // ===== Required for admins: 72 h grace, a banner -----------------------------------
+  run.check(await require2fa("Admins only"), "Users: 2FA required for admins");
+  await run.shot(admin, "03-require-2fa");
+  m = await me(admin);
+  run.check(m.twoFactor.required && Boolean(m.twoFactor.enrolBy), "required for the admin, with a grace period");
   const hoursLeft = (Date.parse(m.twoFactor.enrolBy) - Date.now()) / 3_600_000;
   run.check(hoursLeft > 71.5 && hoursLeft <= 72, `grace period is 72 h (${hoursLeft.toFixed(2)} h left)`);
-  run.check(/Two-factor authentication is required for admins/.test(await bodyText(admin)), "grace banner shown");
-  const inviteStep = (await api(admin, "GET", "/me/onboarding")).body.onboarding.steps.find((s) => s.id === "invite");
-  run.check(inviteStep && !inviteStep.done, 'checklist: "Invite a teammate" present, not done');
-  await run.shot(admin, "01-grace-banner");
+  run.check(await until(async () => BANNER.test(await bodyText(admin)), 5000), "grace banner shown without a reload");
+  await run.shot(admin, "04-grace-banner");
 
   // A second admin, for the past-grace check at the end.
   await run.addUser(admin, { ...BEA, grants: [{ role: "admin", environmentId: null }] });
@@ -58,7 +96,7 @@ export default async function users2fa(run) {
   run.must(/^[A-Z2-7]{32,}$/.test(adminKey), `manual key shown (${adminKey.length} chars)`);
   run.check(await admin.locator("svg[role=img], img[alt*='QR' i], svg[aria-label*='QR' i]").first().isVisible().catch(() => false), "QR code rendered");
   run.check(!(await admin.evaluate(() => performance.getEntriesByType("resource").some((r) => !r.name.startsWith(location.origin) && !r.name.startsWith("ws")))), "no third-party requests on the enrol page");
-  await run.shot(admin, "02-enrol-scan");
+  await run.shot(admin, "05-enrol-scan");
   await admin.fill("#tfa-code", "000000");
   await admin.getByRole("button", { name: "Verify and turn on" }).click();
   run.check(await until(async () => (await admin.locator("[data-slot=alert]").count()) > 0, 5000), "a wrong code is refused");
@@ -68,7 +106,7 @@ export default async function users2fa(run) {
   await codes.waitFor();
   const backupCodes = (await codes.locator("li").allInnerTexts()).map((s) => s.trim());
   run.check(backupCodes.length === 10, `10 backup codes shown once (${backupCodes.length})`);
-  await run.shot(admin, "03-backup-codes");
+  await run.shot(admin, "06-backup-codes");
   await admin.getByRole("button", { name: "I've saved them" }).click();
   // Turning 2FA on swaps the session for a new one. The page's presence socket
   // still holds the old one until the API's next socket check (every 30 s): it
@@ -84,7 +122,8 @@ export default async function users2fa(run) {
     run.check(backupCodes.every((c) => !stored.includes(c)) && stored.every((c) => c.startsWith("hmac1:")), "backup codes stored as hashes only");
   }
   await admin.reload();
-  run.check(!/Two-factor authentication is required for admins/.test(await bodyText(admin)), "banner gone after enrolment");
+  await admin.waitForLoadState("networkidle");
+  run.check(!BANNER.test(await bodyText(admin)), "banner gone after enrolment");
 
   // ---- Sign in again: password, then a code; a backup code works once
   await freshTotpWindow();
@@ -93,7 +132,7 @@ export default async function users2fa(run) {
   const bk = await run.page("admin-backup");
   await signInPasswordOnly(bk, ADMIN.email);
   await bk.waitForURL(/\/login\/two-factor/);
-  await run.shot(bk, "04-two-factor-login");
+  await run.shot(bk, "07-two-factor-login");
   await bk.getByRole("button", { name: /backup code/i }).click();
   await bk.fill("#code", backupCodes[0]);
   await bk.getByRole("button", { name: "Verify" }).click();
@@ -126,7 +165,7 @@ export default async function users2fa(run) {
   await admin.fill("#invite-email", OLIVE.email);
   await pick(admin, "Grant 1 role", "Operator");
   await pick(admin, "Grant 1 scope", "local");
-  await run.shot(admin, "05-invite-dialog");
+  await run.shot(admin, "08-invite-dialog");
   await admin.getByRole("button", { name: "Create invite link" }).click();
   const linkInput = admin.getByRole("textbox", { name: "One-time link" });
   await linkInput.waitFor();
@@ -135,7 +174,7 @@ export default async function users2fa(run) {
   const token = inviteUrl.split("#")[1];
   if (db) run.check(!JSON.stringify(db.prepare("select * from user_links").all()).includes(token), "the invite token isn't stored (hash only)");
   run.check(!JSON.stringify(await audit()).includes(token), "the invite token isn't in the audit log");
-  await run.shot(admin, "06-invite-link");
+  await run.shot(admin, "09-invite-link");
   await admin.getByRole("button", { name: "Done" }).click();
   run.check(/Invited[\s\S]*Olive Operator[\s\S]*olive@example\.test/.test(await bodyText(admin)), "users list: Olive under Invited");
   run.check((await api(admin, "GET", "/me/onboarding")).body.onboarding.steps.find((s) => s.id === "invite")?.done === true, "checklist: invite step done");
@@ -154,7 +193,7 @@ export default async function users2fa(run) {
   run.check(await until(async () => (await olive.locator("#new-password").getAttribute("aria-invalid")) === "true" && /at least 12/i.test(await bodyText(olive)), 4000), "passwords under 12 characters are refused");
   await olive.fill("#new-password", OLIVE.password);
   await olive.fill("#confirm-password", OLIVE.password);
-  await run.shot(olive, "07-accept");
+  await run.shot(olive, "09b-accept");
   await join.click();
   run.check(await olive.waitForURL(/\/login\?welcome=1/).then(() => true, () => false), "accepting lands on the login page with a welcome notice");
   const replay = await run.page("replay");
@@ -174,6 +213,29 @@ export default async function users2fa(run) {
   if (otherId) run.check((await api(olive, "GET", `/environments/${otherId}/containers`)).status === 403, "the other environment → 403");
   run.check((await api(olive, "GET", "/users")).status === 403, "an operator can't list users");
 
+  // ===== Required for everyone, then for admins only again ----------------------------
+  run.check(await require2fa("Everyone"), "Users: 2FA required for everyone");
+  await olive.reload();
+  run.check(await until(async () => BANNER.test(await bodyText(olive)), 8000), "the operator now gets the grace banner");
+  await run.shot(olive, "10-everyone-operator");
+  run.check(await require2fa("Admins only"), "back to admins only");
+  await olive.reload();
+  await olive.waitForLoadState("networkidle");
+  run.check(!BANNER.test(await bodyText(olive)) && !(await me(olive)).twoFactor.required, "the operator's banner goes");
+
+  // ===== After an upgrade from 0.7: one note for the admin, once -----------------------
+  if (db) {
+    run.dbWrite("insert into user_notices (user_id, notice, created_at) select id, '2fa_optional', ? from users where email = ?", Date.now(), ADMIN.email);
+    await admin.reload();
+    run.check(await until(async () => UPGRADE_NOTE.test(await bodyText(admin)), 8000), "upgraded install: the note about 2FA being optional");
+    await run.shot(admin, "11-upgrade-note");
+    await admin.getByRole("button", { name: "Dismiss the note about two-factor authentication" }).click();
+    run.check(await until(async () => !UPGRADE_NOTE.test(await bodyText(admin)), 5000), "dismissing it removes it");
+    await admin.reload();
+    await admin.waitForLoadState("networkidle");
+    run.check(!UPGRADE_NOTE.test(await bodyText(admin)), "it stays gone after a reload");
+  }
+
   // ===== The admin: user page, effective permissions, sessions ---------------------------
   await admin.goto(`${base}/settings/users`);
   await admin.getByText(OLIVE.name).first().click();
@@ -184,7 +246,7 @@ export default async function users2fa(run) {
   const effText = await eff.innerText();
   run.check(/local/.test(effText) && !/elsewhere/.test(effText) && /logs/.test(effText), "effective permissions: local only, with logs");
   run.check(await until(async () => /Chrome|Headless|Linux/i.test(await admin.getByRole("region", { name: "Sessions" }).innerText()), 5000), "Olive's session listed");
-  await run.shot(admin, "08-user-page");
+  await run.shot(admin, "12-user-page");
 
   // ===== Demoted while on the logs tab: the page follows without a reload --------------
   await olive.goto(`${base}/env/${envId}/containers/web?tab=logs`);
@@ -205,7 +267,7 @@ export default async function users2fa(run) {
   run.check(await olive.getByRole("menuitem", { name: "Restart" }).isDisabled(), "after: Restart disabled");
   await olive.keyboard.press("Escape");
   run.check(await olive.evaluate(() => window.__noReload === true), "the page was not reloaded");
-  await run.shot(olive, "09-demoted-live");
+  await run.shot(olive, "13-demoted-live");
   run.check((await api(olive, "POST", `/environments/${envId}/containers/web/restart`)).status === 403, "the next action (restart) → 403");
   run.check((await api(olive, "GET", `/environments/${envId}/containers`)).status === 200, "still a viewer: listing containers works");
   const change = (await audit()).filter((r) => r.action === "users.grant_change").at(-1);
@@ -220,7 +282,7 @@ export default async function users2fa(run) {
   await until(async () => !/Connecting…/.test(await bodyText(olive)), 8000);
   run.check((await api(admin, "DELETE", `/users/${oliveId}/sessions`)).status === 200, "the admin revokes Olive's sessions");
   run.check(await until(async () => new URL(olive.url()).pathname === "/login", 10_000), "Olive lands on log in without a reload");
-  await run.shot(olive, "10-session-revoked");
+  await run.shot(olive, "14-session-revoked");
 
   const adminId = (await me(admin)).user.id;
   const beaId = (await api(admin, "GET", "/users")).body.users.find((u) => u.email === BEA.email)?.id;
@@ -231,7 +293,7 @@ export default async function users2fa(run) {
     const bea = await run.signIn(BEA.email, { label: "bea" });
     run.check(await until(async () => /the grace period is over/i.test(await bodyText(bea)), 8000), "an admin past the grace period sees the enrol-only screen");
     run.check((await api(bea, "GET", "/environments")).status === 403, "an admin past the grace period: API → 403");
-    await run.shot(bea, "11-blocked-admin");
+    await run.shot(bea, "15-blocked-admin");
   }
 
   // ===== Last-admin protection: demote Bea, then try to demote yourself ----------------
@@ -276,16 +338,18 @@ export default async function users2fa(run) {
   await admin.keyboard.press("Enter");
   run.check(await admin.waitForURL(/\/settings\/account/).then(() => true, () => false), "⌘K: My account");
   run.check(/Two-factor authentication/.test(await bodyText(admin)) && /Sessions/.test(await bodyText(admin)), "account page: 2FA and sessions");
-  await run.shot(admin, "12-account");
+  await run.shot(admin, "16-account");
   await palette(admin, "Users");
   await admin.keyboard.press("Enter");
   run.check(await admin.waitForURL(/\/settings\/users$/).then(() => true, () => false), "⌘K: Users");
-  await run.shot(admin, "13-users");
+  await run.shot(admin, "17-users");
 
   // ---- The audit trail
   const rows = await audit();
   const actions = new Set(rows.map((r) => r.action));
-  for (const a of ["account.2fa_setup", "account.2fa_enrol", "auth.2fa_verify", "users.invite", "users.invite_accept", "users.grant_change", "users.reset_link_create", "users.disable"])
+  for (const a of ["account.2fa_setup", "account.2fa_enrol", "auth.2fa_verify", "users.invite", "users.invite_accept", "users.grant_change", "users.reset_link_create", "users.disable", "account.notice_dismiss"])
     run.check(actions.has(a), `audit: ${a}`);
+  const required = rows.filter((r) => r.action === "settings.update" && r.outcome === "success").map((r) => r.metadata.changed["security.require_2fa"]);
+  run.check(JSON.stringify(required) === JSON.stringify([{ from: "off", to: "admins" }, { from: "admins", to: "everyone" }, { from: "everyone", to: "admins" }]), "audit: each change of the 2FA requirement, before and after");
   run.check(!JSON.stringify(rows).includes(adminKey), "the audit log holds no TOTP key");
 }
