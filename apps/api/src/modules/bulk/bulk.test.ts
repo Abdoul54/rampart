@@ -111,7 +111,7 @@ describe("bulk container actions", () => {
     engine.add({ name: "rampart", labels: { "rampart.self": "true", "rampart.component": "app" } });
     engine.add({ name: "socket-proxy", labels: { "rampart.self": "true", "rampart.component": "socket-proxy" } });
     engine.add({ name: "web" });
-    for (const [path, extra] of [["/containers/stop", {}], ["/containers/restart", {}], ["/containers/remove", { confirm: "remove", force: true }]] as const) {
+    for (const [path, extra] of [["/containers/restart", {}], ["/containers/stop", {}], ["/containers/remove", { confirm: "remove", force: true }]] as const) {
       const job = await run(path, { items: ["rampart", "socket-proxy", "web"].map(item), ...extra });
       expect(outcomes(job), path).toEqual({
         rampart: "skipped: Rampart's own container",
@@ -185,6 +185,14 @@ describe("bulk container actions", () => {
     expect(outcomes(await run("/containers/remove", { items, confirm: "remove" }))).toEqual({ live: "skipped: Running", dead: "done" });
     expect(ops("remove")).toMatchObject([{ opts: { force: false, v: false } }]);
     expect(outcomes(await run("/containers/remove", { items: [items[0]], confirm: "remove", force: true }))).toEqual({ live: "done" });
+  });
+
+  it("restart only what runs: a job that finished isn't started again by it", async () => {
+    const { engine, run, item, outcomes, ops } = await setup();
+    engine.add({ name: "web" });
+    engine.add({ name: "migrate", state: "exited" });
+    expect(outcomes(await run("/containers/restart", { items: ["web", "migrate"].map(item) }))).toEqual({ web: "done", migrate: "skipped: Not running" });
+    expect(ops("restart")).toHaveLength(1);
   });
 
   it("four at a time", async () => {
