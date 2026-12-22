@@ -12,9 +12,13 @@ function publicSettings(all: Settings) {
   return { "security.require_2fa": all["security.require_2fa"] };
 }
 
-/** The pre-0.8 `security.require_2fa_admins` as the setting that replaced it. Remove in 0.9.0. */
-function fromDeprecated(requireForAdmins: boolean): { "security.require_2fa": Require2fa } {
-  const value: Require2fa = requireForAdmins ? "admins" : "off";
+/**
+ * The pre-0.8 `security.require_2fa_admins` as the setting that replaced it.
+ * It only knew admins, so `true` asks for at least that: it raises "off" and
+ * never narrows "everyone". Remove in 0.9.0.
+ */
+function fromDeprecated(requireForAdmins: boolean, now: Require2fa): { "security.require_2fa": Require2fa } {
+  const value: Require2fa = !requireForAdmins ? "off" : now === "off" ? "admins" : now;
   console.warn(
     `[settings] PATCH /api/settings was sent ${DEPRECATED_REQUIRE_2FA_ADMINS}, which is deprecated and will be refused from 0.9.0. Send {"security.require_2fa": "${value}"} instead.`,
   );
@@ -27,8 +31,8 @@ export function settingsRoutes(deps: { settings: SettingsService }) {
     .get("/", requirePermission("users:read"), (c) => c.json({ settings: publicSettings(deps.settings.all()) }))
     .patch("/", auditAction("settings.update"), requirePermission("users:manage"), validate("json", updateSettingsSchema), (c) => {
       const { [DEPRECATED_REQUIRE_2FA_ADMINS]: old, ...current } = c.req.valid("json");
-      const patch: Partial<Settings> = old === undefined ? current : fromDeprecated(old);
       const before = deps.settings.all();
+      const patch: Partial<Settings> = old === undefined ? current : fromDeprecated(old, before["security.require_2fa"]);
       const changed = deps.settings.update(patch, c.get("user")?.id ?? null);
       annotateAudit(c, {
         targetType: "settings",

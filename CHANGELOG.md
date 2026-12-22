@@ -27,7 +27,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ### Deprecated
 
-- `security.require_2fa_admins` in `PATCH /api/settings`. In 0.8.x it still sets `security.require_2fa`: `true` means `admins` (also on an install set to `everyone`) and `false` means `off`. Each use writes a warning to the API log and is marked in the audit log. **0.9.0 removes it:** update scripts to send `security.require_2fa`.
+- `security.require_2fa_admins` in `PATCH /api/settings`. In 0.8.x it still sets `security.require_2fa`: `true` raises `off` to `admins` and leaves `admins` and `everyone` as they are, so it never narrows the requirement; `false` means `off`. Each use writes a warning to the API log and is marked in the audit log. **0.9.0 removes it:** update scripts to send `security.require_2fa`.
 
 ## 0.7.1 (2026-12-22)
 

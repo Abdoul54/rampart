@@ -418,7 +418,7 @@ describe("settings", () => {
     const warnings = () => vi.spyOn(console, "warn").mockImplementation(() => {});
     afterEach(() => vi.restoreAllMocks());
 
-    it("true means admins and false means off, saved under the new name", async () => {
+    it("true raises off to admins and false means off, saved under the new name", async () => {
       warnings();
       const { h, call, get } = await setup({ admin: [{ role: "admin" }] });
       expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: true }))).toEqual({ settings: { [KEY]: "admins" } });
@@ -426,6 +426,21 @@ describe("settings", () => {
       expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: false }))).toEqual({ settings: { [KEY]: "off" } });
       expect((await json(await get("admin", "/settings"))).settings).toEqual({ [KEY]: "off" });
       expect(h.db.select().from(schema.appSettings).all().map((r) => r.key)).toEqual([KEY]);
+    });
+
+    it("true never narrows the requirement: only off is raised", async () => {
+      const warn = warnings();
+      const { h, call } = await setup({ admin: [{ role: "admin" }] });
+      for (const kept of ["admins", "everyone"] as const) {
+        await call("admin", "PATCH", "/settings", { [KEY]: kept });
+        warn.mockClear();
+        expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: true }))).toEqual({ settings: { [KEY]: kept } });
+        expect(h.settings.get(KEY)).toBe(kept);
+        // The setting to send instead keeps it too: following the warning doesn't narrow it either.
+        expect(warn.mock.calls.map(([m]) => m)).toEqual([expect.stringContaining(`{"security.require_2fa": "${kept}"}`)]);
+        expect(h.auditRows().filter((r) => r.action === "settings.update").at(-1)?.metadata).toEqual(expect.objectContaining({ changed: {}, deprecated: [OLD] }));
+      }
+      expect(await json(await call("admin", "PATCH", "/settings", { [OLD]: false }))).toEqual({ settings: { [KEY]: "off" } });
     });
 
     it("warns in the API log each time, naming the new setting and when the old one goes", async () => {
