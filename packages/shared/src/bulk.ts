@@ -129,7 +129,9 @@ export function containerSkipReason(
   // Not even with force: one of these takes the dashboard or the whole environment with it.
   if (c.isSelf) return "Rampart's own container";
   if (c.isAgent) return "This environment's own agent";
-  if (operation === "containers.stop") return c.state === "exited" || c.state === "created" || c.state === "dead" ? "Not running" : null;
+  if (operation === "containers.stop" || operation === "containers.restart") {
+    return c.state === "exited" || c.state === "created" || c.state === "dead" ? "Not running" : null;
+  }
   if (operation === "containers.remove" && !opts.force) {
     if (c.state === "running") return "Running";
     if (c.state === "paused") return "Paused";

@@ -32,36 +32,32 @@ const AUDITED_NAMES = 100;
 export function bulkRoutes(deps: { bulk: BulkService }) {
   const { bulk } = deps;
 
-  const start = <S extends z.ZodType<BulkInput>>(operation: BulkOperation, schema: S) =>
-    [
-      auditAction(bulkAuditAction(operation)),
-      requirePermission(BULK_PERMISSION[operation], ENV),
-      validate("param", envParams),
-      validate("json", schema),
-      (c: Context<AppEnv>) => {
-        const envId = c.req.param("envId") ?? "";
-        const input = c.req.valid("json" as never) as BulkInput;
-        annotateAudit(c, {
-          targetType: "environment",
-          targetRef: envId,
-          envId,
-          metadata: { count: input.items.length, items: input.items.slice(0, AUDITED_NAMES).map((i) => i.name), ...(input.force ? { force: true } : {}) },
-        });
-        const user = c.get("user");
-        const job = bulk.start(envId, operation, input, { id: user?.id ?? "", name: user?.name ?? null, ip: c.get("clientIp") });
-        annotateAudit(c, { metadata: { jobId: job.id } });
-        return c.json({ job }, 202);
-      },
-    ] as const;
+  /** Start it, and write the row that says who asked for what (each item gets its own too). */
+  function begin(c: Context<AppEnv>, operation: BulkOperation, input: BulkInput) {
+    const envId = c.req.param("envId") ?? "";
+    annotateAudit(c, {
+      targetType: "environment",
+      targetRef: envId,
+      envId,
+      metadata: { count: input.items.length, items: input.items.slice(0, AUDITED_NAMES).map((i) => i.name), ...(input.force ? { force: true } : {}) },
+    });
+    const user = c.get("user");
+    const job = bulk.start(envId, operation, input, { id: user?.id ?? "", name: user?.name ?? null, ip: c.get("clientIp") });
+    annotateAudit(c, { metadata: { jobId: job.id } });
+    return c.json({ job }, 202);
+  }
+  const guard = (operation: BulkOperation) => [auditAction(bulkAuditAction(operation)), requirePermission(BULK_PERMISSION[operation], ENV)] as const;
+  const params = validate("param", envParams);
 
+  // Each route names its body's schema itself: the web client's types come from it.
   return new Hono<AppEnv>()
-    .post("/containers/start", ...start("containers.start", bulkContainersSchema))
-    .post("/containers/stop", ...start("containers.stop", bulkContainersSchema))
-    .post("/containers/restart", ...start("containers.restart", bulkContainersSchema))
-    .post("/containers/remove", ...start("containers.remove", bulkRemoveContainersSchema))
-    .post("/images/remove", ...start("images.remove", bulkRemoveImagesSchema))
-    .post("/volumes/remove", ...start("volumes.remove", bulkRemoveVolumesSchema))
-    .post("/networks/remove", ...start("networks.remove", bulkRemoveNetworksSchema))
+    .post("/containers/start", ...guard("containers.start"), params, validate("json", bulkContainersSchema), (c) => begin(c, "containers.start", c.req.valid("json")))
+    .post("/containers/stop", ...guard("containers.stop"), params, validate("json", bulkContainersSchema), (c) => begin(c, "containers.stop", c.req.valid("json")))
+    .post("/containers/restart", ...guard("containers.restart"), params, validate("json", bulkContainersSchema), (c) => begin(c, "containers.restart", c.req.valid("json")))
+    .post("/containers/remove", ...guard("containers.remove"), params, validate("json", bulkRemoveContainersSchema), (c) => begin(c, "containers.remove", c.req.valid("json")))
+    .post("/images/remove", ...guard("images.remove"), params, validate("json", bulkRemoveImagesSchema), (c) => begin(c, "images.remove", c.req.valid("json")))
+    .post("/volumes/remove", ...guard("volumes.remove"), params, validate("json", bulkRemoveVolumesSchema), (c) => begin(c, "volumes.remove", c.req.valid("json")))
+    .post("/networks/remove", ...guard("networks.remove"), params, validate("json", bulkRemoveNetworksSchema), (c) => begin(c, "networks.remove", c.req.valid("json")))
     // Every role that reads containers reads images, volumes and networks too.
     .get("/", requirePermission("containers:read", ENV), validate("param", envParams), (c) => {
       c.header("Cache-Control", "no-store");
