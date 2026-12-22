@@ -127,8 +127,9 @@ Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/ra
 | `0.7.0` | never | the release, as built at its tag |
 | `0.7.0-r1`, `-r2`… | never | weekly rebuilds of the same source with current Alpine packages |
 | `0.7` | yes | the newest of the above: what `compose.yml` and the quick-try command use |
+| `latest` | yes | the same image as `0.7` while 0.7 is the newest release. Fine for `docker pull lo119/rampart`, not for deployments: Rampart flags containers on `latest`, and it moves on to the next minor, which can come with upgrade steps |
 
-There is no `latest`: Rampart's own posture rules flag it. Images are `linux/amd64` and `linux/arm64`.
+Images are `linux/amd64` and `linux/arm64`.
 
 ## Verify the image
 

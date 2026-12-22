@@ -86,7 +86,7 @@ out.push(
   "| --- | --- |",
   ...Object.entries(digests).flatMap(([name, d]) => registries.map((r) => `| \`${r}/${name}:${version}\` | \`${d}\` |`)),
   "",
-  `\`:${version}\` never moves. \`:${minor}\` (what \`compose.yml\` and \`compose.agent.yml\` use) follows the newest patch and the weekly rebuilds (\`:${version}-r1\`, \`-r2\`…), which pick up Alpine fixes from the same source and are signed by the same workflow. There is no \`:latest\`.`,
+  `\`:${version}\` never moves. \`:${minor}\` (what \`compose.yml\` and \`compose.agent.yml\` use) follows the newest patch and the weekly rebuilds (\`:${version}-r1\`, \`-r2\`…), which pick up Alpine fixes from the same source and are signed by the same workflow. \`:latest\` is the newest release of all, across minors: Rampart's own posture flags it, so deploy \`:${minor}\`.`,
   "",
   "## Verify this image",
   "",

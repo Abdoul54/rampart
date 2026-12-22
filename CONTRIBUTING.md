@@ -56,8 +56,7 @@ Maintainers only.
 | `0.7.0` | Never: the release as built at the tag |
 | `0.7.0-r1`, `-r2`… | Never: weekly rebuilds of the same source with current Alpine packages |
 | `0.7` | Yes: the newest of the above for the newest patch. Docs and `compose.yml` use it |
-
-There is no `:latest`: Rampart's own posture rules flag it.
+| `latest` | Yes: the same image as `0.7`, for the newest release of all. A patch to an older minor never takes it back. Docs and compose files don't use it: Rampart's own posture rules flag it |
 
 ### Weekly rebuilds use the pipeline as it was at the tag
 

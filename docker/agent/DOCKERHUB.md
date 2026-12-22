@@ -23,7 +23,7 @@ docker compose -f compose.agent.yml up -d
 
 The env file keeps the token out of your shell history, and the token is spent in a container that's removed right away. The [README](https://github.com/Abdoul54/rampart#remote-hosts-agent) has the `docker run` variant, read-only mode, repinning after a certificate change, and revoking.
 
-Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.7.0` (immutable), `0.7.0-rN` (weekly rebuilds), `0.7` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.7`.
+Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.7.0` (immutable), `0.7.0-rN` (weekly rebuilds), `0.7` (floating), `latest` (the newest release; deploy `0.7`, the same minor as Rampart). Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.7`.
 
 ## Verify the image
 

@@ -16,7 +16,7 @@ docker compose up -d
 docker compose logs rampart    # the setup link
 ```
 
-Tags follow Rampart's: `0.7.0` (immutable), `0.7.0-rN` (weekly rebuilds), `0.7` (floating). No `latest`. Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.7`.
+Tags follow Rampart's: `0.7.0` (immutable), `0.7.0-rN` (weekly rebuilds), `0.7` (floating), `latest` (the newest release; deploy `0.7`, as Rampart's `compose.yml` does). Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-socket-proxy:0.7`.
 
 ## Verify the image
 

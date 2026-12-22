@@ -311,6 +311,8 @@ for image in docker.io/lo119/rampart docker.io/lo119/rampart-socket-proxy docker
 done
 ```
 
+`latest` is signed the same way: verify it with `:latest` and the identity regexp `'^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'`.
+
 Verifying a tag checks the digest it points to right now. To be sure that what you verified is what runs, put that digest in `compose.yml` (`image: docker.io/lo119/rampart@sha256:…`).
 
 Provenance and SBOMs, with the GitHub CLI. Attestations are stored by digest, so they cover both registries:
@@ -330,8 +332,9 @@ gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --r
 | `0.7.0` | never | the release, as built at its tag |
 | `0.7.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
 | `0.7` | yes | the newest of the above for the newest 0.7.x patch: what `compose.yml` and the quick-try command use |
+| `latest` | yes | the same image as `0.7` while 0.7 is the newest release; it moves on to the next minor when one ships, never back. For `docker pull` and a first look, not for deployments: Rampart's own posture flags containers on `latest` (`RP-C013`), and a new minor can come with upgrade steps |
 
-There is no `:latest`. See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
+See [CONTRIBUTING.md](CONTRIBUTING.md#releasing) for how releases and rebuilds work.
 
 Every tag exists in both registries, with the same digest:
 

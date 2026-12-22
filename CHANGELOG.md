@@ -4,6 +4,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+### Added
+
+- **`latest` tag:** the three images (`lo119/rampart`, `lo119/rampart-socket-proxy` and `lo119/rampart-agent`, and the GHCR mirror) now have `latest`, so `docker pull lo119/rampart` works. It is the same image as the newest release's minor tag (now `0.7`), signed the same way, and follows its patches and weekly rebuilds. A patch to an older minor never takes it back. Keep deploying `0.7`, as `compose.yml` does: Rampart's own posture flags containers on `latest` (`RP-C013`), and `latest` moves on to the next minor, which can come with upgrade steps.
+
 ## 0.7.0 (2026-12-22)
 
 Remote hosts: an agent connects another Docker host to Rampart by dialing out, so that host opens no port.
