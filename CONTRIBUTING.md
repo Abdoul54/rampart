@@ -40,12 +40,17 @@ Every third-party action is pinned by full commit SHA with its version as a comm
 
 Maintainers only.
 
-1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json`, `apps/web/package.json` and `apps/agent/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md`, `docker/socket-proxy/DOCKERHUB.md` and `docker/agent/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml` and `compose.agent.yml` (the enroll command in its header too), which `dogfood.test.ts` checks. Merge to `main`.
-2. Tag the merge commit on `main` and push the tag:
+1. Update `CHANGELOG.md` and bump `version` in `apps/api/package.json`, `apps/web/package.json` and `apps/agent/package.json`, plus the versioned links and examples in `README.md`, `DOCKERHUB.md`, `docker/socket-proxy/DOCKERHUB.md` and `docker/agent/DOCKERHUB.md`. For a new minor version, also bump the tags in `compose.yml` and `compose.agent.yml` (the enroll command in its header too), which `dogfood.test.ts` checks.
+2. Look for lost work, on every machine you've worked on, with everything pushed:
+   ```sh
+   git fetch --prune origin && node scripts/lost-commits.mjs --base HEAD --local
+   ```
+   It lists commits and stashes that exist only in that clone, and work that was pushed but never merged (after the pull request was merged, or dropped by a force-push). Bring each one back, or add it to `scripts/lost-commits-known.json` with the reason. `lost-commits.yml` runs the same check on the release pull request and every Monday, but it can't see a commit that was never pushed. Then merge to `main`.
+3. Tag the merge commit on `main` and push the tag:
    ```sh
    git tag -s v0.7.1 -m "Rampart 0.7.1" && git push origin v0.7.1
    ```
-3. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, and pushes them to Docker Hub and GHCR (`scripts/publish-images.sh`; it checks both registries serve the same digest). It then signs them with cosign (keyless) in both registries, attaches provenance and SBOM attestations, moves the minor tag in both, updates the Docker Hub descriptions from the `DOCKERHUB.md` files, and creates the GitHub Release.
+4. `release.yml` checks that the tag matches the package versions and is on `main`. It then builds both images for amd64 and arm64, runs the dogfood gate on the exact bytes it will push, and pushes them to Docker Hub and GHCR (`scripts/publish-images.sh`; it checks both registries serve the same digest). It then signs them with cosign (keyless) in both registries, attaches provenance and SBOM attestations, moves the minor tag in both, updates the Docker Hub descriptions from the `DOCKERHUB.md` files, and creates the GitHub Release.
 
    Docker Hub images live in the `lo119` namespace (`DOCKERHUB_NAMESPACE` in `release.yml`; GHCR and GitHub stay `abdoul54`/`Abdoul54`). The `publish` job runs in the `release` environment and needs two environment secrets: `DOCKERHUB_USERNAME` (`lo119`, or an account that can push to it) and `DOCKERHUB_TOKEN` (a Docker Hub personal access token with Read & Write scope). It fails before pushing anything if either is missing. If a run stops half-way (one registry pushed, not the other), use "Re-run failed jobs": a tag that already holds the same digest is accepted, any other digest is refused.
 
