@@ -43,7 +43,7 @@ const RowCheckbox = React.memo(function RowCheckbox({
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-4 place-content-center rounded-[4px] border bg-foreground/[0.035] group-focus-visible/row-checkbox:border-ring group-focus-visible/row-checkbox:ring-3 group-focus-visible/row-checkbox:ring-ring/50",
+          "grid size-4 place-content-center rounded-[4px] border bg-foreground/[0.035] group-focus-visible/row-checkbox:border-ring group-focus-visible/row-checkbox:ring-2 group-focus-visible/row-checkbox:ring-ring",
           checked
             ? "border-primary bg-primary text-primary-foreground"
             : "border-muted-foreground/60 group-hover/row-checkbox:border-muted-foreground"
