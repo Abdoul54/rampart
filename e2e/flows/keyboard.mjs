@@ -154,8 +154,11 @@ export default async function keyboard(run) {
     if (!(await ok(locator.first().waitFor({ timeout: 10_000 })))) return run.check(false, `${what}: not on the page`);
     // As the Tab key does it: the browser shows the focus only for the keyboard.
     await locator.first().focus();
-    await admin.keyboard.press("Shift+Tab");
-    await admin.keyboard.press("Tab");
+    for (const key of ["Shift+Tab", "Tab"]) {
+      await admin.keyboard.press(key);
+      // At a dialog's edge Tab lands on a marker first, which passes the focus on a frame later.
+      await admin.waitForFunction(() => !document.activeElement?.closest("[data-base-ui-focus-guard]"));
+    }
     return seen(what);
   };
   await admin.goto(`${base}/audit`);
@@ -234,4 +237,28 @@ export default async function keyboard(run) {
   await givesBack(`${base}/audit`, () => admin.locator("main [role=row][tabindex='0']").first(), "an audit entry");
   await givesBack(`${env}/containers`, () => admin.getByRole("button", { name: "Actions for web-1" }), "Remove a container (from the row's menu)", { menu: /^Remove/ });
   await givesBack(stack, () => admin.getByRole("main").getByRole("button", { name: /More|Actions/ }).first(), "Delete a stack (from its menu)", { menu: /^Delete/ });
+
+  // Unless it has gone on: ⌘K right after a dialog, which is still fading out ----------------
+  await admin.goto(`${env}/stacks/new`);
+  await admin.waitForLoadState("networkidle");
+  await admin.addStyleTag({ content: "[role=alertdialog][data-closed] { transition: opacity 1s linear !important; }" });
+  await admin.getByLabel("Name").fill("half-typed");
+  await admin.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Containers", exact: true }).click();
+  // Not by its name: a dialog that is closing is hidden from screen readers.
+  const question = admin.locator("[role=alertdialog]");
+  await question.waitFor();
+  await sleep(300); // all there: a fade turned round halfway is a short one
+  await admin.keyboard.press("Escape");
+  await admin.keyboard.press("Control+k");
+  const typing = admin.getByRole("dialog", { name: "Command palette" }).getByRole("combobox");
+  await admin.locator("[role=dialog] [cmdk-input]:focus").waitFor();
+  const overlapped = (await question.count()) > 0;
+  await admin.keyboard.type("vol", { delay: 20 });
+  await question.waitFor({ state: "detached" });
+  await admin.keyboard.type("umes", { delay: 20 });
+  run.check(overlapped && (await typing.inputValue()) === "volumes", `⌘K keeps the focus while a dialog before it goes away (typed "${await typing.inputValue()}"${overlapped ? "" : ", but they never overlapped"})`);
+  await admin.keyboard.press("Escape");
+  await typing.waitFor({ state: "detached" });
+  await sleep(300);
+  run.check((await focused()) === "Containers", `and closing ⌘K gives it back to the link both came from (now on "${await focused()}")`);
 }
