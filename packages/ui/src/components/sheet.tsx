@@ -39,8 +39,7 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 
 /** Mounts with the sheet, so it can tell what had the focus before it. */
 function SheetPopup(props: SheetPrimitive.Popup.Props) {
-  const opener = useOpener()
-  return <SheetPrimitive.Popup finalFocus={opener} {...props} />
+  return <SheetPrimitive.Popup {...useOpener()} {...props} />
 }
 
 function SheetContent({

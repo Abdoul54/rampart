@@ -42,8 +42,7 @@ function DialogOverlay({
 
 /** Mounts with the dialog, so it can tell what had the focus before it. */
 function DialogPopup(props: DialogPrimitive.Popup.Props) {
-  const opener = useOpener()
-  return <DialogPrimitive.Popup finalFocus={opener} {...props} />
+  return <DialogPrimitive.Popup {...useOpener()} {...props} />
 }
 
 function DialogContent({
