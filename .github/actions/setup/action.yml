@@ -1,6 +1,6 @@
 # Node and pnpm exactly as the image builds them, then a frozen install.
 #
-# - Node: the version in .nvmrc (26.13.1, the same LTS as root engines and the Dockerfile).
+# - Node: the version in .nvmrc (26.15.0, the same LTS as root engines and the Dockerfile).
 # - pnpm: the version and registry-tarball integrity pinned in the Dockerfile (Node 26
 #   has no corepack), checked before anything from it runs; must match packageManager.
 # - Install: --frozen-lockfile, with the supply-chain policy from pnpm-workspace.yaml
