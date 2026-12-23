@@ -40,7 +40,7 @@ export default async function connection(run) {
     setInterval(look, 100);
   });
   admin.on("websocket", (ws) => {
-    if (!ws.url().endsWith("/ws/presence")) return;
+    if (!new URL(ws.url()).pathname.endsWith("/ws/presence")) return; // its query says who the page is for
     opened += 1;
     presenceUrl = ws.url();
     ws.on("socketerror", (e) => {
@@ -68,12 +68,24 @@ export default async function connection(run) {
   await run.shot(admin, "01-after-40-pages");
 
   // A refused socket isn't an outage ------------------------------------------------------
+  await admin.goto("about:blank"); // gives its own place up, so the others can take every one
   const tabs = await admin.context().newPage();
   await tabs.goto(`${base}/settings/account`);
   const held = await tabs.evaluate(async (url) => {
-    window.held = Array.from({ length: 25 }, () => new WebSocket(url));
-    await new Promise((r) => setTimeout(r, 2000));
-    return window.held.filter((s) => s.readyState === WebSocket.OPEN).length;
+    window.held = [];
+    const open = () =>
+      new Promise((resolve) => {
+        const socket = new WebSocket(url);
+        socket.onopen = () => resolve(window.held.push(socket) > 0);
+        socket.onerror = () => resolve(false);
+      });
+    // Full once refused twice, a second apart: the API may still be letting go of a page that left.
+    for (let refusals = 0; refusals < 2 && window.held.length < 40; ) {
+      if (await open()) continue;
+      refusals += 1;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return window.held.length;
   }, presenceUrl); // the page's own: in dev the API has its own port
   strips = refused = 0;
   await admin.goto(`${env}/containers`);
