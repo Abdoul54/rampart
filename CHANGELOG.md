@@ -16,6 +16,10 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - "Turn on two-factor" on the getting-started checklist, and a note on the account page. Each user can dismiss them separately. Once dismissed, or once 2FA is on, they don't come back, on any device.
 - **Live updates:** when containers change in an environment (started, stopped, created or removed, through Rampart or not), or a deploy, a pull or a bulk action starts or ends, open pages hear about it at once and refetch. The overview's container counts come from the live container list, not the last health check, so they never say "0 running" just after containers started. The message only says what changed, never the data, and goes only to users who can read that environment.
 - On a phone, lists show what tells their rows apart and nothing more: status, name and one key value (state and CPU for containers, severity and subject for findings, actor, action and outcome for the audit log, and so on). Tapping a row opens its page or panel, which has the rest, so nothing needs a sideways swipe.
+- `b` jumps to the actions for the selected rows, `Esc` goes back to the list, and screen readers hear how many rows are selected.
+- Editors ask before unsaved work is lost: a new or edited compose file, a policy, a notification channel. Closing the tab, following a link and ⌘K all ask.
+- The names in the lists are links: Ctrl+click, ⌘-click or the middle button open them in a new tab.
+- Addresses that lead nowhere (a removed container, a mistyped link) get a page of Rampart's own, which says what is missing and links to the list it was in.
 
 ### Changed
 
@@ -26,8 +30,18 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Loading inside detail pages, panels and dialogs shows the shape of what's coming instead of a spinner. The placeholders now also show on panels and dialogs, where they were the same colour as the background.
 - On a phone, the finding, CVE and audit entry panels take the whole screen, and an unhealthy or starting container shows its health in place of its state so it fits its column.
 
+- **Kill** asks first and says what is lost. It sat right under Restart and acted on one click.
+- While Rampart is unreachable, the actions that would change the host are off and say why, and one pressed anyway is answered in the "Reconnecting" strip instead of an error message.
+- The getting-started checklist folds the steps already done into one line, and shows a user only the steps their role can finish.
+- On a detail page, the header's counts say which environment they cover, so they no longer look like the item's own.
+- Failures and warnings have their own colours, always with an icon and words. The severity colours now only ever mean the severity of a finding or a CVE. In container logs, stderr lines are marked `stderr` instead of being coloured.
+- "Reset a password" shows the command for the Docker image first.
+
 ### Fixed
 
+- "Reconnecting to Rampart" appeared, and logs and terminals were refused, after opening about 30 pages in a minute. The connection each page keeps open now has its own budget, and a page whose connection is refused while Rampart answers no longer calls it an outage.
+- Keyboard focus is clearly visible on rows, in ⌘K, in menus and on buttons. In the lists, `j`/`k` move the real focus, so screen readers follow, and closing a dialog or panel returns the focus to what opened it.
+- On a phone, a user's page fits, and **Deploy** is no longer cut off in the compose editor.
 - `Enter` on a focused button in a list page (a filter, a column header, **Prune…**) opened the row under the cursor instead of pressing the button.
 - A page left open no longer carries on when another user logs in from the same browser: it reloads, so nothing of the first user's stays on screen. This was written for 0.6.0 and left out of it by mistake.
 

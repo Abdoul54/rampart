@@ -409,14 +409,15 @@ Listed live from Docker and never stored. Open them from **Containers** in the s
 - **Permissions** (checked per environment): `containers:read` covers all roles, `containers:operate` (start, stop, restart, kill) is for operator and admin, and `containers:manage` (remove, reveal a secret) is for admin. Every action is audited with the container's name and image.
 - **Secrets:** environment variables, labels and command arguments that look like secrets are masked for everyone, in every view including raw inspect. That covers PASSWORD, SECRET, TOKEN, KEY, CREDENTIAL, AUTH, DSN and SALT names, passwords inside URLs, and `Password=…;` connection strings. Admins can reveal a single value; each reveal is audited (the variable name only) and served with `Cache-Control: no-store`.
 - **Remove** requires typing the container's name. "Remove volumes" only deletes the container's anonymous volumes; named volumes are never touched.
+- **Kill** ends a container without letting it save its work, so it asks once first.
 - **Rampart's own container** (label `rampart.self=true`, or detected by its container ID) can't be stopped, restarted, killed or removed without an explicit confirmation that sends `force`.
 - **Stats:** the list shows CPU and memory from one shared sample per environment, refreshed every 10 seconds with at most 8 concurrent Docker calls. CPU appears from the second sample.
 
-**Keyboard:** ⌘K / Ctrl+K opens the command palette. In the container list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it. To select rows, see below.
+**Keyboard:** ⌘K / Ctrl+K opens the command palette. In a list, `j`/`k` move, `Enter` opens, `/` focuses search and `Esc` clears it. The names are links, so Ctrl+click or the middle button opens one in a new tab. To select rows, see below.
 
 ### Acting on several items at once
 
-Containers, images, volumes, networks, posture findings and users can be selected in their lists: with the checkboxes, `Shift` + click for a range, `x` for the row under the cursor (`Shift` + `x` for a range), and ⌘A / Ctrl+A for every row the current filters show. `Esc` clears the selection, and a filter drops the rows it hides. On a phone, **Select** turns on a select mode where tapping a row picks it. The actions are in the bar at the bottom of the list.
+Containers, images, volumes, networks, posture findings and users can be selected in their lists: with the checkboxes, `Shift` + click for a range, `x` for the row under the cursor (`Shift` + `x` for a range), and ⌘A / Ctrl+A for every row the current filters show. `Esc` clears the selection, and a filter drops the rows it hides. On a phone, **Select** turns on a select mode where tapping a row picks it. The actions are in the bar at the bottom of the list: `b` jumps to them, and `Esc` goes back to the rows.
 
 | List | Actions | Needs |
 | --- | --- | --- |
@@ -638,7 +639,7 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
   - **What changed since yesterday** (the last 24 hours): new and fixed findings, new critical CVEs (critical, not accepted, in images in use, and found by no earlier scan of this environment's images), stack deploys/downs (with their real result) and creates/deletes, containers removed through Rampart, new and gone services, and the container count vs yesterday's snapshot (which also catches changes made outside Rampart). Built only from finding history, scans and the audit log. Who did it is shown to `audit:read` holders only.
   - Recent activity (admins).
 - **Snapshots:** `posture_snapshots` holds one row per environment per **UTC day**: score, grade, open findings by severity, critical CVEs and containers running/total, as of the first evaluation of that day (written once, never updated). Kept 400 days. Dates in the UI are shown in your locale; snapshot days stay UTC days.
-- **Getting started:** a per-user checklist on Home and the overview until it's complete or dismissed: environment connected → first scan finished → posture reviewed (you opened the Posture page) → first risk accepted or fixed → invite a teammate (shown to user admins only; done once anyone else has an account) → turn on two-factor (a recommendation: **Skip** removes that step alone). Visiting and dismissing are audited (`onboarding.posture_viewed`, `onboarding.dismiss`).
+- **Getting started:** a per-user checklist on Home and the overview until it's complete or dismissed: environment connected → first scan finished → posture reviewed (you opened the Posture page) → first risk accepted or fixed (shown to those who can accept a risk) → invite a teammate (shown to user admins only; done once anyone else has an account) → turn on two-factor (a recommendation: **Skip** removes that step alone). Steps already done fold into one line. Visiting and dismissing are audited (`onboarding.posture_viewed`, `onboarding.dismiss`).
 
 ### Users and access
 
