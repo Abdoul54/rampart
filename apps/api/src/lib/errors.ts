@@ -2,6 +2,8 @@ import type { ApiError, ApiIssue, ErrorCode } from "@rampart/shared";
 import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { AppEnv } from "./context.ts";
+import { logServerError } from "./server-errors.ts";
 
 /** Expected failures. Thrown from handlers/middleware, rendered by `onError`. */
 export class AppError extends Error {
@@ -58,17 +60,16 @@ function codeForStatus(status: number): ErrorCode {
   }
 }
 
-export const onError: ErrorHandler = (err, c) => {
+export const onError: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof AppError) {
+    if (err.status === 500) logServerError(c, err);
     return c.json(errorBody(err.code, err.message, err.issues), err.status);
   }
   if (err instanceof HTTPException && err.status < 500) {
     return c.json(errorBody(codeForStatus(err.status), err.message || "Bad request"), err.status);
   }
   // Unexpected: log server-side, never echo internals to the client.
-  // Literal format string + JSON-quoted path: a path containing %s/%o or
-  // encoded newlines can neither eat the error argument nor forge log lines.
-  console.error("[api] unhandled error on %s %s", c.req.method, JSON.stringify(c.req.path), err);
+  logServerError(c, err);
   return c.json(errorBody("internal", "Internal server error"), 500);
 };
 

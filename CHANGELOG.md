@@ -21,6 +21,8 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - The names in the lists are links: Ctrl+click, ⌘-click or the middle button open them in a new tab.
 - Addresses that lead nowhere (a removed container, a mistyped link) get a page of Rampart's own, which says what is missing and links to the list it was in.
 
+- Every internal error (a 500) is in Rampart's log, in one form: the route, a request id and the stack. The id is also sent with every response as `X-Request-Id`, so an error seen in the browser can be found with `docker compose logs rampart | grep <id>`. Entries never have the address's ids or query, headers, bodies, or an error message that could quote them.
+
 ### Changed
 
 - **New installs no longer require 2FA for admins:** no banner, and nobody is blocked for not having it.

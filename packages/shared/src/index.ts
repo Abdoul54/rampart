@@ -16,5 +16,6 @@ export * from "./resources.ts";
 export * from "./streams.ts";
 export * from "./rbac.ts";
 export * from "./scans.ts";
+export * from "./server-log.ts";
 export * from "./stacks.ts";
 export * from "./users.ts";
