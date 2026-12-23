@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@rampart/ui/components/button"
+import { useOpener } from "@rampart/ui/hooks/use-opener"
 import { XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -39,6 +40,12 @@ function DialogOverlay({
   )
 }
 
+/** Mounts with the dialog, so it can tell what had the focus before it. */
+function DialogPopup(props: DialogPrimitive.Popup.Props) {
+  const opener = useOpener()
+  return <DialogPrimitive.Popup finalFocus={opener} {...props} />
+}
+
 function DialogContent({
   className,
   children,
@@ -54,7 +61,7 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay data-motion={motionAttr} />
-      <DialogPrimitive.Popup
+      <DialogPopup
         data-slot="dialog-content"
         data-motion={motionAttr}
         className={cn(
@@ -80,7 +87,7 @@ function DialogContent({
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Popup>
+      </DialogPopup>
     </DialogPortal>
   )
 }

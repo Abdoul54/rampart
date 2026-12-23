@@ -1,4 +1,5 @@
 import * as React from "react"
+import { CircleXIcon, TriangleAlertIcon } from "lucide-react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
@@ -9,7 +10,9 @@ const alertVariants = cva(
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "bg-card text-error *:data-[slot=alert-description]:text-error *:[svg]:text-current",
+        warning:
+          "bg-card text-warning *:data-[slot=alert-description]:text-muted-foreground *:[svg]:text-current",
       },
     },
     defaultVariants: {
@@ -18,18 +21,26 @@ const alertVariants = cva(
   }
 )
 
+/** A failure and a warning bring their own icon: colour is never the only signal. */
+const ALERT_ICON = { destructive: CircleXIcon, warning: TriangleAlertIcon }
+
 function Alert({
   className,
   variant,
+  children,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+  const Icon = variant && variant !== "default" ? ALERT_ICON[variant] : null
   return (
     <div
       data-slot="alert"
       role="alert"
       className={cn(alertVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {Icon && <Icon aria-hidden="true" />}
+      {children}
+    </div>
   )
 }
 
@@ -54,7 +65,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+        "text-sm text-balance text-muted-foreground group-has-[>svg]/alert:col-start-2 md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
         className
       )}
       {...props}

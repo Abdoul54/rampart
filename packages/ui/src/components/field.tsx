@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { CircleXIcon } from "lucide-react"
 import { cn } from "cn"
 
 import { Label } from "@rampart/ui/components/label"
@@ -52,7 +53,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const fieldVariants = cva(
-  "group/field flex w-full gap-2 data-[invalid=true]:text-destructive",
+  "group/field flex w-full gap-2 data-[invalid=true]:text-error",
   {
     variants: {
       orientation: {
@@ -216,10 +217,13 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive", className)}
+      className={cn("flex items-start gap-1.5 text-sm font-normal text-error", className)}
       {...props}
     >
-      {content}
+      <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
+        <CircleXIcon className="size-3.5" />
+      </span>
+      <div className="min-w-0">{content}</div>
     </div>
   )
 }

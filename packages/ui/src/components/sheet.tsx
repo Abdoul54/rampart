@@ -5,6 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@rampart/ui/components/button"
+import { useOpener } from "@rampart/ui/hooks/use-opener"
 import { XIcon } from "lucide-react"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -36,6 +37,12 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
+/** Mounts with the sheet, so it can tell what had the focus before it. */
+function SheetPopup(props: SheetPrimitive.Popup.Props) {
+  const opener = useOpener()
+  return <SheetPrimitive.Popup finalFocus={opener} {...props} />
+}
+
 function SheetContent({
   className,
   children,
@@ -49,7 +56,7 @@ function SheetContent({
   return (
     <SheetPortal>
       <SheetOverlay />
-      <SheetPrimitive.Popup
+      <SheetPopup
         data-slot="sheet-content"
         data-side={side}
         className={cn(
@@ -75,7 +82,7 @@ function SheetContent({
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}
-      </SheetPrimitive.Popup>
+      </SheetPopup>
     </SheetPortal>
   )
 }

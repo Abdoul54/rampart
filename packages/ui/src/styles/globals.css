@@ -75,6 +75,14 @@
   --severity-medium: #e3c55b;
   --severity-low: #6fa8ff;
 
+  /*
+   * Something failed, or needs a look: always with an icon and words
+   * (notice-text.tsx). Names of their own, so a failure never reads as a
+   * finding's severity, whatever the values.
+   */
+  --error: #f2777a;
+  --warning: #e3c55b;
+
   /* Container status dots */
   --status-running: #3dcb8c;
   --status-restarting: #f0a35e;
@@ -91,7 +99,7 @@
   /* shadcn "accent" is the hover surface, not the brand accent */
   --accent: var(--group-header);
   --accent-foreground: var(--foreground);
-  --destructive: var(--severity-critical);
+  --destructive: var(--error);
   --input: var(--border-strong);
   --ring: var(--primary);
 
@@ -154,6 +162,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-error: var(--error);
+  --color-warning: var(--warning);
   --color-severity-critical: var(--severity-critical);
   --color-severity-high: var(--severity-high);
   --color-severity-medium: var(--severity-medium);
@@ -220,7 +230,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   /*
    * Touch-sized (see the `touch` variant): a link or plain button in the page
