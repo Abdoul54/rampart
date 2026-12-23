@@ -86,6 +86,8 @@ Build in this order:
 9. **Terminal session recording**: opt-in setting, off by default
 10. **`-slim` image tag** without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
 
+**Next, for 0.8.1:** first item, left out of 0.8.0 on purpose: group image findings on Posture into one row that opens to the containers and services using the image. Today one secret in an image shows as one critical per container. How the score is calculated stays as it is.
+
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
 
@@ -119,14 +121,16 @@ Dark, dense, quiet, with chrome in liquid glass: the controls float as glass abo
   - Accent: `#7357F6` (white text on it 4.75:1), hover `#6A4DF0`, pressed `#5B3FD9`, subtle `#1B1A37` for selected rows, the active nav item and accent badges. Primary buttons, the active state, focus rings and the score bar.
 - **Colour rules:**
   - Violet is the only brand colour. It's for fills, borders, focus rings and icons, never text: as text it reaches only 3.5–4.2:1. Links are foreground text with a violet underline.
-  - Severity colours are never decorative: they only ever mean severity, always next to a label.
+  - Severity colours are never decorative: they only ever mean the severity of a finding or a CVE, always next to a label.
+  - Something that failed or needs a look has its own names, `error` and `warning`, always with an icon and words: `ErrorText` / `WarningText` (`packages/ui/src/components/notice-text.tsx`), or `Alert` (`destructive`, `warning`), which bring the icon. A status dot next to its label may use `bg-error` / `bg-warning`. `destructive` is for the buttons and menu items that destroy something. Never `severity-*` for any of these; `apps/web/lib/severity-colours.test.ts` enforces it.
   - In lists, `bg-primary-subtle` means selected (`aria-selected`). The j/k cursor is a neutral outline (`CURSOR_ROW`), shown while the keyboard leads.
   - Any new text colour must pass 4.5:1 on every surface it can sit on (including `#1B1A37`). Check it before adding it.
 - **Severity** (always shown with a label, never colour alone): critical `#F2777A` · high `#F0A35E` · medium `#E3C55B` · low `#6FA8FF`
+- **Notices** (always with an icon and words): error `#F2777A` · warning `#E3C55B`
 - **Status dots:** running `#3DCB8C` · restarting `#F0A35E` · exited `#5B6573`
 - **Layout:** two floating panes over the light field, both with a 16px radius (`--radius-panel`) and a specular rim instead of a border: the sidebar (nav + ⌘K search) in thin glass, and the main panel as the slab. Below `md` the slab is the whole screen and the sidebar a sheet. Lists are 40px rows grouped by risk, not cards. Numbers go in a thin summary strip, not big KPI cards.
 - **The Line:** `PageHeader` carries it on every page: the open findings' counts after the title and a 2px line along the bottom edge, as long as the distance to a perfect score and split by severity (`lineStops`). It covers the current environment; outside one, the counts are summed over readable environments and the length and score come from the worst one, named (never a mean). Below `md`: no line, a labelled critical chip when criticals > 0. The overview shows the score as a dial (`ScoreDial`) instead of a bar.
-- **Unreachable API:** the presence socket (`/ws/presence`, `ConnectionWatch`) drives TanStack's `onlineManager`. While reconnecting, queries pause, `guardedFetch` refuses requests without sending them, clicked links wait, and `ReconnectingStrip` says so. Never show raw 500s or error toasts for an outage.
+- **Unreachable API:** the presence socket (`/ws/presence`, `ConnectionWatch`) drives TanStack's `onlineManager`. While reconnecting, queries pause, `guardedFetch` refuses requests without sending them, clicked links wait, and `ReconnectingStrip` says so. Never show raw 500s or error toasts for an outage: failures go through `reportError` (`lib/report-error.ts`), never a bare error toast. A presence socket that is refused while the API answers (too many tabs) is not an outage. Actions that change the host are off meanwhile and say why (`useHostBlocked`). Presence sockets have their own connection budget, apart from logs, terminals and jobs.
 - **Live updates:** the same socket carries "what changed" messages (`{type: "containers" | "jobs", envId}`, sent with `SocketRegistry.notify`, which checks the permission per user like a route), never data: the page invalidates its queries and refetches through the API. Container events come from posture's Docker events watcher; jobs (deploys, pulls, bulk actions) from `JobRunner.onChange`.
 - **Narrow screens:** below `md` the sidebar is a sheet from the left (`MobileMenuButton` in the header) and the main panel is full width. On touch (the `touch:` variant: below `md` or a coarse pointer) every control, row and link is at least 44px. Lists keep their essential columns below `md` (status, name, one key value: `NarrowColumns` / `max-md:` classes) and a tapped row opens its detail; detail pages use `DetailTabsList` (sticky, scrolls sideways); sheets are full width. `e2e/flows/viewport.mjs` checks all of it at 390 and 768px.
 - **Components:** shadcn/ui, restyled to these tokens. Tables use TanStack Table, server data uses TanStack Query.
@@ -147,7 +151,9 @@ Dark, dense, quiet, with chrome in liquid glass: the controls float as glass abo
   - Loading is a `Skeleton` in the shape of the content (not a spinner; `components/skeletons.tsx` for details, sheets and dialogs; a spinner only inside a button whose action is running) and says what is loading; long waits also say roughly how long (the vulnerability DB download). Page navigations show the next page's title and skeleton after 150ms (`RouteTransition`, fed by `onRouterTransitionStart` in `instrumentation-client.ts`). No `loading.tsx`: its Suspense boundary lets the sidebar's queries fill the cache before the streamed page hydrates, which breaks hydration.
   - Every list has an empty state (`EmptyState`): what the list holds, and the one action that fills it. When filters hide everything, the action clears them instead.
   - `prefers-reduced-motion`: fades stay, movement goes. E2E flows run with reduced motion.
-- **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name (in bulk: the word `remove` or `disable`, under the full list of names) before any destructive action (remove, prune, down).
+- **Lists and keyboard:** the row the cursor is on has the focus (one Tab stop per list), its name is a real link (`RowLink`, `hrefOf`), so Ctrl+click and the middle button open a tab. Shortcuts: `j`/`k`, `Enter`, `/`, `Esc`, `x` to select, `b` for the bulk bar; none of them while typing. A closing dialog or sheet returns the focus to what opened it (`useOpener`). Focus is always visible: `FOCUS_ROW` on rows and links, a solid ring on controls.
+- **Unsaved work:** every editor uses `useUnsavedGuard`; navigation in code goes through `useGo`, which asks first and waits out an outage.
+- **Required:** a ⌘K command palette (Phase 1), keyboard shortcuts for common actions, and a confirm dialog that requires typing the name (in bulk: the word `remove` or `disable`, under the full list of names) before any destructive action (remove, prune, down). Kill asks once, without typing.
 
 ## Skills to use
 
