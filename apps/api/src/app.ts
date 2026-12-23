@@ -10,6 +10,7 @@ import { type ClientIpResolver, createClientIpResolver } from "./lib/client-ip.t
 import type { AppEnv } from "./lib/context.ts";
 import { errors, onError, onNotFound } from "./lib/errors.ts";
 import { proxyToNext } from "./lib/next-proxy.ts";
+import { serverErrors } from "./lib/server-errors.ts";
 import { sessionMiddleware } from "./lib/session.ts";
 import type { SocketRegistry } from "./lib/ws/registry.ts";
 import { mountSocketRoutes } from "./lib/ws/routes.ts";
@@ -228,6 +229,7 @@ export function mountCore(app: Hono<AppEnv>, deps: AppDeps): void {
   app.onError(onError);
   app.notFound(onNotFound);
 
+  app.use(serverErrors());
   app.use(contextStorage());
   app.use(secureHeaders());
   app.use(async (c, next) => {

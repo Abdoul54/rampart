@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { proxy } from "hono/proxy";
 import type { AppEnv } from "./context.ts";
+import { logServerError, REQUEST_ID_HEADER } from "./server-errors.ts";
 
 /**
  * Hono owns the public port; every non-API path is forwarded to the internal
@@ -31,6 +32,8 @@ export function proxyToNext(nextInternalUrl: string) {
           "x-forwarded-for": c.get("clientIp") ?? undefined,
           "x-forwarded-host": c.req.header("host"),
           "x-forwarded-proto": incoming.protocol.replace(":", ""),
+          // The UI server logs its own errors with it, next to our entry.
+          [REQUEST_ID_HEADER]: c.get("requestId"),
         },
       });
     } catch (error) {
@@ -38,7 +41,8 @@ export function proxyToNext(nextInternalUrl: string) {
       if (clientGone.aborted) return new Response(null, { status: 499 });
       throw error;
     }
-    return res.body ? new Response(quietOnDisconnect(res.body, clientGone), res) : res;
+    if (res.status === 500) logServerError(c, null, { note: "the UI server answered it: its own entry ([web]) has the same request id" });
+    return res.body ? new Response(quietOnDisconnect(res.body, clientGone, (error) => logServerError(c, error, { what: "response cut short" })), res) : res;
   };
 }
 
@@ -48,7 +52,11 @@ export function proxyToNext(nextInternalUrl: string) {
  * server log the aborted upstream read as an error. Upstream failures while the
  * client is still there are passed on, so they are still reported.
  */
-function quietOnDisconnect(body: ReadableStream<Uint8Array>, clientGone: AbortSignal): ReadableStream<Uint8Array> {
+function quietOnDisconnect(
+  body: ReadableStream<Uint8Array>,
+  clientGone: AbortSignal,
+  onFailure: (error: unknown) => void,
+): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -57,8 +65,12 @@ function quietOnDisconnect(body: ReadableStream<Uint8Array>, clientGone: AbortSi
         if (done) controller.close();
         else controller.enqueue(value);
       } catch (error) {
-        if (clientGone.aborted) controller.close();
-        else controller.error(error);
+        if (clientGone.aborted) {
+          controller.close();
+          return;
+        }
+        onFailure(error);
+        controller.error(error);
       }
     },
     cancel(reason) {

@@ -41,6 +41,10 @@ export interface AppVariables {
   /** The signed-in user's 2FA state (null without a session). */
   twoFactor: TwoFactorState | null;
   audit: AuditAnnotation | undefined;
+  /** Made up per request, sent back as X-Request-Id and written next to a 500 in the log. */
+  requestId: string;
+  /** This request's 500 is in the log already (one entry per request). */
+  errorLogged: boolean | undefined;
 }
 
 export interface AppEnv {

@@ -1,5 +1,5 @@
 import { type Db, eq, schema } from "@rampart/db";
-import { BACKUP_CODE_COUNT, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@rampart/shared";
+import { BACKUP_CODE_COUNT, describeError, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@rampart/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
@@ -11,6 +11,7 @@ import { backupCodeHasher } from "./backup-codes.ts";
 import { CLIENT_IP_HEADER } from "./client-ip.ts";
 import { requestOrigin } from "./origin.ts";
 import type { AppEnv } from "./context.ts";
+import { logServerError } from "./server-errors.ts";
 
 /** Same error as a wrong password: a disabled account must not be distinguishable. */
 const invalidCredentials = () =>
@@ -73,6 +74,16 @@ export function createAuth(opts: AuthOptions) {
         }
       : opts.trustedOrigins,
     telemetry: { enabled: false },
+    // Its own logger prints the whole error. The request is the one being
+    // handled; a call from our code (auth.api) throws, and ends in onError.
+    onAPIError: {
+      onError: (error) => {
+        if (isAPIError(error) && error.statusCode < 500) return;
+        const c = tryGetContext<AppEnv>();
+        if (c) logServerError(c, error);
+        else console.error(`[auth] ${describeError(error)}`);
+      },
+    },
 
     database: drizzleAdapter(opts.db, {
       provider: "sqlite",
