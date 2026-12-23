@@ -214,14 +214,17 @@ export class Run {
   }
 }
 
-/** Open ⌘K (retrying while the page hydrates) and type a query. */
+/**
+ * Open ⌘K (retrying while the page hydrates) and type a query once its field has
+ * the focus. Each press gets time: pressing again too soon would close it.
+ */
 export async function palette(page, query) {
   await page.waitForLoadState("networkidle");
+  const field = page.locator("[role=dialog] [cmdk-input]:focus");
   let open = false;
-  for (let i = 0; i < 6 && !open; i++) {
+  for (let i = 0; i < 4 && !open; i++) {
     await page.keyboard.press("Control+k");
-    open = await page.getByRole("dialog", { name: "Command palette" }).isVisible().catch(() => false);
-    if (!open) await sleep(400);
+    open = await field.waitFor({ timeout: 2000 }).then(() => true, () => false);
   }
   await page.keyboard.type(query);
 }
