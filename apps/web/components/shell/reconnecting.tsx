@@ -12,7 +12,8 @@ import { dashboardKeys } from "@/lib/dashboard";
 import { stackKeys } from "@/lib/stacks";
 import { useMe } from "@/lib/permissions";
 import { resourceKeys } from "@/lib/resources";
-import { dropGuards, leaveSafely } from "@/lib/unsaved";
+import { leavePage } from "@/lib/page-user";
+import { leaveSafely } from "@/lib/unsaved";
 import { useConnection, useUnsent } from "@/lib/use-connection";
 import { wsUrl } from "@/lib/ws";
 
@@ -123,8 +124,7 @@ export function ConnectionWatch() {
               } else if (data?.session) {
                 // Another user's session: a full load, so nothing of this user's
                 // stays in memory (query cache, router cache).
-                dropGuards();
-                window.location.replace("/login");
+                leavePage();
               } else {
                 router.replace("/login");
                 router.refresh();

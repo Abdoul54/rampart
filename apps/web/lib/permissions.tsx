@@ -4,8 +4,10 @@ import { can, type EnvironmentView, type Me, type Permission } from "@rampart/sh
 import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { environmentsQuery } from "./environments";
+import { claimPage, watchOtherTabs } from "./page-user";
+import { dropGuards } from "./unsaved";
 import { useConnection } from "./use-connection";
 
 const MeContext = createContext<Me | null>(null);
@@ -13,6 +15,19 @@ const MeContext = createContext<Me | null>(null);
 const EnvironmentsSnapshot = createContext<EnvironmentView[] | null>(null);
 
 export function MeProvider({ me, environments = null, children }: { me: Me; environments?: EnvironmentView[] | null; children: React.ReactNode }) {
+  // Who the page was loaded for, not who a later refresh of the layout names. Before the first request goes out.
+  const [owner] = useState(() => {
+    if (typeof window !== "undefined") claimPage(me.user.id, dropGuards);
+    return me.user.id;
+  });
+  useEffect(() => {
+    const release = claimPage(owner, dropGuards);
+    const stop = watchOtherTabs(owner);
+    return () => {
+      stop();
+      release();
+    };
+  }, [owner]);
   return (
     <MeContext.Provider value={me}>
       <EnvironmentsSnapshot.Provider value={environments}>{children}</EnvironmentsSnapshot.Provider>

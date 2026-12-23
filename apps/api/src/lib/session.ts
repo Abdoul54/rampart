@@ -1,9 +1,10 @@
 import { type Db, eq, schema } from "@rampart/db";
-import type { RoleAssignment } from "@rampart/shared";
+import { PAGE_USER, type RoleAssignment } from "@rampart/shared";
 import { createMiddleware } from "hono/factory";
 import type { UserAccess } from "../modules/users/access.ts";
 import type { Auth } from "./auth.ts";
 import type { AppEnv } from "./context.ts";
+import { errors } from "./errors.ts";
 
 export function loadRoleAssignments(db: Db, userId: string): RoleAssignment[] {
   return db
@@ -15,7 +16,11 @@ export function loadRoleAssignments(db: Db, userId: string): RoleAssignment[] {
 
 /**
  * Resolves the session (if any) and the user's role grants once per request.
- * Never rejects: authorization is requireAuth/requirePermission's job.
+ * Doesn't authorize: that's requireAuth/requirePermission's job. It only refuses
+ * a page of the web UI that was loaded for someone else: all tabs share the
+ * browser's session cookie, so a tab left open would act as whoever signed in
+ * since, under the first person's name. Requests that don't say (scripts) aren't
+ * checked: the header protects the page's user, it isn't a credential.
  */
 export function sessionMiddleware(deps: { auth: Auth; db: Db; access: UserAccess }) {
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -47,6 +52,8 @@ export function sessionMiddleware(deps: { auth: Auth; db: Db; access: UserAccess
         c.set("roles", roles);
         c.set("twoFactor", access.twoFactor);
         deps.access.touch(session.id, user.id);
+        const page = c.req.header(PAGE_USER.header) ?? (c.req.path.startsWith("/ws/") ? c.req.query(PAGE_USER.param) : undefined);
+        if (page && page !== user.id) throw errors.sessionChanged();
       }
     }
 

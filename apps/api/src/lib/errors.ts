@@ -29,6 +29,7 @@ export const errors = {
   forbidden: (message = "You do not have permission to do this") =>
     new AppError(403, "forbidden", message),
   notFound: (message = "Not found") => new AppError(404, "not_found", message),
+  sessionChanged: () => new AppError(409, "session_changed", "Someone else has signed in to Rampart in this browser. Reload the page to go on as them."),
   conflict: (message: string) => new AppError(409, "conflict", message),
   payloadTooLarge: () => new AppError(413, "payload_too_large", "Request body is too large"),
   dockerUnavailable: (message = "The Docker engine for this environment is unreachable") =>

@@ -11,6 +11,7 @@ export const ERROR_CODES = [
   "forbidden",
   "not_found",
   "conflict",
+  "session_changed",
   "payload_too_large",
   "rate_limited",
   "docker_unavailable",
@@ -20,6 +21,13 @@ export const ERROR_CODES = [
   "agent_read_only",
   "internal",
 ] as const;
+
+/**
+ * How a page of the web UI says which user it was loaded for: a header on every
+ * request, a parameter on every stream (a WebSocket can't have headers). The
+ * API refuses it with `session_changed` when the session is someone else's.
+ */
+export const PAGE_USER = { header: "x-rampart-page-user", param: "pageUser" } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

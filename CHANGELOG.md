@@ -46,7 +46,12 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Keyboard focus is clearly visible on rows, in ⌘K, in menus and on buttons. In the lists, `j`/`k` move the real focus, so screen readers follow, and closing a dialog or panel returns the focus to what opened it.
 - On a phone, a user's page fits, and **Deploy** is no longer cut off in the compose editor.
 - `Enter` on a focused button in a list page (a filter, a column header, **Prune…**) opened the row under the cursor instead of pressing the button.
-- A page left open no longer carries on when another user logs in from the same browser: it reloads, so nothing of the first user's stays on screen. This was written for 0.6.0 and left out of it by mistake.
+
+### Security
+
+- **A tab left open carried on after someone else logged in from the same browser** (low severity; every version up to and including 0.7.1). It takes two tabs on the login page: one person logs in on the first, and later someone else logs in on the second without the first person logging out. The first tab then still showed the first person's name and the data it had loaded, but its requests went out as the second person. So the second person could read what was on screen (for example the list of users, from an admin's tab), and anything done in that tab was done with the second person's permissions and recorded under their name in the audit log. Nobody gained access the browser wasn't already logged in with, and logging out first was always safe.
+
+  Now a page says which user it was loaded for with every request and stream. The API refuses it when the session is someone else's, and records the refusal, and every other open tab reloads as soon as someone logs in. If you can't upgrade yet: log out before someone else uses the same browser, or give each person their own browser profile.
 
 ### Deprecated
 
