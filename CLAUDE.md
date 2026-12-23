@@ -201,4 +201,5 @@ The steps are in CONTRIBUTING.md ("Releasing"); these are the parts that are eas
   - `SECURITY.md`'s supported-versions table, CONTRIBUTING.md's examples, and the version in the Dockerfile's header comment.
   - Leave `cpus: "0.5"` alone: it's a CPU limit, not a version.
 - **Tagging publishes.** `git tag -s vX.Y.Z -m "Rampart X.Y.Z"` on the release PR's merge commit on `main` (signed with the maintainer's SSH key), then `git push origin vX.Y.Z`. That starts `release.yml`, which pushes immutable images to Docker Hub (`lo119`) and GHCR and creates the GitHub Release: ask before pushing a tag, and check `git tag -v` first.
+- **Lost commits:** before a release PR is merged, run `node scripts/lost-commits.mjs --base HEAD --local` on every machine with work on it; CI runs it without `--local` on the release PR and weekly (`lost-commits.yml`, which opens a `lost-commits` issue). Work pushed after its PR was merged needs a new PR. Report a commit as done only with where it is: local only, pushed, or in `main`.
 - PRs merge with merge commits (no squash). The weekly rebuild opens a `rebuild-failed` issue when it fails; close it once a release fixes the cause.

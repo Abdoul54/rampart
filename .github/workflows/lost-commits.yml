@@ -1,0 +1,87 @@
+# Work that never reached main: pushed to a branch after its pull request was
+# merged, or left behind by a force-push or a deleted branch (it happened to two
+# commits of 0.6.0, unnoticed for 17 days). scripts/lost-commits.mjs says how it
+# compares. Weekly against main, and on every release pull request (it bumps the
+# version in apps/api/package.json) against what is about to be released, so it
+# runs before the tag. Commits that were never pushed can only be found on the
+# machine that has them: `--local`, in the release checklist (CONTRIBUTING.md).
+name: Lost commits
+
+on:
+  schedule:
+    - cron: "23 4 * * 1" # Mondays 04:23 UTC, before the weekly rebuild
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/api/package.json
+      - scripts/lost-commits*
+      - .github/workflows/lost-commits.yml
+
+permissions: {}
+
+concurrency:
+  group: lost-commits-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      lost: ${{ steps.check.outputs.lost }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: $/.github/actions/setup # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag -- self-repository form, resolved at this workflow's own commit
+        with:
+          install: "false"
+      - run: node --test scripts/lost-commits.test.mjs
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD' || 'origin/main' }}
+        run: |
+          set -euo pipefail
+          status=0
+          node scripts/lost-commits.mjs --base "$BASE" > "$RUNNER_TEMP/found.txt" || status=$?
+          cat "$RUNNER_TEMP/found.txt"
+          cat "$RUNNER_TEMP/found.txt" >> "$GITHUB_STEP_SUMMARY"
+          # Told apart from a run that broke, which has no list to report.
+          if [ "$status" = 1 ] && grep -q ' lost (' "$RUNNER_TEMP/found.txt"; then echo "lost=true" >> "$GITHUB_OUTPUT"; fi
+          exit "$status"
+
+  report:
+    # Nobody watches a scheduled run: open, or comment on, one issue instead.
+    needs: check
+    if: always() && github.event_name == 'schedule' && needs.check.result == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LOST: ${{ needs.check.outputs.lost }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create lost-commits --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description "Work that was pushed but never reached main" --force
+          if [ "$LOST" = true ]; then
+            body="Some commits never reached main. The list is in the run's summary: $RUN_URL
+
+          For each one, open a pull request that brings it back (cherry-pick it, which keeps its author date), or add it to scripts/lost-commits-known.json with the reason it isn't wanted."
+          else
+            body="The weekly check for lost commits couldn't run: $RUN_URL"
+          fi
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label lost-commits --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label lost-commits --title "Commits that never reached main" --body "$body"
+          fi
