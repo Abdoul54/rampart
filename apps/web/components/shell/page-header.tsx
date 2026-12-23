@@ -43,7 +43,7 @@ export function PageHeader({
         )}
         <h1 className={cn("truncate text-sm text-foreground", mono ? "font-mono" : "font-medium")}>{title}</h1>
         {marker && <span className="shrink-0 text-xs text-muted-foreground">· {marker}</span>}
-        <TheLine />
+        <TheLine detail={parent !== undefined} />
       </div>
       {children && <div className="flex min-h-11 max-w-full flex-wrap items-center gap-2 touch:py-1.5">{children}</div>}
     </header>

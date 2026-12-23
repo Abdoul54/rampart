@@ -42,3 +42,53 @@ export function routeLoading(pathname: string): { title?: string; label: string 
   if (pathname.startsWith("/settings")) return { label: "Loading settings" };
   return { label: "Loading" };
 }
+
+export interface MissingPage {
+  title: string;
+  description: string;
+  action: { label: string; href: string };
+}
+
+/** What a detail page's list calls its rows: [one, the way back]. */
+const MISSING: Record<string, [what: string, all: string]> = {
+  containers: ["container", "See all containers"],
+  stacks: ["stack", "See all stacks"],
+  images: ["image", "See all images"],
+  volumes: ["volume", "See all volumes"],
+  networks: ["network", "See all networks"],
+  vulnerabilities: ["image", "See all scanned images"],
+};
+const NO_PAGE = "Nothing is at this address, or your role doesn't open it.";
+
+/**
+ * What an address that leads nowhere says, and where it leads instead.
+ * `envKnown`: the environment in the address is one this user can read.
+ * Missing and forbidden read the same: no hint about what exists.
+ */
+export function missingPage(pathname: string, envKnown: boolean): MissingPage {
+  const overview = { label: "Go to the overview", href: "/" };
+  const env = /^(\/env\/[^/]+)(?:\/([^/]+)(?:\/([^/]+))?)?/.exec(pathname);
+  if (env && !envKnown) return { title: "No such environment", description: "It was removed, the address is wrong, or you don't have access to it.", action: overview };
+  if (env) {
+    const [, home = "/", section = "", item] = env;
+    const list = MISSING[section];
+    if (!list || !item) return { title: "No such page", description: NO_PAGE, action: { ...overview, href: home } };
+    const action = { label: list[1], href: `${home}/${section}` };
+    if (section === "stacks" && item === "new") return { title: "No such page", description: NO_PAGE, action };
+    return {
+      title: `No such ${list[0]}`,
+      description: section === "containers" ? "It was removed, or recreated under a new ID: a stack does that on each deploy." : "It was removed, or the address is wrong.",
+      action,
+    };
+  }
+  const setting = /^\/settings\/(users|notifications)\/([^/]+)/.exec(pathname);
+  if (setting && setting[2] !== "new") {
+    const user = setting[1] === "users";
+    return {
+      title: user ? "No such user" : "No such channel",
+      description: "It was removed, the address is wrong, or your role doesn't open it.",
+      action: { label: user ? "See all users" : "See all channels", href: `/settings/${setting[1]}` },
+    };
+  }
+  return { title: "No such page", description: NO_PAGE, action: overview };
+}
