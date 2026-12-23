@@ -122,7 +122,7 @@ export default async function uxFundamentals(run) {
     run.check((await link.count()) > 0 && (!href || (await link.getAttribute("href")) === href), `  and links ${list ? `to ${list}` : "somewhere useful"}`);
   }
   await page.goto(`${base}/env/${envId}/containers/${"0".repeat(64)}`);
-  run.check(await nav.isVisible(), "a missing container keeps the sidebar");
+  await visible(nav, "a missing container keeps the sidebar"); // the page fills in just after it loads
   await run.shot(page, "06-not-found");
 
   // Help on the login page: the command for how Rampart ships, first ------------------------------
