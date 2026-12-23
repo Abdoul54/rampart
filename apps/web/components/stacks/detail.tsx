@@ -2,6 +2,7 @@
 
 import type { StackDetail, StackJob } from "@rampart/shared";
 import { Tabs, TabsContent, TabsTrigger } from "@rampart/ui/components/tabs";
+import { WarningText } from "@rampart/ui/components/notice-text";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -208,7 +209,7 @@ export function StackDetailView({
             saved <RelativeTime iso={stack.updatedAt} />
           </span>
           <StackPolicyControl envId={envId} stack={stack} />
-          {stack.changedSinceDeploy && stack.deployedAt && <span className="text-severity-medium">changed since the last deploy</span>}
+          {stack.changedSinceDeploy && stack.deployedAt && <WarningText as="span">changed since the last deploy</WarningText>}
           {stack.lastDeploy && (
             <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
               last deploy <JobLabel job={stack.lastDeploy} />

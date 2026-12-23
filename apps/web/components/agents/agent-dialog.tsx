@@ -27,8 +27,8 @@ const minorOf = (v: string) => v.split(".").slice(0, 2).join(".");
 export function agentStatus(agent: AgentView): { colour: string; label: string } {
   if (agent.state === "revoked") return { colour: "bg-status-exited", label: "Revoked" };
   if (agent.state === "pending") return { colour: "bg-status-exited", label: "Waiting for enrollment" };
-  if (agent.incompatible) return { colour: "bg-severity-critical", label: "Incompatible version" };
-  return agent.connected ? { colour: "bg-status-running", label: "Connected" } : { colour: "bg-severity-critical", label: "Not connected" };
+  if (agent.incompatible) return { colour: "bg-error", label: "Incompatible version" };
+  return agent.connected ? { colour: "bg-status-running", label: "Connected" } : { colour: "bg-error", label: "Not connected" };
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {

@@ -5,6 +5,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useQuery } from "@tanstack/react-query";
 import { DatabaseIcon, HardDriveIcon, SearchIcon, Trash2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -183,9 +184,9 @@ export function VolumesList({ envId, envName, initial }: { envId: string; envNam
           {showSizes && sizes.data ? "Refresh sizes" : "Show sizes"}
         </Button>
         {sizes.error && (
-          <span className="text-xs text-severity-high">
+          <ErrorText as="span" className="text-xs">
             {sizes.error instanceof ApiRequestError ? sizes.error.message : "Couldn't compute sizes"}
-          </span>
+          </ErrorText>
         )}
         {sizes.data && (
           <span className="text-xs text-muted-foreground">

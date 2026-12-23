@@ -18,7 +18,9 @@ import {
   vulnKeys,
 } from "@/lib/vulnerabilities";
 import { reportError } from "@/lib/report-error";
+import { sentence } from "@/lib/words";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 
 const DB_STATE: Record<TrivyDbStatus["state"], string> = {
   ok: "Ready",
@@ -31,17 +33,13 @@ function DbRows({ db, label }: { db: TrivyDbStatus; label: string }) {
   return (
     <>
       <Row label={label}>
-        <span
-          className={
-            db.state === "error"
-              ? "text-severity-high"
-              : db.state === "missing"
-                ? "text-severity-medium"
-                : "text-foreground"
-          }
-        >
-          {DB_STATE[db.state]}
-        </span>
+        {db.state === "error" ? (
+          <ErrorText as="span">{DB_STATE[db.state]}</ErrorText>
+        ) : db.state === "missing" ? (
+          <WarningText as="span">{DB_STATE[db.state]}</WarningText>
+        ) : (
+          <span>{DB_STATE[db.state]}</span>
+        )}
         {db.state === "updating" && <Spinner className="ml-2 inline size-3" />}
       </Row>
       <Row label="Built">
@@ -70,7 +68,7 @@ function DbRows({ db, label }: { db: TrivyDbStatus; label: string }) {
       )}
       {db.error && (
         <Row label="Error" mono>
-          <span className="text-severity-high">{db.error}</span>
+          <ErrorText as="span">{db.error}</ErrorText>
         </Row>
       )}
     </>
@@ -125,29 +123,28 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
         {isPending ? (
           <SkeletonRows label="Loading the scanner's status" rows={6} columns={2} />
         ) : error || !data ? (
-          <p className="px-4 py-6 text-sm text-severity-critical">
+          <ErrorText className="px-4 py-6 text-sm">
             Couldn&apos;t load the scanner status.
-          </p>
+          </ErrorText>
         ) : (
           <>
             {data.unavailable && (
-              <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
-                Scans can&apos;t run: {data.unavailable}
-              </p>
+              <ErrorText className="border-b border-border px-4 py-2 text-xs">
+                Scans can&apos;t run: {sentence(data.unavailable)}
+              </ErrorText>
             )}
             <Section title="Trivy">
               <Row label="Version" mono>
                 {data.trivy.version ?? (
-                  <span className="font-sans text-severity-high">
+                  <ErrorText as="span" className="font-sans">
                     Not installed
-                  </span>
+                  </ErrorText>
                 )}
                 {data.trivy.version &&
                   data.trivy.version !== data.trivy.expectedVersion && (
-                    <span className="font-sans text-severity-medium">
-                      {" "}
-                      · Rampart pins {data.trivy.expectedVersion}
-                    </span>
+                    <WarningText as="span" className="ml-2 font-sans">
+                      Rampart pins {data.trivy.expectedVersion}
+                    </WarningText>
                   )}
               </Row>
               <Row label="Binary" mono>
@@ -155,7 +152,7 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
               </Row>
               {data.trivy.error && (
                 <Row label="Error">
-                  <span className="text-severity-high">{data.trivy.error}</span>
+                  <ErrorText as="span">{data.trivy.error}</ErrorText>
                 </Row>
               )}
             </Section>

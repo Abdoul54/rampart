@@ -61,6 +61,7 @@ import {
   type VulnFilters,
 } from "@/lib/vulnerabilities";
 import { isGone } from "@/lib/resources";
+import { count } from "@/lib/words";
 import { AdvisoryLink, CveSheet } from "./cve-sheet";
 import {
   ScanNowButton,
@@ -69,6 +70,7 @@ import {
   VulnSeverityLabel,
 } from "./parts";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
 import { DetailTabsList } from "@/components/detail-tabs";
@@ -408,9 +410,9 @@ function CvesTab({ envId, imageId }: { envId: string; imageId: string }) {
       {isPending ? (
         <SkeletonRows label="Loading this image's vulnerabilities" rows={8} columns={5} />
       ) : error ? (
-        <p className="px-4 py-6 text-sm text-severity-critical">
+        <ErrorText className="px-4 py-6 text-sm">
           Couldn&apos;t load vulnerabilities.
-        </p>
+        </ErrorText>
       ) : !data.scan ? (
         <EmptyState
           title="Not scanned yet"
@@ -536,9 +538,9 @@ function HistoryTab({ history }: { history: ScanView[] }) {
               </span>
               <span className="min-w-0 text-xs">
                 {s.status === "failed" ? (
-                  <span className="break-words text-severity-high">
+                  <ErrorText as="span" className="break-words">
                     {s.error}
-                  </span>
+                  </ErrorText>
                 ) : s.summary ? (
                   <VulnCountsText counts={s.summary.counts} />
                 ) : (
@@ -668,18 +670,15 @@ export function ImageVulnsView({
               </span>
             )}
             {summary && summary.secrets > 0 && (
-              <span className="text-severity-critical">
-                {summary.secrets} {summary.secrets === 1 ? "secret" : "secrets"}
-              </span>
+              <WarningText as="span">{count(summary.secrets, "secret")}</WarningText>
             )}
             {summary?.os && (
               <span className="font-mono">
                 {summary.os}
                 {summary.eosl && (
-                  <span className="font-sans text-severity-high">
-                    {" "}
-                    · end of life
-                  </span>
+                  <WarningText as="span" className="ml-2 font-sans">
+                    end of life
+                  </WarningText>
                 )}
               </span>
             )}
@@ -718,9 +717,9 @@ export function ImageVulnsView({
       </div>
       <ScannerDbNotice />
       {image.status === "failed" && image.history[0]?.error && (
-        <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
+        <ErrorText className="border-b border-border px-4 py-2 text-xs">
           Last scan failed: {image.history[0].error}
-        </p>
+        </ErrorText>
       )}
 
       <Tabs

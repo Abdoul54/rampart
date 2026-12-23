@@ -51,7 +51,7 @@ function Glyph({ state, className }: { state: ActivityState; className?: string 
       >
         {state === "running" && <Loader2Icon className="animate-spin text-primary" />}
         {state === "succeeded" && <CheckIcon className="text-status-running" />}
-        {state === "failed" && <XIcon className="text-destructive" />}
+        {state === "failed" && <XIcon className="text-error" />}
       </m.span>
     </AnimatePresence>
   );

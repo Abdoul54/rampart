@@ -2,6 +2,7 @@ import type { StackIssue, StackJob, StackJobKind, StackStatus, StackValidation }
 import { cn } from "@rampart/ui/lib/utils";
 import { StatusDot } from "@/components/status-dot";
 import { JOB_LABEL, STATUS_LABEL } from "@/lib/stacks";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 
 const DOT: Record<StackStatus, string> = {
   running: "bg-status-running",
@@ -42,8 +43,8 @@ export function JobLabel({ job }: { job: StackJob }) {
   const verb = JOB_LABEL[job.kind];
   if (job.status === "running") return <span className="text-muted-foreground">{verb} running…</span>;
   if (job.status === "succeeded") return <span className="text-muted-foreground">{verb} done</span>;
-  if (job.status === "interrupted") return <span className="text-severity-high">{verb} interrupted</span>;
-  return <span className="text-severity-critical">{verb} failed</span>;
+  if (job.status === "interrupted") return <WarningText as="span">{verb} interrupted</WarningText>;
+  return <ErrorText as="span">{verb} failed</ErrorText>;
 }
 
 /** Validation problems, each with its line when known. */
@@ -62,9 +63,9 @@ export function IssueList({ issues }: { issues: ShownIssue[] }) {
       {issues.map((issue, i) => (
         <li key={i} className="flex gap-2">
           {issue.warning ? (
-            <span className="shrink-0 font-medium text-severity-medium">Warning</span>
+            <WarningText as="span" className="shrink-0 font-medium">Warning</WarningText>
           ) : (
-            <span className="shrink-0 font-medium text-severity-critical">Error</span>
+            <ErrorText as="span" className="shrink-0 font-medium">Error</ErrorText>
           )}
           {issue.line && <span className="shrink-0 font-mono text-muted-foreground">line {issue.line}</span>}
           <span className="text-foreground">{issue.message}</span>

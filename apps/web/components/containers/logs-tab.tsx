@@ -239,12 +239,11 @@ export function LogsTab({ envId, containerId }: { envId: string; containerId: st
                   </div>
                 ) : (
                   <div
-                    className={cn(
-                      wrap ? "break-all whitespace-pre-wrap" : "truncate whitespace-pre",
-                      row.line.stream === "stderr" ? "text-severity-high" : "text-foreground",
-                    )}
+                    className={cn("text-foreground", wrap ? "break-all whitespace-pre-wrap" : "truncate whitespace-pre")}
                   >
                     {row.line.ts && <span className="mr-2 text-muted-foreground">{row.line.ts.slice(0, 23)}</span>}
+                    {/* The stream, not a verdict: many programs log everything to stderr. */}
+                    {row.line.stream === "stderr" && <span className="mr-2 text-muted-foreground select-none">stderr</span>}
                     <Highlighted text={row.line.line} query={search} />
                     {row.line.truncated && <span className="ml-1 font-sans text-muted-foreground">(line cut)</span>}
                   </div>

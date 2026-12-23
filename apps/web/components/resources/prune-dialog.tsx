@@ -6,6 +6,7 @@ import { ConfirmDestructiveDialog } from "@rampart/ui/components/confirm-destruc
 import { Field, FieldLabel } from "@rampart/ui/components/field";
 import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -105,9 +106,9 @@ export function PruneDialog({
           <div className="max-h-48 overflow-auto py-1" role="list" aria-label={`${label.many} to remove`}>
             {isPending && <ListSkeleton label="Checking what's unused" rows={3} columns={2} grid="grid-cols-[minmax(0,1fr)_4rem]" className="py-0.5 [&>div]:py-1" />}
             {error && (
-              <p className="px-3 py-2 text-xs text-severity-critical">
+              <ErrorText className="px-3 py-2 text-xs">
                 {error instanceof ApiRequestError ? error.message : "Couldn't compute the preview"}
-              </p>
+              </ErrorText>
             )}
             {preview?.items.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">Nothing to remove right now.</p>}
             {preview?.items.map((item) => (

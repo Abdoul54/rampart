@@ -80,7 +80,7 @@ export const DELIVERY_STATUS_DOT: Record<DeliveryStatus, string> = {
   pending: "bg-status-restarting",
   sending: "bg-status-restarting",
   sent: "bg-status-running",
-  failed: "bg-severity-critical",
+  failed: "bg-error",
 };
 
 export const DIGEST_CHOICES = [

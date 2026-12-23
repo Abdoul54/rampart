@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@rampart/ui/components
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@rampart/ui/components/toggle-group";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
@@ -317,9 +318,9 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
                 <pre className="max-h-96 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-5 text-foreground">{yaml}</pre>
               </>
             ) : (
-              <ul className="text-xs text-severity-critical">
+              <ul className="text-xs">
                 {(validation.ok ? [] : validation.errors).map((e) => (
-                  <li key={e}>{e}</li>
+                  <ErrorText as="li" key={e}>{e}</ErrorText>
                 ))}
               </ul>
             )}
@@ -333,9 +334,9 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
         </Tabs>
 
         {errors.length > 0 && (
-          <ul role="alert" className="text-xs text-severity-critical">
+          <ul role="alert" className="text-xs">
             {errors.map((e) => (
-              <li key={e}>{e}</li>
+              <ErrorText as="li" key={e}>{e}</ErrorText>
             ))}
           </ul>
         )}
@@ -420,9 +421,9 @@ export function ImportPolicyDialog({ onClose }: { onClose: () => void }) {
           />
         </Field>
         {errors.length > 0 && (
-          <ul role="alert" className="text-xs text-severity-critical">
+          <ul role="alert" className="text-xs">
             {errors.map((e) => (
-              <li key={e}>{e}</li>
+              <ErrorText as="li" key={e}>{e}</ErrorText>
             ))}
           </ul>
         )}

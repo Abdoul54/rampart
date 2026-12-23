@@ -36,7 +36,7 @@ export function TrendArrow({
       className={cn(
         "inline-flex items-center gap-0.5 font-mono text-xs tabular-nums",
         delta < 0
-          ? "text-severity-high"
+          ? "text-warning"
           : delta > 0
             ? "text-foreground"
             : "text-muted-foreground",

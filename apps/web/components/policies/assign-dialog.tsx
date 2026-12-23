@@ -13,6 +13,7 @@ import { useId, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import { policiesQuery, policyLabel, weakenings } from "@/lib/policies";
 import { Skeleton } from "@rampart/ui/components/skeleton";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 
 export const FOLLOW = "__follow";
 
@@ -154,7 +155,7 @@ export function AssignPolicyDialog({
             {error ? <FieldError>{error}</FieldError> : <FieldDescription>Kept in the audit log with your name, and shown where this policy applies until it's no longer weaker.</FieldDescription>}
           </Field>
         ) : (
-          error && <p className="text-sm text-severity-critical">{error}</p>
+          error && <ErrorText className="text-sm">{error}</ErrorText>
         )}
 
         {selected !== FOLLOW && extra?.(selected)}

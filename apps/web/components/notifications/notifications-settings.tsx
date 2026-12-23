@@ -34,6 +34,7 @@ import { channelsQuery, notificationApi, notificationKeys, notificationSettingsQ
 import { reportError } from "@/lib/report-error";
 import { ChannelStateLabel, type ChannelState, channelState, DeliveryStatusLabel, Section } from "./parts";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 
 const GRID = "grid-cols-[minmax(10rem,1.2fr)_7rem_minmax(10rem,1.4fr)_5rem_9rem_5rem_2rem]";
 /** Phone (below md): name, state and the menu; the channel page has the rest. */
@@ -342,9 +343,9 @@ function OutboundSettings({ settings }: { settings: NotificationSettingsView }) 
               disabled={pending || settings.privateHosts.length >= MAX_PRIVATE_HOSTS}
             />
             {error && (
-              <p id="private-host-error" className="text-xs text-destructive">
+              <ErrorText id="private-host-error" className="text-xs">
                 {error}
-              </p>
+              </ErrorText>
             )}
           </div>
           <Button type="submit" variant="secondary" size="sm" className="mt-0.5" disabled={pending || !draft.trim()}>

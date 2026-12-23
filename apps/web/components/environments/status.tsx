@@ -4,7 +4,7 @@ import { STATUS_LABEL } from "@/lib/environments";
 
 const DOT: Record<EnvironmentStatus, string> = {
   online: "bg-status-running",
-  offline: "bg-severity-critical",
+  offline: "bg-error",
   unknown: "bg-status-exited",
 };
 

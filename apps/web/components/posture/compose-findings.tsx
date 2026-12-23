@@ -4,6 +4,7 @@ import { RULES_BY_ID } from "@rampart/policy";
 import { type ComposeCheckResult, FINDING_SEVERITIES } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { cn } from "@rampart/ui/lib/utils";
 import { useState } from "react";
@@ -104,7 +105,7 @@ export function ComposeCheckDialog({ result, error, onClose }: { result: Compose
             </div>
           )
         ) : error ? (
-          <p className="text-sm text-severity-critical">{error}</p>
+          <ErrorText className="text-sm">{error}</ErrorText>
         ) : (
           <ListSkeleton label="Checking the compose file" rows={3} columns={2} grid="grid-cols-[4.5rem_minmax(0,1fr)]" className="rounded-md border border-border" />
         )}
