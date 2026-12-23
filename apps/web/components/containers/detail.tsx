@@ -5,6 +5,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { Tabs, TabsContent, TabsTrigger } from "@rampart/ui/components/tabs";
 import { toast } from "@rampart/ui/components/toast";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -293,7 +294,7 @@ export function ContainerDetailView({
             </span>
           )}
           {!running && c.state.exitCode !== null && <span className="font-mono">exit code {c.state.exitCode}</span>}
-          {c.state.oomKilled && <span className="text-severity-critical">killed: out of memory</span>}
+          {c.state.oomKilled && <ErrorText as="span">killed: out of memory</ErrorText>}
         </div>
 
         {running && stats && (

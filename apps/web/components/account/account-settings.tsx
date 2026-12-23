@@ -7,6 +7,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@rampart/ui/component
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -124,7 +125,7 @@ function PasswordAction({ label, onSubmit, onCancel }: { label: string; onSubmit
     >
       <FieldLabel htmlFor="tfa-action-password">Your password</FieldLabel>
       <Input id="tfa-action-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <ErrorText className="text-xs">{error}</ErrorText>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={pending || !password}>
           {pending && <Spinner data-icon="inline-start" />}

@@ -2,6 +2,7 @@
 
 import type { JobInfo, JobMessage } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 import { cn } from "@rampart/ui/lib/utils";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -102,7 +103,7 @@ export function JobOutput({
             </span>
             {duration(job) && <span className="tabular-nums">took {duration(job)}</span>}
             {job.exitCode !== null && job.status !== "succeeded" && <span className="font-mono">exit code {job.exitCode}</span>}
-            {job.error && <span className="truncate text-severity-critical">{job.error}</span>}
+            {job.error && <ErrorText as="span" truncate>{job.error}</ErrorText>}
           </>
         ) : (
           <span>{conn === "connecting" ? "Connecting…" : ""}</span>
@@ -152,14 +153,8 @@ export function JobOutput({
 
 /** One output line: commands muted, errors marked. Shared by live and kept output. */
 export function LogLine({ text, skipped = false }: { text: string; skipped?: boolean | undefined }) {
-  return (
-    <div
-      className={cn(
-        "px-4 break-all whitespace-pre-wrap",
-        skipped ? "text-severity-medium" : text.startsWith("$ ") ? "text-muted-foreground" : text.startsWith("error: ") ? "text-severity-critical" : "text-foreground",
-      )}
-    >
-      {text || "\u00a0"}
-    </div>
-  );
+  const line = "px-4 break-all whitespace-pre-wrap";
+  if (skipped) return <WarningText as="div" className={line}>{text}</WarningText>;
+  if (text.startsWith("error: ")) return <ErrorText as="div" className={line}>{text}</ErrorText>;
+  return <div className={cn(line, text.startsWith("$ ") ? "text-muted-foreground" : "text-foreground")}>{text || "\u00a0"}</div>;
 }

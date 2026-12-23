@@ -24,9 +24,11 @@ import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { StripSkeleton } from "@/components/strip-skeleton";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 import { useCan } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
 import { reportError } from "@/lib/report-error";
+import { sentence } from "@/lib/words";
 import { SelectButton } from "@/components/bulk/bar";
 import { AcceptBar } from "./accept-bar";
 
@@ -198,7 +200,7 @@ export function PostureView({ envId }: { envId: string }) {
       </div>
 
       {summary?.error && (
-        <p className="border-b border-border px-4 py-2 text-xs text-severity-high">Last evaluation failed: {summary.error}. Findings below are from the previous run.</p>
+        <WarningText className="border-b border-border px-4 py-2 text-xs">Last evaluation failed: {sentence(summary.error)} Findings below are from the previous run.</WarningText>
       )}
       {summary && !summary.evaluatedAt && !summary.error && (
         <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">Not evaluated yet: the first run starts a few seconds after the API.</p>
@@ -276,7 +278,7 @@ export function PostureView({ envId }: { envId: string }) {
       {isPending ? (
         <SkeletonRows label="Loading findings" rows={6} columns={4} gridClassName={`${GRID} ${NARROW.grid}`} narrowColumns={NARROW.keep.length} />
       ) : error ? (
-        <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>
+        <ErrorText className="px-4 py-6 text-sm">Couldn&apos;t load findings.</ErrorText>
       ) : (
         <ResourceTable
           label="Findings"

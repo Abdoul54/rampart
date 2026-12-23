@@ -10,7 +10,7 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { toast } from "@rampart/ui/components/toast";
 import { cn } from "@rampart/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { ScanSearchIcon } from "lucide-react";
+import { CircleXIcon, ScanSearchIcon } from "lucide-react";
 import { useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
 import {
@@ -126,7 +126,7 @@ export function ScanStatusLabel({
       className={cn(
         "inline-flex items-center gap-1.5 text-xs",
         status === "failed"
-          ? "text-severity-high"
+          ? "text-error"
           : status === "done"
             ? "text-muted-foreground"
             : "text-foreground",
@@ -135,6 +135,7 @@ export function ScanStatusLabel({
       {(status === "queued" || status === "scanning") && (
         <Spinner className="size-3" />
       )}
+      {status === "failed" && <CircleXIcon aria-hidden="true" className="size-3.5" />}
       {SCAN_STATUS_LABEL[status]}
       {status === "done" && stale && (
         <span className="text-muted-foreground">· older DB</span>

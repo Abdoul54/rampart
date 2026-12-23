@@ -33,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeftIcon, EllipsisIcon, PlayIcon, SendIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
@@ -623,9 +624,9 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
 
         <form id={`${uid}-form`} ref={formRef} onSubmit={(e) => void save(e)} noValidate>
           {formError && (
-            <p role="alert" className="border-b border-row-divider px-4 py-2 text-xs text-destructive">
+            <ErrorText role="alert" className="border-b border-row-divider px-4 py-2 text-xs">
               {formError}
-            </p>
+            </ErrorText>
           )}
           <Section title="Channel">
             <div className="grid max-w-3xl grid-cols-1 gap-5 px-4 py-4 md:grid-cols-2">
@@ -718,7 +719,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
           </Section>
 
           <Section title={`Events · ${form.events.length} of ${NOTIFICATION_EVENT_TYPES.length}`}>
-            {fieldErrors.events && <p className="px-4 py-2 text-xs text-destructive">{fieldErrors.events}</p>}
+            {fieldErrors.events && <ErrorText className="px-4 py-2 text-xs">{fieldErrors.events}</ErrorText>}
             <EventPicker events={form.events} digest={form.digestMinutes > 0} minSeverity={form.minSeverity} onChange={(v) => set("events", v)} />
           </Section>
 

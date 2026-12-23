@@ -7,6 +7,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
+import { WarningText } from "@rampart/ui/components/notice-text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
@@ -88,7 +89,7 @@ export function EnvFilePanel({
           )}
         </p>
       )}
-      {mode === "remove" && <p className="px-4 py-2 text-xs text-severity-medium">The .env will be deleted when you save.</p>}
+      {mode === "remove" && <WarningText className="px-4 py-2 text-xs">The .env will be deleted when you save.</WarningText>}
       {mode === "replace" && (
         <div className="flex flex-col gap-1 px-4 py-2">
           <Textarea
@@ -232,7 +233,7 @@ export function EditorTab({
     <div className="flex flex-col">
       {canManage ? (
         <div className="flex min-h-10 touch:min-h-11 flex-wrap items-center gap-2 border-b border-row-divider px-4 py-1 text-xs text-muted-foreground max-md:py-2">
-          {dirty ? <span className="text-severity-medium">Unsaved changes</span> : stack.changedSinceDeploy ? <span>Saved, not deployed yet</span> : <span>Matches what was last deployed</span>}
+          {dirty ? <WarningText as="span">Unsaved changes</WarningText> : stack.changedSinceDeploy ? <span>Saved, not deployed yet</span> : <span>Matches what was last deployed</span>}
           {checked === "ok" && <span>· valid</span>}
           <span className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:[&>*]:flex-1">
             <Button variant="ghost" size="sm" onClick={() => void validate()} disabled={pending !== null}>

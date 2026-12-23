@@ -4,6 +4,7 @@ import type { AuditEntryView, AuditOutcome } from "@rampart/shared";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
 import { cn } from "@rampart/ui/lib/utils";
 import { FOCUS_ROW } from "@rampart/ui/lib/focus";
+import { TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
 import { actorLabel, auditJobLogHref, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
@@ -32,8 +33,8 @@ export function JobLogLink({ entry, className }: { entry: AuditEntryView; classN
 
 const DOT: Record<AuditOutcome, string> = {
   success: "bg-status-running",
-  denied: "bg-severity-high",
-  error: "bg-severity-critical",
+  denied: "bg-warning",
+  error: "bg-error",
 };
 
 export function OutcomeLabel({ outcome }: { outcome: AuditOutcome }) {
@@ -50,8 +51,8 @@ export function DroppedNote({ dropped }: { dropped: number }) {
   if (dropped <= 0) return null;
   return (
     <Tooltip>
-      <TooltipTrigger render={<span />} className="shrink-0 rounded-sm bg-group-header px-1.5 text-xs text-severity-high">
-        +{dropped} dropped
+      <TooltipTrigger render={<span />} className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-group-header px-1.5 text-xs text-warning">
+        <TriangleAlertIcon aria-hidden="true" className="size-3" />+{dropped} dropped
       </TooltipTrigger>
       <TooltipContent>
         {dropped} more unauthenticated failures from this source were not recorded one by one (flood cap: one row

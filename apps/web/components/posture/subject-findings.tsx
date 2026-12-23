@@ -6,6 +6,7 @@ import { useState } from "react";
 import { type FindingFilters, findingsQuery } from "@/lib/posture";
 import { FindingSheet } from "./finding-sheet";
 import { FindingRows, FindingRowsSkeleton, ScoreLine } from "./parts";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 
 const LIVE = ["open", "accepted"] as const;
 
@@ -32,7 +33,7 @@ export function SubjectFindings({
   if (isPending) {
     return <FindingRowsSkeleton showSubject={showSubject} label="Loading findings" />;
   }
-  if (error || !data) return <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load findings.</p>;
+  if (error || !data) return <ErrorText className="px-4 py-6 text-sm">Couldn&apos;t load findings.</ErrorText>;
 
   return (
     <div>

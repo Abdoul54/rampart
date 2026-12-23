@@ -8,6 +8,7 @@ import { type AuditUrlFilters, auditRecentQuery } from "@/lib/audit";
 import { AuditEntryRow, AuditHeaderRow } from "./entry-row";
 import { AuditEntrySheet } from "./entry-sheet";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 
 /**
  * A compact, embeddable slice of the audit log (overview "Recent activity",
@@ -36,7 +37,7 @@ export function AuditPanel({
     <div role="grid" aria-label="Audit entries">
       <AuditHeaderRow compact={compact} />
       {isPending && <SkeletonRows label="Loading recorded activity" rows={3} columns={4} />}
-      {error && <p className="px-4 py-4 text-sm text-severity-critical">Couldn&apos;t load activity.</p>}
+      {error && <ErrorText className="px-4 py-4 text-sm">Couldn&apos;t load activity.</ErrorText>}
       {!isPending && !error && entries.length === 0 && <p className="px-4 py-4 text-sm text-muted-foreground">{emptyText}</p>}
       {entries.map((e) => (
         <AuditEntryRow key={e.id} entry={e} onOpen={setOpen} compact={compact} previous={isPrevious?.(e) ?? false} active={open?.id === e.id} />

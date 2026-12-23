@@ -7,6 +7,7 @@ import { Button } from "@rampart/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@rampart/ui/components/field";
 import { Input } from "@rampart/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
+import { WarningText } from "@rampart/ui/components/notice-text";
 import { TerminalSquareIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccessChangeHandler } from "@/lib/permissions";
@@ -164,7 +165,7 @@ export function TerminalTab({ envId, containerId, defaultUser }: { envId: string
     <div className="flex h-[calc(100dvh-15rem)] min-h-80 flex-col">
       {open && (open.ready.privileged || open.ready.root) && (
         <div className="border-b border-border px-4 py-2">
-          <Alert variant="destructive">
+          <Alert variant="warning">
             <AlertTitle>{open.ready.privileged ? "Privileged container" : "Running as root"}</AlertTitle>
             <AlertDescription>
               {open.ready.privileged
@@ -230,7 +231,7 @@ export function TerminalTab({ envId, containerId, defaultUser }: { envId: string
         </div>
       )}
 
-      {warning && <div className="border-b border-border bg-group-header px-4 py-1.5 text-xs text-severity-high">{warning}</div>}
+      {warning && <WarningText as="div" className="border-b border-border bg-group-header px-4 py-1.5 text-xs">{warning}</WarningText>}
 
       <div className="relative flex-1 bg-panel p-2">
         <div ref={hostRef} className="h-full w-full" />

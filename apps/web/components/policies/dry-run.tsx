@@ -4,6 +4,7 @@ import type { PolicySpec } from "@rampart/policy";
 import type { PolicyDryRun } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Spinner } from "@rampart/ui/components/spinner";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import Link from "next/link";
 import { useState } from "react";
 import { SeverityLabel } from "@/components/posture/parts";
@@ -50,7 +51,7 @@ export function DryRunPanel({ envId, envName, policy }: { envId: string; envName
           {result ? "Run again" : "Dry run"}
         </Button>
       </div>
-      {error && <p className="text-severity-critical">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
       {result && (
         <div className={stale ? "opacity-60" : undefined}>
           <p className="text-muted-foreground">

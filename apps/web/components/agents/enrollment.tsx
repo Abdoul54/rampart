@@ -139,7 +139,7 @@ export function AgentProgress({ envId, envName }: { envId: string; envName: stri
   let text: React.ReactNode = "Waiting for the agent to enroll…";
   let waiting = true;
   if (agent?.incompatible) {
-    dot = "bg-severity-critical";
+    dot = "bg-error";
     text = "The agent connected with a protocol this Rampart can't speak: run the agent with Rampart's version.";
     waiting = false;
   } else if (agent?.connected) {

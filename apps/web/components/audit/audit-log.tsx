@@ -35,6 +35,7 @@ import { AUDIT_GRID, AUDIT_NARROW_GRID, AuditEntryRow, AuditHeaderRow } from "./
 import { AuditEntrySheet } from "./entry-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 
 const ANY = "__any__";
@@ -253,7 +254,7 @@ export function AuditLog({ environments }: { environments: Pick<EnvironmentView,
         <div className="min-w-fit">
         <AuditHeaderRow />
         {isPending && <SkeletonRows label="Loading the audit log" rows={8} columns={6} gridClassName={`${AUDIT_GRID} ${AUDIT_NARROW_GRID}`} narrowColumns={3} />}
-        {error && <p className="px-4 py-6 text-sm text-severity-critical">Couldn&apos;t load the audit log.</p>}
+        {error && <ErrorText className="px-4 py-6 text-sm">Couldn&apos;t load the audit log.</ErrorText>}
         {!isPending &&
           !error &&
           entries.length === 0 &&

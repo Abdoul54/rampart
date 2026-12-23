@@ -216,7 +216,7 @@ export function FleetView() {
               of {rows.length} online
             </span>
             <span>
-              <RollingNumber value={atRisk} className={`font-mono text-sm font-medium ${atRisk ? "text-severity-high" : "text-foreground"}`} />{" "}
+              <RollingNumber value={atRisk} className="font-mono text-sm font-medium text-foreground" />{" "}
               at risk
             </span>
             <span>

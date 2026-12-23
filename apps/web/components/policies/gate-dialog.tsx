@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/com
 import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { cn } from "@rampart/ui/lib/utils";
 import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useQueryClient } from "@tanstack/react-query";
@@ -306,7 +307,7 @@ export function GateDialog({
             }
           />
         ) : error ? (
-          <p className="text-sm text-severity-critical">{error}</p>
+          <ErrorText className="text-sm">{error}</ErrorText>
         ) : (
           <ListSkeleton label="Checking the stack against its policy" rows={3} columns={2} grid="grid-cols-[5rem_minmax(0,1fr)]" className="rounded-md border border-border" />
         )}

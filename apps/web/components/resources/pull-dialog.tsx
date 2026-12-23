@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@rampart/ui/components/field";
 import { Input } from "@rampart/ui/components/input";
 import { Spinner } from "@rampart/ui/components/spinner";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { JobOutput } from "@/components/jobs/job-output";
@@ -15,8 +16,8 @@ import { resourceApi, resourceKeys } from "@/lib/resources";
 function PullStatus({ status }: { status: string }) {
   if (status === "running") return <span>Pulling…</span>;
   if (status === "succeeded") return <span>Pull done</span>;
-  if (status === "interrupted") return <span className="text-severity-high">Pull interrupted</span>;
-  return <span className="text-severity-critical">Pull failed</span>;
+  if (status === "interrupted") return <WarningText as="span">Pull interrupted</WarningText>;
+  return <ErrorText as="span">Pull failed</ErrorText>;
 }
 
 /**

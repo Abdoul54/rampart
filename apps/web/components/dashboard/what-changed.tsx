@@ -10,6 +10,7 @@ import { changesQuery, formatLocal } from "@/lib/dashboard";
 import { findingHref } from "@/lib/posture";
 import { vulnImageHref } from "@/lib/vulnerabilities";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
+import { ErrorText } from "@rampart/ui/components/notice-text";
 import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 
 /** Findings listed per group (worst first); the rest is a link to Posture. */
@@ -206,9 +207,9 @@ export function WhatChanged({ envId, createdAt }: { envId: string; createdAt: st
                 {d.stack}
               </span>
               {d.outcome === "failure" && (
-                <span className="shrink-0 text-xs text-severity-high">
+                <ErrorText as="span" className="shrink-0 text-xs">
                   failed
-                </span>
+                </ErrorText>
               )}
               {d.actor && (
                 <span className="truncate text-xs text-muted-foreground">

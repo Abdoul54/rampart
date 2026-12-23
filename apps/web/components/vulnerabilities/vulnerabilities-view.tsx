@@ -27,6 +27,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { ErrorText, WarningText } from "@rampart/ui/components/notice-text";
 import { StripSkeleton } from "@/components/strip-skeleton";
 import { BugIcon } from "lucide-react";
 
@@ -59,9 +60,9 @@ const columns = col.columns([
             </span>
           )}
           {(r.secrets ?? 0) > 0 && (
-            <span className="shrink-0 text-xs text-severity-critical">
-              · {r.secrets} {r.secrets === 1 ? "secret" : "secrets"}
-            </span>
+            <WarningText as="span" className="shrink-0 text-xs">
+              {r.secrets} {noun(r.secrets ?? 0, "secret")}
+            </WarningText>
           )}
         </span>
       );
@@ -247,17 +248,17 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
       <ScannerDbNotice />
 
       {data?.unavailable && (
-        <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
+        <ErrorText className="border-b border-border px-4 py-2 text-xs">
           Scans can&apos;t run: {sentence(data.unavailable)}{" "}
           {canSeeSettings && (
             <Link
               href="/settings/scanner"
-              className="underline underline-offset-4 hover:text-foreground"
+              className="text-foreground underline decoration-primary underline-offset-4 hover:decoration-2"
             >
               Scanner status
             </Link>
           )}
-        </p>
+        </ErrorText>
       )}
 
       {isPending ? (

@@ -1,6 +1,7 @@
 import type { ContainerAction, ContainerHealth, ContainerState } from "@rampart/shared";
 import { cn } from "@rampart/ui/lib/utils";
 import { StatusDot } from "@/components/status-dot";
+import { WarningText } from "@rampart/ui/components/notice-text";
 
 const DOT: Record<ContainerState, string> = {
   running: "bg-status-running",
@@ -60,9 +61,7 @@ export function ContainerStateLabel({
           {/* On a phone the health stands in for the state, so the label fits its column. */}
           <span className={cn(withHealth && "max-md:hidden")}>{LABEL[state]}</span>
           {health === "unhealthy" && (
-            <span className="text-severity-high">
-              <span className="max-md:hidden">· </span>Unhealthy
-            </span>
+            <WarningText as="span">Unhealthy</WarningText>
           )}
           {health === "starting" && (
             <span>

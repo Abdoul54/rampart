@@ -4,6 +4,7 @@ import type { ComposeAvailability, StackSummary, UnmanagedStack } from "@rampart
 import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/alert";
 import { Button } from "@rampart/ui/components/button";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
+import { WarningText } from "@rampart/ui/components/notice-text";
 import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
 import { FOCUS_ROW } from "@rampart/ui/lib/focus";
@@ -78,7 +79,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
         </span>
         {changed > 0 && (
           <span>
-            <RollingNumber value={changed} className="font-medium text-severity-medium" /> changed since deploy
+            <RollingNumber value={changed} className="font-medium text-foreground" /> changed since deploy
           </span>
         )}
         {overridden > 0 && (
@@ -95,7 +96,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               docker compose <span className="font-mono">{compose.version}</span>
             </>
           ) : (
-            <span className="text-severity-high">docker compose not installed</span>
+            <WarningText as="span">docker compose not installed</WarningText>
           )}
         </span>
       </div>
@@ -157,7 +158,7 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               <div role="gridcell" className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-mono text-[13px] text-foreground">{s.name}</span>
                 {s.containsSelf && <span className="text-xs text-muted-foreground max-md:hidden">· this Rampart</span>}
-                {s.changedSinceDeploy && <span className="shrink-0 text-xs text-severity-medium">changed</span>}
+                {s.changedSinceDeploy && <WarningText as="span" className="shrink-0 text-xs">changed</WarningText>}
                 {s.overridden && (
                   <span className="flex shrink-0 items-center gap-1 text-xs text-foreground" title={`Past policy ${s.policy}: see the stack for the reason`}>
                     <ShieldAlertIcon aria-hidden="true" className="size-3" />
