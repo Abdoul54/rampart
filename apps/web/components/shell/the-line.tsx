@@ -12,6 +12,7 @@ import { useParams } from "next/navigation";
 import { fleetQuery } from "@/lib/dashboard";
 import { useCan } from "@/lib/permissions";
 import { postureQuery, SEVERITY_BG, SEVERITY_LABEL, SEVERITY_TEXT } from "@/lib/posture";
+import { environmentsQuery } from "@/lib/environments";
 
 interface LineData {
   /** The counts shown: this environment's, or summed over every readable one. */
@@ -20,6 +21,8 @@ interface LineData {
   line: { counts: SeverityCounts; score: number };
   /** Said to screen readers: "in this environment", "in 3 environments". */
   scope: string;
+  /** The environment it covers, by name. */
+  env: string | null;
   /** Outside an environment, with two or more: the one with the lowest score. */
   worst: string | null;
   href: string;
@@ -36,7 +39,11 @@ const MIN_SEGMENT = 0.006;
  * that needs attention. Nothing until there is a score to show.
  */
 function useLineData(): LineData | null {
-  const { envId } = useParams<{ envId?: string }>();
+  const params = useParams<{ envId?: string }>();
+  const { data: environments } = useQuery(environmentsQuery());
+  const current = environments?.find((e) => e.id === params.envId);
+  // An address with an environment that isn't there (the not-found page) is outside them all.
+  const envId = environments && !current ? undefined : params.envId;
   const canPosture = useCan("posture:read", envId ?? null);
   const posture = useQuery({ ...postureQuery(envId ?? ""), enabled: Boolean(envId) && canPosture });
   const fleet = useQuery({ ...fleetQuery(), enabled: !envId });
@@ -44,7 +51,7 @@ function useLineData(): LineData | null {
   if (envId) {
     const d = canPosture ? posture.data : undefined;
     if (!d?.evaluatedAt) return null;
-    return { counts: d.counts, line: { counts: d.counts, score: d.score }, scope: "in this environment", worst: null, href: `/env/${envId}/posture` };
+    return { counts: d.counts, line: { counts: d.counts, score: d.score }, scope: current ? `in the environment ${current.name}` : "in this environment", env: current?.name ?? null, worst: null, href: `/env/${envId}/posture` };
   }
   const rows = (fleet.data ?? []).flatMap((r) => (r.openFindings && r.score !== null ? [{ ...r, openFindings: r.openFindings, score: r.score }] : []));
   const worst = [...rows].sort((a, b) => a.score - b.score || b.openFindings.critical - a.openFindings.critical)[0];
@@ -55,6 +62,7 @@ function useLineData(): LineData | null {
     counts,
     line: { counts: worst.openFindings, score: worst.score },
     scope: rows.length === 1 ? "in this environment" : `in ${rows.length} environments`,
+    env: null,
     worst: rows.length >= 2 ? worst.name : null,
     href: "/",
   };
@@ -87,10 +95,10 @@ export function lineStops(counts: SeverityCounts, score: number): Record<Finding
  * shrinks with a spring; appearing with the page, it is simply there (it is
  * on every page, so it never animates in).
  */
-export function TheLine() {
+export function TheLine({ detail = false }: { /** On one container's or stack's page, the counts say whose they are: the environment's, not its. */ detail?: boolean }) {
   const data = useLineData();
   if (!data) return null;
-  const { counts, line, scope, worst, href } = data;
+  const { counts, line, scope, env, worst, href } = data;
   const present = FINDING_SEVERITIES.filter((s) => counts[s] > 0);
   const stops = lineStops(line.counts, line.score);
   const spoken =
@@ -115,6 +123,11 @@ export function TheLine() {
               <span className={SEVERITY_TEXT[s]}>{SEVERITY_LABEL[s]}</span>
             </span>
           ))
+        )}
+        {detail && env && (
+          <span className="max-lg:hidden">
+            in <span className="font-mono text-foreground">{env}</span>
+          </span>
         )}
         {worst && (
           <span>
