@@ -443,6 +443,38 @@ describe("presence socket", () => {
     expect(admin.json).toHaveLength(2);
   });
 
+  it("has its own connection budget: browsing never uses up the logs' and terminals', nor the other way round", async () => {
+    // A page load is one presence socket: 40 in a minute is someone in a hurry, not a flood.
+    const { h, a, cookie, url } = await presence({ wsConnectLimit: { max: 30, windowMs: 60_000 } });
+    const base = url.replace("/ws/presence", `/ws/environments/${a.id}/containers`);
+    for (let i = 0; i < 40; i++) {
+      const s = opened(await h.openSocket(url, { cookie: cookie.admin }));
+      s.ws.close();
+      await s.closed;
+    }
+    // 30 a minute for the rest, untouched by those 40.
+    const statuses: (number | undefined)[] = [];
+    for (let i = 0; i < 31; i++) statuses.push((await h.openSocket(`${base}/nope/logs`, { cookie: cookie.admin })).status);
+    expect(statuses.slice(0, 30)).not.toContain(429);
+    expect(statuses[30]).toBe(429);
+    opened(await h.openSocket(url, { cookie: cookie.admin })).ws.close();
+  });
+
+  it("still refuses a flood: 120 connections a minute per user", async () => {
+    const { h, cookie, url } = await presence();
+    const connect = async (who: string | undefined) => {
+      const s = await h.openSocket(url, { cookie: who });
+      if (s.status === 101) {
+        opened(s).ws.close();
+        await opened(s).closed;
+      }
+      return s.status;
+    };
+    for (let i = 0; i < 120; i++) expect(await connect(cookie.viewer)).toBe(101);
+    expect(await connect(cookie.viewer)).toBe(429);
+    expect(await connect(cookie.admin)).toBe(101); // each user has their own
+  });
+
   it("caps tabs per user", async () => {
     const { h, cookie, url } = await presence();
     for (let i = 0; i < 20; i++) opened(await h.openSocket(url, { cookie: cookie.viewer }));
