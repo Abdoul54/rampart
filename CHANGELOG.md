@@ -38,6 +38,7 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - On a detail page, the header's counts say which environment they cover, so they no longer look like the item's own.
 - Failures and warnings have their own colours, always with an icon and words. The severity colours now only ever mean the severity of a finding or a CVE. In container logs, stderr lines are marked `stderr` instead of being coloured.
 - "Reset a password" shows the command for the Docker image first.
+- While Rampart's UI starts or restarts, its pages answer 503 with `Retry-After` instead of an internal error.
 
 ### Fixed
 

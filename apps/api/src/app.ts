@@ -313,7 +313,7 @@ export function createApp(input: AppDeps) {
   app.all("/ws/*", () => {
     throw errors.notFound();
   });
-  app.all("*", proxyToNext(deps.config.nextInternalUrl));
+  app.all("*", proxyToNext(deps.config.nextInternalUrl, deps.ui));
 
   return Object.assign(app, { injectWebSocket: ws.injectWebSocket });
 }

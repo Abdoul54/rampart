@@ -2,13 +2,21 @@ import type { Context } from "hono";
 import { proxy } from "hono/proxy";
 import type { AppEnv } from "./context.ts";
 import { logServerError, REQUEST_ID_HEADER } from "./server-errors.ts";
+import type { ChildState } from "./supervisor.ts";
+
+/** Seconds: the UI server is usually up within one or two. */
+const RETRY_AFTER = "2";
 
 /**
  * Hono owns the public port; every non-API path is forwarded to the internal
  * Next.js server (CLAUDE.md rule 8). Forwarded headers are set by us, never
  * passed through from the client.
+ *
+ * While the UI server this process supervises starts or restarts, its pages
+ * answer 503 with Retry-After. That's expected, so it isn't logged as a 500:
+ * the supervisor writes down each exit and start itself.
  */
-export function proxyToNext(nextInternalUrl: string) {
+export function proxyToNext(nextInternalUrl: string, ui?: { state: () => ChildState } | null) {
   return async (c: Context<AppEnv>) => {
     // fetch() can't proxy protocol upgrades. The only UI WebSocket is Next's
     // dev hot-reload socket: in development, use the Next port (3001) directly.
@@ -39,6 +47,7 @@ export function proxyToNext(nextInternalUrl: string) {
     } catch (error) {
       // Gone before Next answered: nobody to answer, nothing to report.
       if (clientGone.aborted) return new Response(null, { status: 499 });
+      if (ui && ui.state() !== "up") return c.text("Rampart is starting. Try again in a few seconds.", 503, { "retry-after": RETRY_AFTER });
       throw error;
     }
     if (res.status === 500) logServerError(c, null, { note: "the UI server answered it: its own entry ([web]) has the same request id" });
