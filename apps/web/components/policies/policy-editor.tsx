@@ -32,6 +32,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { environmentsQuery } from "@/lib/environments";
 import { policyApi, policyKeys } from "@/lib/policies";
 import { SEVERITY_LABEL } from "@/lib/posture";
+import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { DryRunPanel } from "./dry-run";
 
 const DEFAULT = "__default";
@@ -153,6 +154,11 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
   const [spec, setSpec] = useState<PolicySpec>(() => structuredClone(initial));
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
+  const unsaved = useUnsavedGuard(
+    !readOnly && JSON.stringify(spec) !== JSON.stringify(initial),
+    target.kind === "new" ? "This policy isn't created yet. Closing it loses what you filled in." : "Your changes to this policy aren't saved. Closing it loses them.",
+  );
+  const close = () => unsaved.leave(onClose);
   const set = (patch: Partial<PolicySpec>) => {
     setSpec((s) => ({ ...s, ...patch }));
     setErrors([]);
@@ -191,7 +197,7 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
 
   const title = target.kind === "new" ? "New policy" : target.kind === "edit" ? `Edit ${target.policy.name}` : target.policy.name;
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className={target.kind !== "new" ? "font-mono" : undefined}>{title}</DialogTitle>
@@ -335,7 +341,7 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
         )}
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {readOnly ? "Close" : "Cancel"}
           </Button>
           {!readOnly && (
@@ -345,6 +351,7 @@ export function PolicyEditor({ target, onClose }: { target: EditorTarget; onClos
             </Button>
           )}
         </DialogFooter>
+        {unsaved.element}
       </DialogContent>
     </Dialog>
   );
@@ -357,6 +364,8 @@ export function ImportPolicyDialog({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
+  const unsaved = useUnsavedGuard(text.trim() !== "", "This policy isn't imported yet. Closing it loses the YAML.");
+  const close = () => unsaved.leave(onClose);
 
   async function submit() {
     setPending(true);
@@ -373,7 +382,7 @@ export function ImportPolicyDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import policy</DialogTitle>
@@ -418,7 +427,7 @@ export function ImportPolicyDialog({ onClose }: { onClose: () => void }) {
           </ul>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             Cancel
           </Button>
           <Button disabled={pending || !text.trim()} onClick={() => void submit()}>
@@ -426,6 +435,7 @@ export function ImportPolicyDialog({ onClose }: { onClose: () => void }) {
             Import
           </Button>
         </DialogFooter>
+        {unsaved.element}
       </DialogContent>
     </Dialog>
   );

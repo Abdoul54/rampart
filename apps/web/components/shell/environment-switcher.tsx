@@ -12,9 +12,10 @@ import {
 } from "@rampart/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronsUpDownIcon, SettingsIcon } from "lucide-react";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { StatusDot } from "@/components/environments/status";
 import { environmentsQuery, STATUS_LABEL } from "@/lib/environments";
+import { useGo } from "@/lib/use-go";
 
 export function EnvironmentSwitcher({
   initial,
@@ -25,7 +26,7 @@ export function EnvironmentSwitcher({
   canManage: boolean;
   fallbackEnvId?: string;
 }) {
-  const router = useRouter();
+  const go = useGo();
   const pathname = usePathname();
   const { envId } = useParams<{ envId?: string }>();
   const { data: environments } = useQuery({ ...environmentsQuery(), initialData: initial });
@@ -36,14 +37,14 @@ export function EnvironmentSwitcher({
     const target = envId && pathname.startsWith(`/env/${envId}`)
       ? pathname.replace(`/env/${envId}`, `/env/${id}`)
       : `/env/${id}`;
-    router.push(target);
+    go(target);
   }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Switch environment"
-        className="flex h-9 w-full items-center gap-2 glass-control rounded-lg px-2.5 touch:h-11 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-foreground/[0.08]"
+        className="flex h-9 w-full items-center gap-2 glass-control rounded-lg px-2.5 touch:h-11 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-foreground/[0.08]"
       >
         {current ? (
           <>
@@ -75,7 +76,7 @@ export function EnvironmentSwitcher({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => router.push("/settings/environments")}>
+              <DropdownMenuItem onClick={() => go("/settings/environments")}>
                 <SettingsIcon />
                 Manage environments
               </DropdownMenuItem>

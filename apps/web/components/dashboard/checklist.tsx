@@ -4,8 +4,9 @@ import type { UserNotice } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { toast } from "@rampart/ui/components/toast";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import {
 import { useCan, useMe } from "@/lib/permissions";
 import { accountApi } from "@/lib/users";
 import { scannerStatusQuery, vulnerabilitiesQuery } from "@/lib/vulnerabilities";
+import { reportError } from "@/lib/report-error";
 
 /**
  * The "first image scan" step, live: it can't finish on its own on an empty
@@ -63,15 +65,19 @@ export function OnboardingChecklist() {
   const skip = useMutation({
     mutationFn: (notice: UserNotice) => accountApi.dismissNotice(notice),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: dashboardKeys.onboarding }),
-    onError: (e) => toast.add({ type: "error", title: "Couldn't skip the step", description: e.message }),
+    onError: (e) => reportError("Couldn't skip the step", e),
   });
   // Steps seen undone while this page is open: when one of them turns done,
   // its check pops in (motion.css, `.check-in`). Done on arrival: just shown.
   const [seenUndone, setSeenUndone] = useState<ReadonlySet<string>>(() => new Set());
   const undone = data?.steps.filter((s) => !s.done).map((s) => s.id) ?? [];
   if (undone.some((id) => !seenUndone.has(id))) setSeenUndone(new Set([...seenUndone, ...undone]));
+  const [unfolded, setUnfolded] = useState(false);
   if (!data?.visible) return null;
   const done = data.steps.filter((s) => s.done).length;
+  // What was done before this visit takes one line; a step finished just now stays to show its check.
+  const past = data.steps.filter((s) => s.done && !seenUndone.has(s.id));
+  const steps = [...data.steps.filter((s) => !past.includes(s)), ...(unfolded ? past : [])];
   return (
     <section
       aria-labelledby="checklist-heading"
@@ -99,7 +105,7 @@ export function OnboardingChecklist() {
         </Button>
       </h2>
       <ol>
-        {data.steps.map((step) => {
+        {steps.map((step) => {
           const live = step.id === "scan" && !step.done ? scanStep : null;
           const label = live ? { ...ONBOARDING_LABEL[step.id], hint: live.hint } : ONBOARDING_LABEL[step.id];
           const href = live ? live.href : step.href;
@@ -142,7 +148,7 @@ export function OnboardingChecklist() {
               {href && !step.done ? (
                 <Link
                   href={href}
-                  className="flex h-10 touch:h-11 min-w-0 flex-1 items-center gap-3 px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none"
+                  className={cn("flex h-10 touch:h-11 min-w-0 flex-1 items-center gap-3 px-4 text-sm hover:bg-group-header/60", FOCUS_ROW)}
                 >
                   {body}
                 </Link>
@@ -167,6 +173,17 @@ export function OnboardingChecklist() {
           );
         })}
       </ol>
+      {past.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={unfolded}
+          onClick={() => setUnfolded(!unfolded)}
+          className={cn("flex h-8 touch:h-11 w-full items-center gap-3 border-t border-border px-4 text-left text-xs text-muted-foreground hover:bg-group-header/60 hover:text-foreground", FOCUS_ROW)}
+        >
+          <ChevronRightIcon aria-hidden="true" className={cn("size-4 shrink-0 transition-transform duration-(--duration-fast) ease-out", unfolded && "rotate-90")} />
+          {past.length} {past.length === 1 ? "step" : "steps"} done
+        </button>
+      )}
     </section>
   );
 }

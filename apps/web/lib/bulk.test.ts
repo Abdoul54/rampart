@@ -1,6 +1,6 @@
 import type { BulkCounts } from "@rampart/shared";
 import { describe, expect, it } from "vitest";
-import { bulkOutcome, bulkPill, bulkProgress, inFlightIds, partition } from "./bulk";
+import { bulkOutcome, bulkPill, bulkProgress, inFlightIds, partition, selectedText } from "./bulk";
 
 const counts = (done: number, skipped = 0, failed = 0): BulkCounts => ({ done, skipped, failed });
 
@@ -31,6 +31,13 @@ describe("bulkOutcome", () => {
   it("covers findings and users, which aren't jobs", () => {
     expect(bulkOutcome("findings.accept", counts(4)).title).toBe("Accepted the risk of 4 findings");
     expect(bulkOutcome("users.disable", counts(1, 1)).title).toBe("Disabled 1 of 2 users");
+  });
+});
+
+describe("selectedText", () => {
+  it("says how many of the rows shown are selected", () => {
+    expect(selectedText("containers", 2, 4)).toBe("2 of 4 containers selected.");
+    expect(selectedText("users", 1, 1)).toBe("1 of 1 user selected.");
   });
 });
 

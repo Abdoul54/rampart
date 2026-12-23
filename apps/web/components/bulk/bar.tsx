@@ -4,6 +4,7 @@ import { BULK_MAX_ITEMS } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { ListChecksIcon, XIcon } from "lucide-react";
 import { useEffect } from "react";
+import { type BulkResource, selectedText } from "@/lib/bulk";
 import type { Selection } from "@/lib/selection";
 
 export interface BulkAction {
@@ -29,7 +30,19 @@ function whyOff(actions: BulkAction[]): string | null {
  * something is selected, and through a phone's whole select mode, where it's
  * the way out too. Goes in ResourceTable's `bar`.
  */
-export function BulkBar({ selection, shown, actions }: { selection: Selection; /** Ids of the rows on screen. */ shown: readonly string[]; actions: BulkAction[] }) {
+export function BulkBar({
+  of,
+  selection,
+  shown,
+  actions,
+}: {
+  /** What the rows are. */
+  of: BulkResource;
+  selection: Selection;
+  /** Ids of the rows on screen. */
+  shown: readonly string[];
+  actions: BulkAction[];
+}) {
   const count = selection.ids.size;
   const tooMany = count > BULK_MAX_ITEMS ? `At most ${BULK_MAX_ITEMS} at a time` : null;
   const note = tooMany ?? whyOff(actions);
@@ -48,7 +61,12 @@ export function BulkBar({ selection, shown, actions }: { selection: Selection; /
     <>
       {/* Always mounted, so a screen reader hears each change. */}
       <span role="status" className="sr-only">
-        {count > 0 ? `${count} selected` : ""}
+        {count > 0 && (
+          <>
+            {selectedText(of, count, shown.length)}
+            <span className="pointer-coarse:hidden"> Press B for actions.</span>
+          </>
+        )}
       </span>
       {selection.selecting && (
         <div
@@ -69,7 +87,7 @@ export function BulkBar({ selection, shown, actions }: { selection: Selection; /
             Done
           </Button>
           {note && <span className="min-w-0 text-xs text-muted-foreground max-md:order-last max-md:w-full max-md:px-2 max-md:pb-1">{note}</span>}
-          <div className="flex items-center gap-1.5 max-md:w-full max-md:[&>*]:flex-1">
+          <div data-bulk-actions className="flex items-center gap-1.5 max-md:w-full max-md:[&>*]:flex-1">
             {actions.map((a) => (
               <Button
                 key={a.label}
@@ -88,11 +106,12 @@ export function BulkBar({ selection, shown, actions }: { selection: Selection; /
             variant="ghost"
             size="icon-sm"
             aria-label="Clear the selection"
-            title="Clear (Esc)"
+            title="Clear"
+            data-bulk-clear
             className="max-md:hidden"
             onClick={(e) => {
               // The bar goes with the selection: hand the focus to the list.
-              e.currentTarget.closest("[role=toolbar]")?.parentElement?.querySelector<HTMLElement>("[role=grid]")?.focus({ preventScroll: true });
+              e.currentTarget.closest("[role=toolbar]")?.parentElement?.querySelector<HTMLElement>("[role=row][data-cursor]")?.focus({ preventScroll: true });
               selection.clear();
             }}
           >
@@ -127,7 +146,7 @@ export function ListKeys({ selectable, className }: { selectable: boolean; class
       <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> to move, <kbd className="font-mono">↵</kbd> to open
       {selectable && (
         <>
-          , <kbd className="font-mono">x</kbd> to select
+          , <kbd className="font-mono">x</kbd> to select, <kbd className="font-mono">b</kbd> for actions
         </>
       )}
     </span>

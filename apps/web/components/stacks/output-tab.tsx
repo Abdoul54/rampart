@@ -4,6 +4,7 @@ import type { StackJob, StackJobRecord } from "@rampart/shared";
 import { CopyButton } from "@rampart/ui/components/copy-button";
 import { Skeleton } from "@rampart/ui/components/skeleton";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { EmptyState } from "@/components/empty-state";
@@ -96,7 +97,8 @@ export function OutputTab({
                 aria-current={job.id === current ? "true" : undefined}
                 onClick={() => onSelect(job.id === runs[0]?.id ? null : job.id)}
                 className={cn(
-                  "flex h-10 touch:h-11 w-full items-center gap-2 border-b border-row-divider px-4 text-left text-xs outline-none focus-visible:bg-group-header",
+                  "flex h-10 touch:h-11 w-full items-center gap-2 border-b border-row-divider px-4 text-left text-xs",
+                  FOCUS_ROW,
                   job.id === current ? "bg-primary-subtle" : "hover:bg-group-header/60",
                 )}
               >

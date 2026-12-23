@@ -46,6 +46,7 @@ export function RemoveBar<T>({ envId, of, selection, rows }: { envId: string; of
   return (
     <>
       <BulkBar
+        of={of.kind}
         selection={selection}
         shown={rows.map((r) => of.itemOf(r).id)}
         actions={[

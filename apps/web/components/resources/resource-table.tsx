@@ -16,8 +16,10 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Selection } from "@/lib/selection";
+import { useGo } from "@/lib/use-go";
 import { isNarrow } from "@/lib/use-narrow";
 
 export const resourceFeatures = tableFeatures({
@@ -54,13 +56,49 @@ export function isTypingTarget(target: EventTarget | null) {
 }
 
 /** Enter there belongs to the control that has the focus. */
-const isControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest("button, a[href]"));
+export const isControl = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest("button, a[href]"));
 
 /**
- * The j/k cursor, drawn as a neutral outline: violet means selected. Hidden
- * where there's no keyboard to move it, and while the mouse leads.
+ * The j/k cursor, drawn as a neutral outline: violet means selected. It's the
+ * row with the focus once a key has moved it. Hidden while the mouse leads, and
+ * on a touch screen until a keyboard is used.
  */
-export const CURSOR_ROW = "outline -outline-offset-1 outline-muted-foreground/70 pointer-coarse:outline-none";
+export const CURSOR_ROW = "outline -outline-offset-1 outline-muted-foreground/70 pointer-coarse:not-focus-visible:outline-none";
+
+const RowContext = createContext<{ href: string | null; focusable: boolean }>({ href: null, focusable: false });
+
+/** What a row's cells know of it: where it leads, and whether Tab stops in it. */
+export function RowScope({ href, focusable, children }: { href: string | null; focusable: boolean; children: React.ReactNode }) {
+  const value = useMemo(() => ({ href, focusable }), [href, focusable]);
+  return <RowContext value={value}>{children}</RowContext>;
+}
+
+/**
+ * The name in a row, as the link it is: Tab reaches it from its row, a screen
+ * reader lists it, Ctrl+click and the middle button open a tab. A plain click
+ * is the row's own (it opens, or picks in a phone's select mode).
+ */
+export function RowLink({ className, children }: { className?: string; children: React.ReactNode }) {
+  const { href, focusable } = useContext(RowContext);
+  if (href === null) return <span className={cn("truncate", className)}>{children}</span>;
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      tabIndex={focusable ? 0 : -1}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey) event.stopPropagation();
+        else event.preventDefault();
+      }}
+      className={cn(
+        "truncate rounded-sm underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
 
 /** A row's checkbox: the callback is per row, so only the rows that change render again. */
 function PickCell({ id, name, checked, focusable, onPick }: { id: string; name: string; checked: boolean; focusable: boolean; onPick: (id: string, range: boolean) => void }) {
@@ -70,13 +108,14 @@ function PickCell({ id, name, checked, focusable, onPick }: { id: string; name: 
 
 /**
  * A dense, sortable list grouped into sections (e.g. In use / Unused), with
- * j/k to move and Enter to open. Rows are 40px; colour only for meaning.
+ * j/k to move the focus and Enter to open. Rows are 40px; colour only for meaning.
  * Mount it once the data is there (a SkeletonRows before): the rows stagger in
  * on that first render only.
  *
  * With `selection`, rows can be picked: a checkbox column (on phones only in
  * the select mode), Shift for a range, x for the row under the cursor, ⌘A for
- * every row shown, Escape to let go. `bar` floats over the bottom of the list.
+ * every row shown, Escape to let go. `bar` floats over the bottom of the list:
+ * B goes to its actions, Escape comes back to the rows.
  */
 export function ResourceTable<T extends RowData>({
   label,
@@ -86,6 +125,7 @@ export function ResourceTable<T extends RowData>({
   getRowId,
   groupOf,
   groups,
+  hrefOf,
   onOpen,
   initialSorting,
   empty,
@@ -104,7 +144,10 @@ export function ResourceTable<T extends RowData>({
   /** Section of a row; sections render in `groups` order with their counts. A section named "" has no header. */
   groupOf: (row: T) => string;
   groups: readonly string[];
-  onOpen: (row: T) => void;
+  /** Where a row leads: its name (a RowLink) links there. */
+  hrefOf: (row: T) => string;
+  /** When opening a row isn't going to its page (a side panel). */
+  onOpen?: (row: T) => void;
   initialSorting: SortingState;
   /** Shown when there are no rows: an EmptyState (what the list is, and the one action that fills it). */
   empty: React.ReactNode;
@@ -118,9 +161,12 @@ export function ResourceTable<T extends RowData>({
   nameOf?: (row: T) => string;
   bar?: React.ReactNode;
 }) {
+  const go = useGo();
+  const open = (row: T) => (onOpen ? onOpen(row) : go(hrefOf(row)));
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [cursor, setCursor] = useState({ index: 0, mouse: false });
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const boxRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const stagger = useRowStagger();
   const table = useTable({ features: resourceFeatures, columns, data, getRowId, state: { sorting }, onSortingChange: setSorting });
@@ -158,6 +204,20 @@ export function ResourceTable<T extends RowData>({
   }, []);
   const onPickAll = useCallback(() => latest.current.selection?.pickAll(latest.current.order), []);
 
+  // Sorted or refetched, the row with the focus may be elsewhere: the cursor goes with it.
+  useLayoutEffect(() => {
+    const row = document.activeElement?.closest<HTMLDivElement>("[role=row]");
+    const index = row ? rowRefs.current.indexOf(row) : -1;
+    if (index >= 0) setCursor((c) => (c.mouse || c.index === index ? c : { ...c, index }));
+  }, [order]);
+
+  /** The keyboard's move: the focus goes to the row itself, so a screen reader reads it and Enter means it. */
+  const moveTo = (index: number) => {
+    setCursor({ index, mouse: false });
+    rowRefs.current[index]?.focus({ preventScroll: true });
+  };
+  const picked = selection ? flat.reduce((n, r) => n + (selection.ids.has(r.id) ? 1 : 0), 0) : 0;
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.defaultPrevented || isTypingTarget(event.target)) return;
@@ -167,29 +227,30 @@ export function ResourceTable<T extends RowData>({
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      // Moving through the list takes the focus off the button clicked before it (a filter, a header), so Enter means the row again.
-      const toList = () => isControl(document.activeElement) && gridRef.current?.focus({ preventScroll: true });
+      const bar = boxRef.current?.querySelector("[role=toolbar]");
       if (event.key === "j" || event.key === "ArrowDown") {
         event.preventDefault();
-        toList();
-        setCursor({ index: Math.min(active + 1, flat.length - 1), mouse: false });
+        if (flat.length > 0) moveTo(Math.min(active + 1, flat.length - 1));
       } else if (event.key === "k" || event.key === "ArrowUp") {
         event.preventDefault();
-        toList();
-        setCursor({ index: Math.max(active - 1, 0), mouse: false });
+        if (flat.length > 0) moveTo(Math.max(active - 1, 0));
       } else if (event.key === "Enter" && flat[active] && !isControl(event.target)) {
         event.preventDefault();
-        onOpen(flat[active].original);
+        open(flat[active].original);
       } else if (selection && event.key.toLowerCase() === "x" && flat[active]) {
         event.preventDefault();
-        toList();
-        setCursor({ index: active, mouse: false });
+        moveTo(active);
         selection.pick(flat[active].id, order, { range: event.shiftKey, keyboard: true });
+      } else if (event.key === "b" && picked > 0 && bar) {
+        event.preventDefault();
+        // The first action that can be used; when none can, the way out.
+        (bar.querySelector<HTMLElement>("[data-bulk-actions] button:enabled") ?? bar.querySelector<HTMLElement>("[data-bulk-clear]"))?.focus();
       } else if (selection?.selecting && event.key === "Escape") {
         event.preventDefault();
-        // The bar goes with the selection: don't let the focus fall off the page with it.
-        if (document.activeElement?.closest("[role=toolbar]")) gridRef.current?.focus({ preventScroll: true });
-        selection.clear();
+        // From the bar, back to the rows with the selection kept; from the rows, let go of it.
+        const inBar = bar?.contains(document.activeElement) ?? false;
+        if (inBar) moveTo(active);
+        if (!inBar || picked === 0) selection.clear();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -200,7 +261,6 @@ export function ResourceTable<T extends RowData>({
     rowRefs.current[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const picked = selection ? flat.reduce((n, r) => n + (selection.ids.has(r.id) ? 1 : 0), 0) : 0;
   // The checkbox sits in the row's left padding, out of the columns' grid.
   const pad = !selection ? "" : selection.selecting ? "pl-10 touch:pl-11" : "md:pl-10 md:pointer-coarse:pl-11";
   // Over the row's bottom border too: the target is the row's full height (44px on touch).
@@ -208,7 +268,8 @@ export function ResourceTable<T extends RowData>({
 
   let index = -1;
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    // Focusable from code: where the focus goes when the bar it was in is gone.
+    <div ref={boxRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
       <div
         ref={gridRef}
         className={cn("flex-1 overflow-auto outline-none", bar && selection?.selecting && "scroll-pb-16 pb-16 max-md:scroll-pb-32 max-md:pb-32")}
@@ -271,14 +332,23 @@ export function ResourceTable<T extends RowData>({
                     role="row"
                     aria-selected={selection ? selected : undefined}
                     data-cursor={i === active ? "" : undefined}
-                    tabIndex={-1}
+                    tabIndex={i === active ? 0 : -1}
+                    onFocus={(e) => {
+                      const mouse = !e.target.matches(":focus-visible");
+                      if (i !== active || cursor.mouse !== mouse) setCursor({ index: i, mouse });
+                    }}
                     onMouseDown={(e) => selection && e.shiftKey && e.preventDefault()}
                     onClick={(e) => {
                       // Shift extends the selection from anywhere on the row; in a phone's select mode a tap picks it.
                       if (selection && (e.shiftKey || (selection.selecting && isNarrow()))) onPick(row.id, e.shiftKey);
-                      else onOpen(row.original);
+                      else open(row.original);
                     }}
-                    onMouseMove={() => (i !== active || !cursor.mouse) && setCursor({ index: i, mouse: true })}
+                    onMouseMove={() => {
+                      if (i === active && cursor.mouse) return;
+                      // The mouse leads now: Enter means the row under it, not the one the keyboard left.
+                      if (i !== active && document.activeElement === rowRefs.current[active]) gridRef.current?.focus({ preventScroll: true });
+                      setCursor({ index: i, mouse: true });
+                    }}
                     className={cn(
                       "relative grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                       grid,
@@ -286,9 +356,10 @@ export function ResourceTable<T extends RowData>({
                       pad,
                       enter.className,
                       selected ? "bg-primary-subtle" : "hover:bg-group-header/60",
-                      i === active && !cursor.mouse && CURSOR_ROW,
+                      i === active && !cursor.mouse ? CURSOR_ROW : "outline-none",
                     )}
                   >
+                    <RowScope href={hrefOf(row.original)} focusable={i === active}>
                     {selection && (
                       <div role="gridcell" className={pickCell}>
                         <PickCell id={row.id} name={nameOf?.(row.original) ?? row.id} checked={selected} focusable={i === active} onPick={onPick} />
@@ -299,6 +370,7 @@ export function ResourceTable<T extends RowData>({
                         <table.FlexRender cell={cell} />
                       </div>
                     ))}
+                    </RowScope>
                   </div>
                 );
               })}

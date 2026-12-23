@@ -2,6 +2,8 @@ import { CHANNEL_TYPE_LABELS, CHANNEL_TYPES, type ChannelType } from "@rampart/s
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
+import { cn } from "@rampart/ui/lib/utils";
 
 const TYPE_HINT: Record<ChannelType, string> = {
   webhook: "A signed JSON POST to your own endpoint",
@@ -30,7 +32,7 @@ export function ChannelTypePicker() {
             <li key={t}>
               <Link
                 href={`/settings/notifications/new?type=${t}`}
-                className="flex h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4 text-sm outline-none hover:bg-group-header/60 focus-visible:bg-primary-subtle"
+                className={cn("flex h-10 touch:h-11 items-center gap-4 border-b border-row-divider px-4 text-sm hover:bg-group-header/60", FOCUS_ROW)}
               >
                 <span className="w-32 shrink-0 text-foreground">{CHANNEL_TYPE_LABELS[t]}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{TYPE_HINT[t]}</span>

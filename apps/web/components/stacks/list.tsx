@@ -6,6 +6,7 @@ import { Button } from "@rampart/ui/components/button";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useRowStagger } from "@rampart/ui/hooks/use-row-stagger";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useQuery } from "@tanstack/react-query";
 import { LayersIcon, PlusIcon, ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
@@ -146,7 +147,8 @@ export function StackListView({ envId, initial }: { envId: string; initial: Stac
               role="row"
               style={stagger(i).style}
               className={cn(
-                "grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60 focus-visible:bg-group-header focus-visible:outline-none",
+                "grid h-10 touch:h-11 items-center gap-3 border-b border-row-divider px-4 text-sm hover:bg-group-header/60",
+                FOCUS_ROW,
                 GRID,
                 NARROW_GRID,
                 stagger(i).className,

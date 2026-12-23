@@ -15,6 +15,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { findingQuery, postureApi, postureKeys, STATUS_LABEL } from "@/lib/posture";
+import { reportError } from "@/lib/report-error";
 import { useAcceptFields } from "./accept-fields";
 import { SeverityLabel, StatusLabel } from "./parts";
 import { SheetSkeleton } from "@/components/skeletons";
@@ -90,7 +91,7 @@ function FindingBody({ envId, finding }: { envId: string; finding: FindingDetail
       toast.add({ type: "success", title: "Acceptance revoked", description: "The finding is open again." });
       void queryClient.invalidateQueries({ queryKey: postureKeys.all(envId) });
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't revoke", description: e instanceof ApiRequestError ? e.message : undefined });
+      reportError("Couldn't revoke", e);
     } finally {
       setRevoking(false);
     }

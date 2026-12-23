@@ -3,6 +3,7 @@
 import type { AuditEntryView, AuditOutcome } from "@rampart/shared";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@rampart/ui/components/tooltip";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import Link from "next/link";
 import { RelativeTime } from "@/components/relative-time";
 import { actorLabel, auditJobLogHref, OUTCOME_LABEL, targetLabel } from "@/lib/audit";
@@ -22,7 +23,7 @@ export function JobLogLink({ entry, className }: { entry: AuditEntryView; classN
       // Inside a clickable row: open the log, not the entry.
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
-      className={cn("shrink-0 rounded-sm text-xs text-foreground underline decoration-primary underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring/50", className)}
+      className={cn("shrink-0 rounded-sm text-xs text-foreground underline decoration-primary underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ring", className)}
     >
       {entry.action === "stacks.job_finished" ? "Output" : "Log"}
     </Link>
@@ -95,11 +96,12 @@ export function AuditEntryRow({
       }}
       style={enter?.style}
       className={cn(
-        "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm outline-none",
+        "grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
+        FOCUS_ROW,
         compact ? COMPACT_GRID : AUDIT_GRID,
         AUDIT_NARROW_GRID,
         enter?.className,
-        active ? "bg-primary-subtle" : "hover:bg-group-header/60 focus-visible:bg-group-header",
+        active ? "bg-primary-subtle" : "hover:bg-group-header/60",
       )}
     >
       <span role="gridcell" className={cn("truncate text-xs text-muted-foreground", WIDE)}>

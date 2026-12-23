@@ -10,8 +10,10 @@ import { toast } from "@rampart/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/errors";
-import { READ_ONLY_AGENT_REASON, useCan, useReadOnlyAgent } from "@/lib/permissions";
+import { useCan, useHostBlocked } from "@/lib/permissions";
 import { stackApi, stackKeys } from "@/lib/stacks";
+import { reportError } from "@/lib/report-error";
+import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { ComposeEditor } from "./compose-editor";
 import { IssueList, issuesFromApi, type ShownIssue, shownIssues } from "./status";
 
@@ -130,7 +132,7 @@ export function EditorTab({
 }) {
   const canManage = useCan("stacks:manage", envId);
   // Saving is fine on a read-only agent; deploying changes the host.
-  const readOnly = useReadOnlyAgent(envId);
+  const blocked = useHostBlocked(envId);
   const queryClient = useQueryClient();
   const saved = stack.composeYaml ?? "";
   const [draft, setDraft] = useState(saved);
@@ -142,6 +144,12 @@ export function EditorTab({
   const [pending, setPending] = useState<"validate" | "save" | null>(null);
   const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
   const dirty = draft !== base || envMode !== "keep";
+  const unsaved = useUnsavedGuard(
+    canManage && dirty,
+    <>
+      Your changes to <span className="font-mono">{stack.name}</span> aren&apos;t saved. Leaving loses them; the saved file stays as it is.
+    </>,
+  );
 
   // Someone else saved while we had no local edits: follow the server.
   if (saved !== base && draft === base) {
@@ -164,7 +172,7 @@ export function EditorTab({
       setIssues(shownIssues(result));
       if (result.ok) setChecked("ok");
     } catch (error) {
-      toast.add({ type: "error", title: "Couldn't validate", description: error instanceof ApiRequestError ? error.message : undefined });
+      reportError("Couldn't validate", error);
     } finally {
       setPending(null);
     }
@@ -198,7 +206,7 @@ export function EditorTab({
     } catch (error) {
       const found = apiIssues(error);
       if (found) setIssues(found);
-      else toast.add({ type: "error", title: "Couldn't save", description: error instanceof ApiRequestError ? error.message : undefined });
+      else reportError("Couldn't save", error);
       return false;
     } finally {
       setPending(null);
@@ -223,10 +231,10 @@ export function EditorTab({
   return (
     <div className="flex flex-col">
       {canManage ? (
-        <div className="flex h-10 touch:h-11 items-center gap-2 border-b border-row-divider px-4 text-xs text-muted-foreground">
+        <div className="flex min-h-10 touch:min-h-11 flex-wrap items-center gap-2 border-b border-row-divider px-4 py-1 text-xs text-muted-foreground max-md:py-2">
           {dirty ? <span className="text-severity-medium">Unsaved changes</span> : stack.changedSinceDeploy ? <span>Saved, not deployed yet</span> : <span>Matches what was last deployed</span>}
           {checked === "ok" && <span>· valid</span>}
-          <span className="ml-auto flex items-center gap-2">
+          <span className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:[&>*]:flex-1">
             <Button variant="ghost" size="sm" onClick={() => void validate()} disabled={pending !== null}>
               {pending === "validate" && <Spinner data-icon="inline-start" />}
               Validate
@@ -241,8 +249,8 @@ export function EditorTab({
             </Button>
             <Button
               size="sm"
-              disabled={pending !== null || busy || readOnly || (!dirty && !stack.changedSinceDeploy && stack.deployedAt !== null)}
-              title={readOnly ? READ_ONLY_AGENT_REASON : undefined}
+              disabled={pending !== null || busy || blocked !== null || (!dirty && !stack.changedSinceDeploy && stack.deployedAt !== null)}
+              title={blocked ?? undefined}
               onClick={async () => {
                 if (dirty && !(await save())) return;
                 onDeploy();
@@ -268,6 +276,7 @@ export function EditorTab({
       </div>
       <EnvFilePanel names={stack.envNames} mode={envMode} onMode={setEnvMode} text={envText} onText={setEnvText} canEdit={canManage} />
       {check && <ComposeCheckDialog result={check.result} error={check.error} onClose={() => setCheck(null)} />}
+      {unsaved.element}
     </div>
   );
 }

@@ -187,7 +187,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                           <Link
                             href={a.href}
                             onClick={() => setOpen(false)}
-                            className="min-w-0 flex-1 truncate rounded-sm text-xs underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring/50"
+                            className="min-w-0 flex-1 truncate rounded-sm text-xs underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Phrase a={a} />
                             {a.bulk && a.state === "running" && <span className="text-muted-foreground tabular-nums"> · {a.bulk.progress}</span>}
@@ -245,7 +245,7 @@ export function ActivityIsland({ fallbackEnvId }: { fallbackEnvId?: string }) {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.18 } }}
                       exit={{ opacity: 0, transition: { duration: 0.08 } }}
-                      className="flex h-9 w-full items-center gap-2 rounded-[inherit] px-3 touch:h-11 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="flex h-9 w-full items-center gap-2 rounded-[inherit] px-3 touch:h-11 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Glyph state={lead.state} />
                       {/* The phrase rolls up when the lead changes (a new job, or one finishing). */}

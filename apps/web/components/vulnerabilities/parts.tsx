@@ -21,6 +21,7 @@ import {
   vulnApi,
   vulnKeys,
 } from "@/lib/vulnerabilities";
+import { reportError } from "@/lib/report-error";
 
 export const COUNT_SEVERITIES = ["critical", "high", "medium", "low"] as const;
 
@@ -168,17 +169,11 @@ export function ScanNowButton({
       void queryClient.invalidateQueries({ queryKey: vulnKeys.all(envId) });
       void queryClient.invalidateQueries({ queryKey: vulnKeys.scanner });
     } catch (e) {
-      const description =
-        e instanceof ApiRequestError && e.status === 429
-          ? "Too many scans requested: try again in a minute."
-          : e instanceof Error
-            ? e.message
-            : undefined;
-      toast.add({
-        type: "error",
-        title: "Couldn't queue the scan",
-        description,
-      });
+      reportError(
+        "Couldn't queue the scan",
+        e,
+        e instanceof ApiRequestError && e.status === 429 ? "Too many scans requested: try again in a minute." : undefined,
+      );
     } finally {
       setPending(false);
     }

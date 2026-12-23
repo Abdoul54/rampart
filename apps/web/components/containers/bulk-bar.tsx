@@ -56,6 +56,7 @@ export function ContainersBulkBar({ envId, selection, rows }: { envId: string; s
   return (
     <>
       <BulkBar
+        of="containers"
         selection={selection}
         shown={rows.map((c) => c.id)}
         actions={[

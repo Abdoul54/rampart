@@ -17,6 +17,7 @@ import {
   vulnApi,
   vulnKeys,
 } from "@/lib/vulnerabilities";
+import { reportError } from "@/lib/report-error";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
 const DB_STATE: Record<TrivyDbStatus["state"], string> = {
@@ -94,13 +95,7 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
           : undefined,
       });
     } catch (e) {
-      const description =
-        e instanceof ApiRequestError && e.status === 429
-          ? "Updated a moment ago: try again in a minute."
-          : e instanceof Error
-            ? e.message
-            : undefined;
-      toast.add({ type: "error", title: "Update failed", description });
+      reportError("Update failed", e, e instanceof ApiRequestError && e.status === 429 ? "Updated a moment ago: try again in a minute." : undefined);
       void queryClient.invalidateQueries({ queryKey: vulnKeys.scanner });
     } finally {
       setUpdating(false);

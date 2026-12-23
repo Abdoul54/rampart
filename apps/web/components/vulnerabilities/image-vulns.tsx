@@ -32,7 +32,7 @@ import {
 import { cn } from "@rampart/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useTable, type SortingState } from "@tanstack/react-table";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { useTouchSized } from "@/lib/use-narrow";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import Link from "next/link";
@@ -42,6 +42,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { DetailHeader, GoneNotice } from "@/components/resources/detail-parts";
 import {
   CURSOR_ROW,
+  isControl,
   isTypingTarget,
   type NarrowColumns,
   narrowHidden,
@@ -165,7 +166,7 @@ function CveTable({
   const [sorting, setSorting] = useState<SortingState>([
     { id: "severity", desc: false },
   ]);
-  const [cursor, setCursor] = useState(0);
+  const [cursor, setCursor] = useState({ index: 0, mouse: false });
   const table = useTable({
     features: resourceFeatures,
     columns,
@@ -175,7 +176,9 @@ function CveTable({
     onSortingChange: setSorting,
   });
   const rows = table.getRowModel().rows;
+  const active = Math.min(cursor.index, Math.max(rows.length - 1, 0));
   const parentRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<number, HTMLDivElement>());
   // Rows are 44px when touch-sized, 40px otherwise.
   const touch = useTouchSized();
   const virtualizer = useVirtualizer({
@@ -183,23 +186,33 @@ function CveTable({
     getScrollElement: () => parentRef.current,
     estimateSize: () => (touch ? 44 : 40),
     overscan: 12,
+    // The cursor's row is always there, however far the list is scrolled: it holds the focus.
+    rangeExtractor: (range) => [...new Set([...defaultRangeExtractor(range), active])].filter((i) => i < range.count).sort((a, b) => a - b),
   });
   useEffect(() => virtualizer.measure(), [touch, virtualizer]);
-  const active = Math.min(cursor, Math.max(rows.length - 1, 0));
+
+  // j/k move the focus itself, once the row they lead to is drawn.
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current) return;
+    wanted.current = false;
+    rowRefs.current.get(active)?.focus({ preventScroll: true });
+  }, [active, cursor]);
+  function moveTo(index: number) {
+    wanted.current = true;
+    setCursor({ index, mouse: false });
+    virtualizer.scrollToIndex(index);
+  }
 
   function onKeyDown(event: React.KeyboardEvent) {
-    if (isTypingTarget(event.target)) return;
+    if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "j" || event.key === "ArrowDown") {
       event.preventDefault();
-      const next = Math.min(active + 1, rows.length - 1);
-      setCursor(next);
-      virtualizer.scrollToIndex(next);
+      moveTo(Math.min(active + 1, rows.length - 1));
     } else if (event.key === "k" || event.key === "ArrowUp") {
       event.preventDefault();
-      const next = Math.max(active - 1, 0);
-      setCursor(next);
-      virtualizer.scrollToIndex(next);
-    } else if (event.key === "Enter" && rows[active]) {
+      moveTo(Math.max(active - 1, 0));
+    } else if (event.key === "Enter" && rows[active] && !isControl(event.target)) {
       event.preventDefault();
       onOpen(rows[active].original);
     }
@@ -212,7 +225,7 @@ function CveTable({
       role="grid"
       aria-label="Vulnerabilities"
       aria-rowcount={rows.length}
-      tabIndex={0}
+      tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <div
@@ -258,18 +271,30 @@ function CveTable({
           return (
             <div
               key={row.id}
+              ref={(el) => {
+                if (el) rowRefs.current.set(item.index, el);
+                else rowRefs.current.delete(item.index);
+              }}
               role="row"
               aria-rowindex={item.index + 1}
               data-cursor={item.index === active ? "" : undefined}
+              tabIndex={item.index === active ? 0 : -1}
+              onFocus={(e) => {
+                const mouse = !e.target.matches(":focus-visible");
+                if (item.index !== active || cursor.mouse !== mouse) setCursor({ index: item.index, mouse });
+              }}
               onClick={() => onOpen(row.original)}
-              onMouseMove={() => item.index !== active && setCursor(item.index)}
+              onMouseMove={() => {
+                if (item.index === active && cursor.mouse) return;
+                if (item.index !== active && document.activeElement === rowRefs.current.get(active)) parentRef.current?.focus({ preventScroll: true });
+                setCursor({ index: item.index, mouse: true });
+              }}
               className={cn(
                 "absolute inset-x-0 grid h-10 touch:h-11 cursor-pointer items-center gap-3 border-b border-row-divider px-4 text-sm",
                 GRID,
                 NARROW.grid,
                 "hover:bg-group-header/60",
-                // Under the mouse, the hover says it.
-                item.index === active && cn(CURSOR_ROW, "hover:outline-none"),
+                item.index === active && !cursor.mouse ? CURSOR_ROW : "outline-none",
               )}
               style={{ transform: `translateY(${item.start}px)` }}
             >

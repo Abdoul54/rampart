@@ -16,6 +16,7 @@ import { formatBytes } from "@/lib/environments";
 import { AuditPanel } from "@/components/audit/audit-panel";
 import { CONTAINER_TABS, type ContainerTab } from "@/lib/container-tabs";
 import { useCan, useReadOnlyAgent } from "@/lib/permissions";
+import { reportError } from "@/lib/report-error";
 import { ContainerActionsMenu, useContainerActions } from "./actions";
 import { SubjectFindings } from "@/components/posture/subject-findings";
 import { ImageCveSummary } from "@/components/vulnerabilities/image-cve-summary";
@@ -131,7 +132,7 @@ function EnvTab({ envId, c }: { envId: string; c: ContainerDetail }) {
       const value = await containerApi.reveal(envId, c.id, name);
       setRevealed((r) => ({ ...r, [name]: value }));
     } catch (error) {
-      toast.add({ type: "error", title: `Couldn't reveal ${name}`, description: error instanceof ApiRequestError ? error.message : undefined });
+      reportError(`Couldn't reveal ${name}`, error);
     } finally {
       setBusy(null);
     }

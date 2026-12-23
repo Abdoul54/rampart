@@ -78,6 +78,7 @@ export function AcceptBar({ envId, selection, findings }: { envId: string; selec
   return (
     <>
       <BulkBar
+        of="findings"
         selection={selection}
         shown={findings.map((f) => f.id)}
         actions={[

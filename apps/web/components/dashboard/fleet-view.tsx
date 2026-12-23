@@ -10,11 +10,7 @@ import { useMemo } from "react";
 import { EnvironmentStatusLabel } from "@/components/environments/status";
 import { GradeBadge } from "@/components/posture/parts";
 import { RelativeTime } from "@/components/relative-time";
-import {
-  type NarrowColumns,
-  ResourceTable,
-  resourceColumns,
-} from "@/components/resources/resource-table";
+import { type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/components/resources/resource-table";
 import { ResourcesUnavailable } from "@/components/resources/unavailable";
 import { PageHeader } from "@/components/shell/page-header";
 import { fleetQuery, formatDay } from "@/lib/dashboard";
@@ -69,9 +65,7 @@ const columns = [
     sortFn: "alphanumeric",
     cell: (i) => (
       <span className="flex min-w-0 items-center gap-3">
-        <span className="truncate font-mono text-xs text-foreground">
-          {i.getValue()}
-        </span>
+        <RowLink className="font-mono text-xs text-foreground">{i.getValue()}</RowLink>
         <EnvironmentStatusLabel
           status={i.row.original.status}
           className="shrink-0 text-xs"
@@ -254,7 +248,7 @@ export function FleetView() {
             getRowId={(r) => r.id}
             groupOf={groupOf}
             groups={GROUPS}
-            onOpen={(r) => router.push(`/env/${r.id}`)}
+            hrefOf={(r) => `/env/${r.id}`}
             initialSorting={[{ id: "score", desc: false }]}
             empty={
               <EmptyState

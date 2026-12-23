@@ -4,6 +4,8 @@ import { RULES_BY_ID } from "@rampart/policy";
 import { type ComposeCheckResult, FINDING_SEVERITIES } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
+import { cn } from "@rampart/ui/lib/utils";
 import { useState } from "react";
 import { gateSummary } from "@/components/policies/gate-dialog";
 import { CountsText, SeverityLabel } from "./parts";
@@ -30,7 +32,7 @@ export function ComposeFindingList({ result }: { result: ComposeCheckResult }) {
                   type="button"
                   aria-expanded={open}
                   onClick={() => setExpanded(open ? null : key)}
-                  className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 text-left text-xs outline-none hover:bg-group-header focus-visible:bg-group-header"
+                  className={cn("grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 text-left text-xs hover:bg-group-header", FOCUS_ROW)}
                 >
                   <SeverityLabel severity={f.severity} />
                   <span className="flex min-w-0 flex-col gap-0.5">

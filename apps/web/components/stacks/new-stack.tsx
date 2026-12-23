@@ -14,6 +14,8 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { NEW_STACK_TEMPLATE, stackApi, stackKeys } from "@/lib/stacks";
 import { ComposeCheckDialog } from "@/components/posture/compose-findings";
 import { postureApi } from "@/lib/posture";
+import { reportError } from "@/lib/report-error";
+import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { ComposeEditor } from "./compose-editor";
 import { EnvFilePanel } from "./editor-tab";
 import { IssueList, issuesFromApi, type ShownIssue, shownIssues } from "./status";
@@ -32,6 +34,11 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
   const [check, setCheck] = useState<{ result: ComposeCheckResult | null; error: string | null } | null>(null);
   const env = envMode === "replace" && envText.trim() ? envText : undefined;
 
+  const unsaved = useUnsavedGuard(
+    name !== "" || yaml !== NEW_STACK_TEMPLATE || envText !== "",
+    <>{name ? <span className="font-mono">{name}</span> : "This stack"} isn&apos;t created yet. Leaving loses its name, compose file and .env.</>,
+  );
+
   function checkName(): boolean {
     const ok = STACK_NAME_PATTERN.test(name);
     setNameError(ok ? null : STACK_NAME_HINT);
@@ -46,7 +53,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
       setIssues(shownIssues(result));
       setValid(result.ok);
     } catch (error) {
-      toast.add({ type: "error", title: "Couldn't validate", description: error instanceof ApiRequestError ? error.message : undefined });
+      reportError("Couldn't validate", error);
     } finally {
       setPending(null);
     }
@@ -77,7 +84,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
       } else if (error instanceof ApiRequestError && error.status === 409) {
         setNameError(error.message);
       } else {
-        toast.add({ type: "error", title: "Couldn't create the stack", description: error instanceof ApiRequestError ? error.message : undefined });
+        reportError("Couldn't create the stack", error);
       }
       setPending(null);
     }
@@ -147,6 +154,7 @@ export function NewStackForm({ envId, composeAvailable }: { envId: string; compo
         <EnvFilePanel names={[]} mode={envMode} onMode={setEnvMode} text={envText} onText={setEnvText} canEdit />
       </div>
       {check && <ComposeCheckDialog result={check.result} error={check.error} onClose={() => setCheck(null)} />}
+      {unsaved.element}
     </>
   );
 }
