@@ -5,7 +5,10 @@
 // the page where it is: users-2fa covers that. "Replaced" is only accepted
 // when the API reports a valid session for the same user: another user's
 // session in the same browser still sends the page to log in.
-// Needs a fresh stack (--token, --data-dir for the CLI step).
+// Two people sharing a browser: with two tabs on the login page, someone can
+// sign in on the second while the first is in use. The first tab goes away by
+// itself, and never acts as the second person, however quick the click.
+// Needs a fresh stack (--token, --docker-host, --data-dir for the CLI step).
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,4 +84,46 @@ export default async function sessions(run) {
   run.check(!(await sam.getByText(SAM.name).count()), "other user: Sam's name is gone from the page");
   await run.shot(sam, "01-other-user");
   await sam.context().close();
+
+  // (e) Two tabs on the login page: Olga signs in on one, then the admin on the other ------
+  await run.addUser(admin, { name: "Olga Operator", email: "olga@example.test", grants: [{ role: "operator", environmentId: null }] });
+  run.docker("run", "-d", "--name", "shared", "nginx:1.27-alpine");
+  const started = () => run.docker("inspect", "--format", "{{.State.StartedAt}}", "shared").trim();
+  const before = started();
+  const fill = async (page, email) => {
+    await run.signInSlot();
+    await page.fill("#email", email);
+    await page.fill("#password", PASSWORD);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20_000 });
+  };
+  const adminEmail = (await api("GET", "/me")).body.user.email;
+  for (const deaf of [false, true]) {
+    const olga = await run.page(deaf ? "olga-deaf" : "olga");
+    // Without the other tab's word, only the API can tell.
+    if (deaf) await olga.addInitScript(() => delete window.BroadcastChannel);
+    const second = await olga.context().newPage();
+    for (const page of [olga, second]) {
+      await page.goto(`${base}/login`);
+      await page.locator("#email").waitFor();
+    }
+    await fill(olga, "olga@example.test");
+    await olga.goto(`${base}/env/${envId}/containers`);
+    await olga.waitForLoadState("networkidle");
+    await olga.getByRole("button", { name: "Actions for shared" }).click();
+    const restart = olga.getByRole("menuitem", { name: /^Restart/ });
+    await restart.waitFor();
+    await fill(second, adminEmail);
+    if (deaf) await restart.click({ timeout: 3000 }).catch(() => {});
+    const what = deaf ? "a click in the first tab" : "the first tab, not touched again";
+    run.check(await until(async () => !(await olga.getByText("Olga Operator").count()), 5000, 100), `another sign-in: ${what}: Olga's page is gone`);
+    if (deaf) {
+      run.check(started() === before, "another sign-in: the container wasn't restarted");
+      const rows = (await api("GET", "/audit?limit=100")).body;
+      const restarts = Object.values(rows).find(Array.isArray).filter((r) => r.action === "containers.restart");
+      run.check(restarts.every((r) => r.outcome !== "success"), `another sign-in: nothing done under the admin's name (${restarts.length} restarts in the audit log)`);
+      await run.shot(olga, "02-other-sign-in");
+    }
+    await olga.context().close();
+  }
 }

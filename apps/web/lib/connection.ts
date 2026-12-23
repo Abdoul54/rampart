@@ -1,4 +1,5 @@
 import { ApiRequestError } from "./api/errors";
+import { isAnotherUsers, leavePage, withPageUser } from "./page-user";
 
 /**
  * Whether the browser can reach the Rampart API, as the presence socket sees
@@ -49,7 +50,9 @@ export function wasNotSent(error: unknown): boolean {
 
 /**
  * fetch for the API clients: refuses while reconnecting (no request, so no
- * error in the console or the network log), passes through otherwise.
+ * error in the console or the network log). Otherwise it goes out with the user
+ * this page is for; if someone else has signed in since, the page reloads and
+ * the caller never hears back, so nothing reports an error on the way out.
  */
 export const guardedFetch: typeof fetch = (input, init) => {
   if (status === "reconnecting") {
@@ -57,7 +60,11 @@ export const guardedFetch: typeof fetch = (input, init) => {
     if (method.toUpperCase() !== "GET") connection.unsent();
     return Promise.reject(new ApiRequestError(503, NOT_SENT, RECONNECTING_MESSAGE));
   }
-  return fetch(input, init);
+  return fetch(input, withPageUser(input, init)).then(async (res) => {
+    if (!(await isAnotherUsers(res))) return res;
+    leavePage();
+    return new Promise<Response>(() => {});
+  });
 };
 
 /** A page asked for during an outage: opened once Rampart is back (ConnectionWatch). */

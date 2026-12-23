@@ -1,5 +1,7 @@
+import { pageUserQuery } from "./page-user";
+
 /**
- * URL for a Rampart WebSocket path. Same-origin in production; in dev, the
+ * URL for a Rampart WebSocket path, with the user this page is for (page-user.ts). Same-origin in production; in dev, the
  * API's port on the same hostname (so the session cookie is sent).
  */
 export function wsUrl(path: string, query: Record<string, string | number | boolean | undefined> = {}): string {
@@ -8,7 +10,7 @@ export function wsUrl(path: string, query: Record<string, string | number | bool
   const devPort = process.env.NEXT_PUBLIC_WS_PORT;
   const authority = devPort ? `${hostname}:${devPort}` : host;
   const qs = new URLSearchParams(
-    Object.entries(query)
+    Object.entries({ ...query, ...pageUserQuery() })
       .filter(([, v]) => v !== undefined && v !== "")
       .map(([k, v]) => [k, String(v)]),
   );
