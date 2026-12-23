@@ -44,6 +44,8 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { channelQuery, DIGEST_CHOICES, notificationApi, notificationKeys, notificationSettingsQuery } from "@/lib/notifications";
 import { SEVERITY_LABEL } from "@/lib/posture";
+import { reportError } from "@/lib/report-error";
+import { useUnsavedGuard } from "@/components/unsaved-guard";
 import { DeliveryLog } from "./delivery-log";
 import { DeleteChannelDialog, PublicUrlNotice } from "./notifications-settings";
 import { ChannelStateLabel, Section } from "./parts";
@@ -413,7 +415,9 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
     () => Object.fromEntries(Object.entries(secrets).filter((e): e is [string, string | null] => e[1] === null || (typeof e[1] === "string" && e[1].length > 0))),
     [secrets],
   );
-  const dirty = initialMode.kind === "new" || !sameState(form, base) || Object.keys(secretWrites).length > 0;
+  const edited = !sameState(form, base) || Object.keys(secretWrites).length > 0;
+  const dirty = initialMode.kind === "new" || edited;
+  const unsaved = useUnsavedGuard(edited, channel ? `Your changes to ${channel.name} aren't saved. Leaving loses them.` : "This channel isn't created yet. Leaving loses what you filled in.");
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -525,7 +529,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
       if (ok) toast.add({ type: "success", title: "Test sent", description: delivery.responseStatus ? `The server answered ${delivery.responseStatus}.` : undefined });
       else toast.add({ type: "error", title: "Test failed", description: delivery.error ?? undefined });
     } catch (e) {
-      toast.add({ type: "error", title: "Test failed", description: e instanceof Error ? e.message : undefined });
+      reportError("Test failed", e);
     } finally {
       setTesting(false);
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
@@ -540,7 +544,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
       toast.add({ type: "success", title: `${updated.name} resumed` });
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't resume", description: e instanceof Error ? e.message : undefined });
+      reportError("Couldn't resume", e);
     }
   }
 
@@ -549,6 +553,7 @@ export function ChannelEditor({ mode: initialMode, environments }: { mode: Edito
 
   return (
     <>
+      {unsaved.element}
       <PageHeader title={title}>
         {channel && (
           <>

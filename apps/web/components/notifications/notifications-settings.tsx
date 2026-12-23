@@ -31,6 +31,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { channelsQuery, notificationApi, notificationKeys, notificationSettingsQuery } from "@/lib/notifications";
+import { reportError } from "@/lib/report-error";
 import { ChannelStateLabel, type ChannelState, channelState, DeliveryStatusLabel, Section } from "./parts";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 
@@ -91,7 +92,7 @@ export function NotificationsSettings() {
     try {
       await action();
     } catch (e) {
-      toast.add({ type: "error", title: "That didn't work", description: errorText(e, "") || undefined });
+      reportError("That didn't work", e, errorText(e, "") || undefined);
     } finally {
       setBusy(null);
       void refresh();

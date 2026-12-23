@@ -28,6 +28,7 @@ export function DisableBar({ selection, users }: { selection: Selection; /** The
   return (
     <>
       <BulkBar
+        of="users"
         selection={selection}
         shown={users.map((u) => u.id)}
         actions={[

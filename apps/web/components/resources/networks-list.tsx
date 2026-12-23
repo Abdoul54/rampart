@@ -15,9 +15,10 @@ import { ListKeys, SelectButton } from "@/components/bulk/bar";
 import { useCan, useHostChange } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
 import { networksQuery } from "@/lib/resources";
+import { noun } from "@/lib/words";
 import { PruneDialog } from "./prune-dialog";
 import { NETWORKS, RemoveBar } from "./remove-bar";
-import { isTypingTarget, type NarrowColumns, ResourceTable, resourceColumns } from "./resource-table";
+import { isTypingTarget, type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Built-in"] as const;
@@ -32,7 +33,7 @@ const columns = col.columns([
       const n = info.row.original;
       return (
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono text-xs text-foreground">{n.name}</span>
+          <RowLink className="font-mono text-xs text-foreground">{n.name}</RowLink>
           {n.internal && <span className="shrink-0 text-xs text-muted-foreground">internal</span>}
           {n.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Rampart</span>}
         </span>
@@ -81,7 +82,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const canManage = useHostChange("resources:manage", envId).allowed;
+  const manage = useHostChange("resources:manage", envId);
   // Offered to whoever may remove; on a read-only agent the bar says why it can't.
   const canSelect = useCan("resources:manage", envId);
   const picked = useSelection();
@@ -92,11 +93,12 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
   const searchRef = useRef<HTMLInputElement>(null);
 
   const wantPrune = params.get("prune") === "1";
+  const offerPrune = manage.offered;
   useEffect(() => {
     if (!wantPrune) return;
-    if (canManage) setPruneOpen(true);
+    if (offerPrune) setPruneOpen(true);
     router.replace(pathname, { scroll: false });
-  }, [wantPrune, canManage, router, pathname]);
+  }, [wantPrune, offerPrune, router, pathname]);
 
   const data = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -120,8 +122,8 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
     <>
       <PageHeader title="Networks">
         <ReadOnlyAgentNote envId={envId} permission="resources:manage" />
-        {canManage && (
-          <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
+        {manage.offered && (
+          <Button variant="ghost" size="sm" disabled={!manage.allowed} title={manage.reason ?? undefined} onClick={() => setPruneOpen(true)}>
             <Trash2Icon data-icon="inline-start" />
             Prune…
           </Button>
@@ -130,7 +132,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
 
       <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
-          <RollingNumber value={networks.length} className="font-medium text-foreground" /> networks
+          <RollingNumber value={networks.length} className="font-medium text-foreground" /> {noun(networks.length, "network")}
         </span>
         <span>
           <RollingNumber value={unused} className="font-medium text-foreground" /> unused
@@ -174,7 +176,7 @@ export function NetworksList({ envId, envName, initial }: { envId: string; envNa
         bar={selection && <RemoveBar envId={envId} of={NETWORKS} selection={selection} rows={data} />}
         groupOf={groupOf}
         groups={GROUPS}
-        onOpen={(n) => router.push(`/env/${envId}/networks/${n.id}`)}
+        hrefOf={(n) => `/env/${envId}/networks/${n.id}`}
         initialSorting={[{ id: "name", desc: false }]}
         empty={
           <EmptyState

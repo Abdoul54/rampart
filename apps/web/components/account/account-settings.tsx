@@ -20,6 +20,7 @@ import { type FieldErrors, toFieldErrors } from "@/lib/form";
 import { useNotice } from "@/lib/notices";
 import { useMe } from "@/lib/permissions";
 import { accountApi, mySessionsQuery, userKeys } from "@/lib/users";
+import { reportError } from "@/lib/report-error";
 import { BackupCodes, TwoFactorSetup } from "./two-factor-setup";
 
 function Section({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
@@ -252,7 +253,7 @@ export function AccountSettings() {
       await action();
       await queryClient.invalidateQueries({ queryKey: userKeys.mySessions });
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't revoke", description: e instanceof Error ? e.message : undefined });
+      reportError("Couldn't revoke", e);
     } finally {
       setBusy(null);
     }

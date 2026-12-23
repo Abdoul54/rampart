@@ -11,13 +11,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SelectButton } from "@/components/bulk/bar";
 import { EmptyState } from "@/components/empty-state";
-import { type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/components/resources/resource-table";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { dashboardKeys } from "@/lib/dashboard";
 import { useCan } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
 import { REQUIRE_2FA_LABEL, STATUS_LABEL, settingsQuery, userApi, userKeys, usersQuery } from "@/lib/users";
+import { reportError } from "@/lib/report-error";
 import { DisableBar } from "./disable-bar";
 import { InviteDialog } from "./invite-dialog";
 
@@ -40,14 +41,7 @@ const columns = col.columns([
     header: "Name",
     sortFn: "alphanumeric",
     cell: (info) => (
-      // A link of its own: Tab reaches it, and it opens in a new tab like any other.
-      <Link
-        href={`/settings/users/${info.row.original.id}`}
-        onClick={(e) => e.stopPropagation()}
-        className="truncate rounded-sm text-foreground underline-offset-4 outline-none hover:underline hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        {info.getValue()}
-      </Link>
+      <RowLink className="text-foreground">{info.getValue()}</RowLink>
     ),
   }),
   col.accessor("email", {
@@ -111,7 +105,7 @@ function Require2faSetting({ initial }: { initial: Settings }) {
       toast.add({ type: "success", title: `Require 2FA: ${REQUIRE_2FA_LABEL[next].toLowerCase()}`, description: REQUIRE_2FA_SAVED[next] });
       router.refresh();
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't save the setting", description: e instanceof Error ? e.message : undefined });
+      reportError("Couldn't save the setting", e);
     } finally {
       setPending(false);
     }
@@ -191,7 +185,7 @@ export function UsersList({ initial, settings }: { initial: UserSummary[]; setti
         getRowId={(u) => u.id}
         groupOf={groupOf}
         groups={GROUPS}
-        onOpen={(u) => router.push(`/settings/users/${u.id}`)}
+        hrefOf={(u) => `/settings/users/${u.id}`}
         initialSorting={[{ id: "name", desc: false }]}
         selection={selection}
         nameOf={(u) => u.email}

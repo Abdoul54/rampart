@@ -33,7 +33,7 @@ export function GrantFields({
   if (value.environmentId && environmentName && !scopeItems.some((i) => i.value === value.environmentId))
     scopeItems.push({ value: value.environmentId, label: environmentName });
   return (
-    <div className="flex min-w-0 flex-1 gap-2">
+    <div className="flex min-w-0 flex-1 gap-2 max-md:basis-full">
       <Select items={roleItems} value={value.role} disabled={disabled ?? false} onValueChange={(v) => onChange({ ...value, role: v as Role })}>
         <SelectTrigger size="sm" className="w-32" aria-label={`${label} role`}>
           <SelectValue />

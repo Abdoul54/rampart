@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { authClient } from "@/lib/auth-client";
 import { useMe } from "@/lib/permissions";
+import { dropGuards } from "@/lib/unsaved";
 
 /**
  * Keeps the session alive while the tab is used (Better Auth refetches on
@@ -22,6 +23,7 @@ export function SessionWatch() {
 
   useEffect(() => {
     if (me !== owner.current || (!isPending && !error && data && data.user.id !== owner.current)) {
+      dropGuards();
       window.location.replace("/login");
     } else if (!isPending && !error && data === null) {
       router.replace("/login");

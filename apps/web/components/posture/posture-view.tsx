@@ -12,10 +12,10 @@ import { RefreshCwIcon, ShieldIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import { type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
-import { type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
+import { findingHref, type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
 import { useRecordPostureVisit } from "@/components/dashboard/checklist";
 import { EnvironmentPolicyControl } from "@/components/policies/environment-policy";
 import { FindingSheet } from "./finding-sheet";
@@ -26,6 +26,7 @@ import { StripSkeleton } from "@/components/strip-skeleton";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { useCan } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
+import { reportError } from "@/lib/report-error";
 import { SelectButton } from "@/components/bulk/bar";
 import { AcceptBar } from "./accept-bar";
 
@@ -44,7 +45,7 @@ const columns = col.columns([
         <span className="flex min-w-0 items-center gap-2">
           <SeverityLabel severity={f.severity} className="sr-only" />
           <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{f.ruleId}</span>
-          <span className="truncate text-foreground">{f.title}</span>
+          <RowLink className="text-foreground">{f.title}</RowLink>
           {f.violatesPolicy && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
           {f.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
           {f.awaitingScan && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
@@ -132,11 +133,9 @@ export function PostureView({ envId }: { envId: string }) {
     try {
       await postureApi.evaluate(envId);
       void queryClient.invalidateQueries({ queryKey: postureKeys.all(envId) });
-      toast.add({ type: "success", title: "Evaluated", description: "Findings are up to date." });
+      toast.add({ type: "success", title: "Posture re-evaluated", description: "Findings are up to date." });
     } catch (e) {
-      const message =
-        e instanceof ApiRequestError && e.status === 429 ? "Already evaluated in the last 10 seconds." : e instanceof Error ? e.message : undefined;
-      toast.add({ type: "error", title: "Couldn't re-evaluate", description: message });
+      reportError("Couldn't re-evaluate", e, e instanceof ApiRequestError && e.status === 429 ? "Already evaluated in the last 10 seconds." : undefined);
     } finally {
       setEvaluating(false);
     }
@@ -291,6 +290,7 @@ export function PostureView({ envId }: { envId: string }) {
           bar={selection && <AcceptBar envId={envId} selection={selection} findings={findings} />}
           groupOf={groupOf}
           groups={GROUPS}
+          hrefOf={(f) => findingHref(envId, f.id)}
           onOpen={(f) => setParam("finding", f.id)}
           initialSorting={[{ id: "statusChangedAt", desc: false }]}
           empty={

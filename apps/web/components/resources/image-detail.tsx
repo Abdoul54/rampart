@@ -22,8 +22,8 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
   const queryClient = useQueryClient();
   const routeId = initial.id.replace(/^sha256:/, "");
   const { data: image, error } = useQuery({ ...imageQuery(envId, routeId), initialData: initial });
-  const canManage = useHostChange("resources:manage", envId).allowed;
-  const canPull = useHostChange("images:pull", envId).allowed;
+  const manage = useHostChange("resources:manage", envId);
+  const pull = useHostChange("images:pull", envId);
   const [removing, setRemoving] = useState(false);
   const [force, setForce] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -37,18 +37,18 @@ export function ImageDetailView({ envId, initial }: { envId: string; initial: Im
     <>
       <DetailHeader back="Images" backHref={back} title={image.dangling ? `<none> ${image.shortId}` : name} marker={image.isSelf ? "this Rampart" : null}>
         <ReadOnlyAgentNote envId={envId} permission="images:pull" />
-        {canPull && image.tags[0] && (
-          <Button variant="ghost" size="sm" onClick={() => setPulling(true)}>
+        {pull.offered && image.tags[0] && (
+          <Button variant="ghost" size="sm" disabled={!pull.allowed} title={pull.reason ?? undefined} onClick={() => setPulling(true)}>
             <ArrowDownToLineIcon data-icon="inline-start" />
             Pull again
           </Button>
         )}
-        {canManage && (
+        {manage.offered && (
           <Button
             variant="secondary"
             size="sm"
-            disabled={image.isSelf}
-            title={image.isSelf ? "This image runs Rampart itself" : undefined}
+            disabled={image.isSelf || !manage.allowed}
+            title={image.isSelf ? "This image runs Rampart itself" : (manage.reason ?? undefined)}
             onClick={() => {
               setForce(false);
               setRemoving(true);

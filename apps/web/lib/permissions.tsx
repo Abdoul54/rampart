@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext } from "react";
 import { environmentsQuery } from "./environments";
+import { useConnection } from "./use-connection";
 
 const MeContext = createContext<Me | null>(null);
 /** The environment list the layout fetched for this page: the same on the server and in hydration. */
@@ -50,16 +51,32 @@ export function useReadOnlyAgent(envId: string | null): boolean {
   return env?.type === "agent" && env.agent?.mode === "read-only";
 }
 
-/**
- * Can this user change the environment's Docker host this way? `reason` says
- * why not (the role, or a read-only agent), for a tooltip on the disabled control.
- */
-export function useHostChange(permission: Permission, envId: string | null): { allowed: boolean; reason: string | null } {
-  const permitted = useCan(permission, envId);
+/** Shown on an action that can't reach the host now. */
+export const RECONNECTING_REASON = "Rampart is reconnecting";
+
+/** Why nothing can change on this environment's host right now, whatever the role: a read-only agent, or an outage. */
+export function useHostBlocked(envId: string | null): string | null {
   const readOnly = useReadOnlyAgent(envId);
-  if (!permitted) return { allowed: false, reason: REQUIRED_ROLE[permission] ? `Needs the ${REQUIRED_ROLE[permission]} role` : null };
-  if (readOnly) return { allowed: false, reason: READ_ONLY_AGENT_REASON };
-  return { allowed: true, reason: null };
+  const reconnecting = useConnection() === "reconnecting";
+  if (readOnly) return READ_ONLY_AGENT_REASON;
+  return reconnecting ? RECONNECTING_REASON : null;
+}
+
+export interface HostChange {
+  /** The role allows it, and the agent isn't read-only: offer it. Holds through an outage, so nothing disappears. */
+  offered: boolean;
+  /** It can be done now: enable it. */
+  allowed: boolean;
+  /** Why not (the role, a read-only agent, an outage), said beside or on the disabled control. */
+  reason: string | null;
+}
+
+/** Can this user change the environment's Docker host this way? */
+export function useHostChange(permission: Permission, envId: string | null): HostChange {
+  const permitted = useCan(permission, envId);
+  const blocked = useHostBlocked(envId);
+  if (!permitted) return { offered: false, allowed: false, reason: REQUIRED_ROLE[permission] ? `Needs the ${REQUIRED_ROLE[permission]} role` : null };
+  return { offered: blocked !== READ_ONLY_AGENT_REASON, allowed: blocked === null, reason: blocked };
 }
 
 /** Role needed for a permission, for "you need…" hints. */

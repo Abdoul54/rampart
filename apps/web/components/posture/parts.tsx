@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
 import { Skeleton, SkeletonRows } from "@rampart/ui/components/skeleton";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { SEVERITY_BG, SEVERITY_LABEL, SEVERITY_TEXT, STATUS_LABEL } from "@/lib/posture";
@@ -221,7 +222,8 @@ export function FindingRows({
             type="button"
             onClick={() => onOpen(f)}
             className={cn(
-              "grid h-10 touch:h-11 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm outline-none hover:bg-group-header focus-visible:bg-group-header",
+              "grid h-10 touch:h-11 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm hover:bg-group-header",
+              FOCUS_ROW,
               findingRowsGrid(showSubject),
             )}
           >

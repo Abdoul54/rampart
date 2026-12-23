@@ -31,7 +31,7 @@ export function MobileMenuButton() {
       aria-label="Open navigation"
       aria-expanded={nav.open}
       onClick={() => nav.setOpen(true)}
-      className="-ml-3 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 md:hidden"
+      className="-ml-3 flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:hidden"
     >
       <MenuIcon aria-hidden="true" className="size-5" />
     </button>

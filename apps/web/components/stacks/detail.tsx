@@ -15,6 +15,7 @@ import { RelativeTime } from "@/components/relative-time";
 import { useCan, useReadOnlyAgent } from "@/lib/permissions";
 import { STACK_TABS, type StackTab } from "@/lib/stack-tabs";
 import { isGone, stackQuery } from "@/lib/stacks";
+import { noun } from "@/lib/words";
 import { StackActionBar, useStackActions } from "./actions";
 import { EditorTab } from "./editor-tab";
 import { OutputTab } from "./output-tab";
@@ -54,7 +55,7 @@ function ServicesTab({ envId, stack }: { envId: string; stack: StackDetail }) {
             {svc.name}
           </div>
           <div role="gridcell" className="truncate font-mono text-xs text-muted-foreground">
-            {svc.image ?? "-"}
+            {svc.image ?? "—"}
           </div>
           <div role="gridcell" className="flex min-w-0 flex-col gap-1">
             {svc.containers.length === 0 && <span className="text-xs text-muted-foreground">Not created</span>}
@@ -195,10 +196,10 @@ export function StackDetailView({
         <StackPolicyBanners state={stack.policyState} />
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3 text-xs text-muted-foreground">
           <span className="tabular-nums">
-            <span className="text-foreground">{stack.containers.running}</span>/{stack.containers.total} containers running
+            <span className="text-foreground">{stack.containers.running}</span>/{stack.containers.total} {noun(stack.containers.total, "container")} running
           </span>
           <span className="tabular-nums">
-            <span className="text-foreground">{stack.services}</span> services
+            <span className="text-foreground">{stack.services}</span> {noun(stack.services, "service")}
           </span>
           <span>
             deployed <RelativeTime iso={stack.deployedAt} fallback="never" />

@@ -8,11 +8,12 @@ import { toast } from "@rampart/ui/components/toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeftIcon, PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan, useMe } from "@/lib/permissions";
 import { userApi, userKeys, userQuery, userSessionsQuery } from "@/lib/users";
+import { reportError } from "@/lib/report-error";
 import { CopyLink } from "./copy-link";
 import { GrantFields } from "./grant-fields";
 import { SessionsTable } from "./sessions-table";
@@ -65,7 +66,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
       if (success) toast.add({ type: "success", title: success });
       await refresh();
     } catch (e) {
-      toast.add({ type: "error", title: "That didn't work", description: e instanceof Error ? e.message : undefined });
+      reportError("That didn't work", e);
     } finally {
       setBusy(null);
     }
@@ -100,8 +101,8 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
       </PageHeader>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="flex h-10 touch:h-11 items-center gap-6 border-b border-row-divider px-4 text-xs text-muted-foreground">
-          <Link href="/settings/users" className="inline-flex items-center gap-1 hover:text-foreground">
+        <div className="flex min-h-10 touch:min-h-11 flex-wrap items-center gap-x-6 gap-y-1 border-b border-row-divider px-4 text-xs text-muted-foreground max-md:gap-x-4 max-md:pb-2">
+          <Link href="/settings/users" className="inline-flex touch:min-h-11 items-center gap-1 hover:text-foreground">
             <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
             Users
           </Link>
@@ -140,7 +141,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
           {user.grantsDetail.length === 0 && !adding && <p className="px-4 py-3 text-sm text-muted-foreground">No access: this user sees nothing.</p>}
           <ul>
             {user.grantsDetail.map((g: Grant, i) => (
-              <li key={g.id} className="flex h-10 touch:h-11 items-center gap-2 border-b border-row-divider px-4 last:border-b-0">
+              <li key={g.id} className="flex min-h-10 touch:min-h-11 items-center gap-2 border-b border-row-divider px-4 last:border-b-0 max-md:flex-wrap max-md:py-2">
                 <GrantFields
                   label={`Grant ${i + 1}`}
                   value={{ role: g.role, environmentId: g.environmentId }}
@@ -148,7 +149,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
                   disabled={!canManage || busy === g.id}
                   onChange={(next) => void run(g.id, () => userApi.updateGrant(user.id, g.id, next), "Access updated")}
                 />
-                <span className="w-40 shrink-0 truncate text-right text-xs text-muted-foreground">{g.createdBy ? `by ${g.createdBy.name}` : "at setup"}</span>
+                <span className="w-40 shrink-0 truncate text-right text-xs text-muted-foreground max-md:w-auto max-md:flex-1 max-md:text-left">{g.createdBy ? `by ${g.createdBy.name}` : "at setup"}</span>
                 {canManage && (
                   <Button variant="ghost" size="icon-sm" aria-label={`Remove grant ${i + 1}`} disabled={busy === g.id} onClick={() => void run(g.id, () => userApi.removeGrant(user.id, g.id), "Access removed")}>
                     <XIcon />
@@ -157,7 +158,7 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
               </li>
             ))}
             {adding && (
-              <li className="flex h-10 touch:h-11 items-center gap-2 px-4">
+              <li className="flex min-h-10 touch:min-h-11 items-center gap-2 px-4 max-md:flex-wrap max-md:py-2">
                 <GrantFields label="New grant" value={adding} onChange={setAdding} />
                 <Button size="sm" disabled={busy === "add"} onClick={() => void run("add", async () => {
                   await userApi.addGrant(user.id, adding);
@@ -175,7 +176,23 @@ export function UserDetailView({ initial }: { initial: UserDetail }) {
         </Section>
 
         <Section title="Effective permissions">
-          <table className="w-full text-sm">
+          {/* Phones: one block per environment; seven columns don't fit. */}
+          <div className="md:hidden">
+            {user.effective.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No access to any environment.</p>}
+            {user.effective.map((e) => (
+              <dl key={e.environmentId} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-b border-row-divider px-4 py-3 text-xs last:border-b-0">
+                <dt className="sr-only">Environment</dt>
+                <dd className="col-span-2 font-mono text-foreground">{e.environmentName}</dd>
+                {PERMISSION_GROUPS.map((g) => (
+                  <Fragment key={g.prefix}>
+                    <dt className="text-muted-foreground">{g.label}</dt>
+                    <dd className="text-foreground">{verbs(e.permissions, g.prefix)}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            ))}
+          </div>
+          <table className="w-full text-sm max-md:hidden">
             <thead>
               <tr className="h-8 text-left text-xs text-muted-foreground">
                 <th className="px-4 font-medium">Environment</th>

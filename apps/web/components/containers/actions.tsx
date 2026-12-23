@@ -34,6 +34,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { ACTION_DONE, ACTION_LABEL, containerApi, containerKeys, isRunning } from "@/lib/containers";
 import { environmentKeys, environmentsQuery } from "@/lib/environments";
 import { READ_ONLY_AGENT_REASON, useHostChange } from "@/lib/permissions";
+import { reportError } from "@/lib/report-error";
 
 export type ActionTarget = Pick<ContainerSummary, "id" | "name" | "image" | "isSelf" | "isAgent" | "state">;
 
@@ -58,6 +59,7 @@ const REFRESH_CAP_MS = 8_000;
 type Dialog =
   | { kind: "self"; container: ActionTarget; action: ContainerAction }
   | { kind: "agent"; container: ActionTarget; action: ContainerAction }
+  | { kind: "kill"; container: ActionTarget }
   | { kind: "remove"; container: ActionTarget }
   | null;
 
@@ -118,6 +120,31 @@ function AgentActionDialog({
   );
 }
 
+/** Kill gives a container no time to finish: asked first, without typing (it can be started again). */
+function KillDialog({ container, onClose, onConfirm }: { container: ActionTarget; onClose: () => void; onConfirm: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Kill {container.name}?</DialogTitle>
+          <DialogDescription>
+            It ends at once, in the middle of whatever it&apos;s doing: anything it hasn&apos;t written to disk yet is lost. Stop asks it to finish first, and only
+            kills it after 10 seconds.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            Kill container
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Runs container actions for the environment in the URL; owns the confirm dialogs. */
 export function ContainerActionsProvider({ children }: { children: React.ReactNode }) {
   const { envId } = useParams<{ envId?: string }>();
@@ -165,11 +192,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
           });
         }
       } catch (error) {
-        toast.add({
-          type: "error",
-          title: `Couldn't ${action} ${container.name}`,
-          description: error instanceof ApiRequestError ? error.message : "The request failed.",
-        });
+        reportError(`Couldn't ${action} ${container.name}`, error, error instanceof ApiRequestError ? undefined : "The request failed.");
         if (withForce) throw error;
       } finally {
         // "Stopping…" holds until the new state is on screen: clearing it
@@ -194,6 +217,7 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
       act: (container, action) => {
         if (container.isSelf && action !== "start") setDialog({ kind: "self", container, action });
         else if (container.isAgent && action !== "start") setDialog({ kind: "agent", container, action });
+        else if (action === "kill") setDialog({ kind: "kill", container });
         else void perform(envId, container, action, false);
       },
       remove: (container) => {
@@ -216,6 +240,16 @@ export function ContainerActionsProvider({ children }: { children: React.ReactNo
           confirmName={dialog.container.name}
           actionLabel={`${ACTION_LABEL[dialog.action]} anyway`}
           onConfirm={() => perform(envId, dialog.container, dialog.action, true)}
+        />
+      )}
+      {envId && dialog?.kind === "kill" && (
+        <KillDialog
+          container={dialog.container}
+          onClose={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null);
+            void perform(envId, dialog.container, "kill", false);
+          }}
         />
       )}
       {envId && dialog?.kind === "agent" && (
@@ -371,7 +405,7 @@ export function ContainerActionsMenu({
         )}
         <DropdownMenuGroup>
           {/* Said in the menu too: a tooltip never shows on touch or to the keyboard. */}
-          {operate.reason === READ_ONLY_AGENT_REASON && <DropdownMenuLabel>{READ_ONLY_AGENT_REASON}</DropdownMenuLabel>}
+          {operate.reason && <DropdownMenuLabel>{operate.reason}</DropdownMenuLabel>}
           <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={running || busy} onClick={() => actions.act(container, "start")}>
             <PlayIcon />
             Start
@@ -386,7 +420,7 @@ export function ContainerActionsMenu({
           </PermittedItem>
           <PermittedItem allowed={operate.allowed} reason={operate.reason} disabled={!running || busy} onClick={() => actions.act(container, "kill")}>
             <ZapIcon />
-            Kill
+            Kill…
           </PermittedItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

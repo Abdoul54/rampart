@@ -13,6 +13,8 @@ import {
 import { ChevronsUpDownIcon, LogOutIcon, UserCogIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { leaveSafely } from "@/lib/unsaved";
+import { useGo } from "@/lib/use-go";
 
 function roleLabel(me: Me): string {
   const global = me.roles.filter((r) => r.environmentId === null).map((r) => r.role);
@@ -24,6 +26,7 @@ function roleLabel(me: Me): string {
 
 export function UserMenu({ me }: { me: Me }) {
   const router = useRouter();
+  const go = useGo();
 
   async function signOut() {
     await authClient.signOut();
@@ -33,7 +36,7 @@ export function UserMenu({ me }: { me: Me }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left outline-none touch:h-11 transition-colors hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-group-header">
+      <DropdownMenuTrigger className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left outline-none touch:h-11 transition-colors hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-group-header">
         <span
           aria-hidden="true"
           className="flex size-6 shrink-0 items-center justify-center rounded-md bg-group-header text-xs font-medium text-foreground uppercase"
@@ -52,11 +55,11 @@ export function UserMenu({ me }: { me: Me }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => router.push("/settings/account")}>
+          <DropdownMenuItem onClick={() => go("/settings/account")}>
             <UserCogIcon />
             Account
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={signOut}>
+          <DropdownMenuItem onClick={() => leaveSafely(() => void signOut())}>
             <LogOutIcon />
             Log out
           </DropdownMenuItem>

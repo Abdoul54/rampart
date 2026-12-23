@@ -18,7 +18,7 @@ export function NetworkDetailView({ envId, initial }: { envId: string; initial: 
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: network, error } = useQuery({ ...networkQuery(envId, initial.id), initialData: initial });
-  const canManage = useHostChange("resources:manage", envId).allowed;
+  const manage = useHostChange("resources:manage", envId);
   const [removing, setRemoving] = useState(false);
   const back = `/env/${envId}/networks`;
 
@@ -30,12 +30,12 @@ export function NetworkDetailView({ envId, initial }: { envId: string; initial: 
       ? "Rampart itself is attached to it"
       : network.containers > 0
         ? "Remove or disconnect the attached containers first"
-        : null;
+        : manage.reason;
   return (
     <>
       <DetailHeader back="Networks" backHref={back} title={network.name} marker={network.isSelf ? "this Rampart" : network.builtIn ? "built-in" : null}>
         <ReadOnlyAgentNote envId={envId} permission="resources:manage" />
-        {canManage && (
+        {manage.offered && (
           <Button variant="secondary" size="sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={() => setRemoving(true)}>
             <Trash2Icon data-icon="inline-start" />
             Remove…

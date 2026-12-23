@@ -11,11 +11,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { RelativeTime } from "@/components/relative-time";
-import {
-  type NarrowColumns,
-  ResourceTable,
-  resourceColumns,
-} from "@/components/resources/resource-table";
+import { type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/components/resources/resource-table";
 import { ResourcesUnavailable } from "@/components/resources/unavailable";
 import { PageHeader } from "@/components/shell/page-header";
 import { useHostChange, useMe } from "@/lib/permissions";
@@ -25,6 +21,7 @@ import {
   vulnerabilitiesQuery,
   vulnImageHref,
 } from "@/lib/vulnerabilities";
+import { noun, sentence } from "@/lib/words";
 import { CountCell, ScanStatusLabel } from "./parts";
 import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
@@ -55,9 +52,7 @@ const columns = col.columns([
       const r = info.row.original;
       return (
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-mono text-xs text-foreground">
-            {info.getValue()}
-          </span>
+          <RowLink className="font-mono text-xs text-foreground">{info.getValue()}</RowLink>
           {r.tags.length > 1 && (
             <span className="shrink-0 text-xs text-muted-foreground">
               +{r.tags.length - 1}
@@ -169,7 +164,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const me = useMe();
-  const canPull = useHostChange("images:pull", envId).allowed;
+  const canPull = useHostChange("images:pull", envId).offered;
   const { data, isPending, error } = useQuery(vulnerabilitiesQuery(envId));
   const scope = params.get("show") === "all" ? "all" : "in-use";
 
@@ -201,7 +196,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
                 <>
                   {" "}
                   · in {data.critical.images}{" "}
-                  {data.critical.images === 1 ? "image" : "images"}
+                  {noun(data.critical.images, "image")}
                 </>
               )}
             </span>
@@ -220,7 +215,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
             {unscanned > 0 && (
               <span>
                 <RollingNumber value={unscanned} className="font-medium text-foreground" />{" "}
-                in-use {unscanned === 1 ? "image" : "images"} not scanned
+                in-use {noun(unscanned, "image")} not scanned
               </span>
             )}
             <span className="ml-auto">
@@ -253,7 +248,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
 
       {data?.unavailable && (
         <p className="border-b border-border px-4 py-2 text-xs text-severity-high">
-          Scans can&apos;t run: {data.unavailable}.{" "}
+          Scans can&apos;t run: {sentence(data.unavailable)}{" "}
           {canSeeSettings && (
             <Link
               href="/settings/scanner"
@@ -277,7 +272,7 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
           getRowId={(r) => r.id}
           groupOf={groupOf}
           groups={GROUPS}
-          onOpen={(r) => router.push(vulnImageHref(envId, r.id))}
+          hrefOf={(r) => vulnImageHref(envId, r.id)}
           initialSorting={[{ id: "critical", desc: true }]}
           empty={
             scope === "all" || (data?.images.length ?? 0) === 0 ? (

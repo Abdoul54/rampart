@@ -22,6 +22,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { policiesQuery, policyApi, policyKeys, policyLabel } from "@/lib/policies";
 import { SEVERITY_LABEL } from "@/lib/posture";
+import { count } from "@/lib/words";
 import { EnvironmentPolicyDialog } from "./environment-policy";
 import { type EditorTarget, ImportPolicyDialog, PolicyEditor } from "./policy-editor";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
@@ -30,14 +31,16 @@ const GRID = "grid-cols-[minmax(9rem,1fr)_5rem_minmax(14rem,2fr)_minmax(10rem,1.
 /** Phone (below md): name, mode and the menu; the editor has the rest. */
 const NARROW = "max-md:grid-cols-[minmax(0,1fr)_5rem_2.75rem] max-md:[&>:nth-child(3)]:hidden max-md:[&>:nth-child(4)]:hidden";
 
-/** "Blocks critical, high · 2 rule actions · unscanned images warn". */
+/** "blocks critical, high · 2 rule actions · warns about unscanned images". */
 function summary(spec: PolicySpec): string {
   const sev = spec.block.severities.map((s) => SEVERITY_LABEL[s].toLowerCase());
   const rules = Object.keys(spec.rules).length;
+  const blocks = spec.mode === "block" ? "blocks" : "would block";
+  const unscanned = { allow: "allows", warn: "warns about", block: blocks }[spec.images.unscanned];
   return [
-    sev.length ? `${spec.mode === "block" ? "blocks" : "would block"} ${sev.join(", ")}` : "blocks no severity",
-    ...(rules ? [`${rules} rule action${rules === 1 ? "" : "s"}`] : []),
-    `unscanned images ${spec.images.unscanned}`,
+    sev.length ? `${blocks} ${sev.join(", ")}` : "no severity blocks on its own",
+    ...(rules ? [count(rules, "rule action")] : []),
+    `${unscanned} unscanned images`,
   ].join(" · ");
 }
 

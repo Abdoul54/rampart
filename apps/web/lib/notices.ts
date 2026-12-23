@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMe } from "./permissions";
 import { accountApi } from "./users";
+import { reportError } from "./report-error";
 
 /**
  * A one-time note for this user: whether to show it, and dismissing it for
@@ -18,7 +19,7 @@ export function useNotice(notice: UserNotice): { open: boolean; dismiss: () => v
   const dismissal = useMutation({
     mutationFn: () => accountApi.dismissNotice(notice),
     onSuccess: () => router.refresh(),
-    onError: (e) => toast.add({ type: "error", title: "Couldn't dismiss the note", description: e.message }),
+    onError: (e) => reportError("Couldn't dismiss the note", e),
   });
   return {
     open: notices.includes(notice) && !dismissal.isPending && !dismissal.isSuccess,

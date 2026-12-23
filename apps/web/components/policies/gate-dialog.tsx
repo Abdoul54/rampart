@@ -9,6 +9,7 @@ import { Spinner } from "@rampart/ui/components/spinner";
 import { Textarea } from "@rampart/ui/components/textarea";
 import { toast } from "@rampart/ui/components/toast";
 import { cn } from "@rampart/ui/lib/utils";
+import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { SeverityLabel } from "@/components/posture/parts";
@@ -16,6 +17,7 @@ import { ApiRequestError } from "@/lib/api/errors";
 import { useCan } from "@/lib/permissions";
 import { policyApi } from "@/lib/policies";
 import { postureKeys } from "@/lib/posture";
+import { count } from "@/lib/words";
 import { ListSkeleton } from "@/components/skeletons";
 
 export interface DeployOverride {
@@ -25,12 +27,10 @@ export interface DeployOverride {
 
 const SECTIONS: { status: GateStatus; title: string; hint: string }[] = [
   { status: "blocking", title: "Blocking", hint: "The policy stops the deploy until each is fixed or accepted." },
-  { status: "warning", title: "Warnings", hint: "Allowed; deploying records that you saw them." },
+  { status: "warning", title: "Warnings", hint: "They don't stop the deploy." },
   { status: "accepted", title: "Accepted", hint: "A risk acceptance covers these: they don't block." },
   { status: "exempt", title: "Exempt", hint: "Verified documented exceptions." },
 ];
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Accept one blocking finding from the gate: it becomes an accepted finding on `stack/service`. */
 function AcceptForm({ envId, stackId, item, onDone, onCancel }: { envId: string; stackId: string; item: GateItem; onDone: () => void; onCancel: () => void }) {
@@ -108,7 +108,7 @@ function GateRow({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="grid w-full grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 text-left text-xs outline-none hover:bg-group-header focus-visible:bg-group-header"
+        className={cn("grid w-full grid-cols-[5rem_minmax(0,1fr)_auto] items-start gap-3 px-3 py-2 text-left text-xs hover:bg-group-header", FOCUS_ROW)}
       >
         {item.severity ? <SeverityLabel severity={item.severity} /> : <span className="text-muted-foreground">Unscanned</span>}
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -199,8 +199,8 @@ export function GateList({
 export function gateSummary(result: ComposeCheckResult): string {
   const { gate, policy } = result;
   const c = gate.counts;
-  if (gate.blocked) return `Blocked by policy ${policy.name}: ${plural(c.blocking, "blocking item")}${c.warning ? `, ${plural(c.warning, "warning")}` : ""}.`;
-  if (c.warning) return `Policy ${policy.name} (${policy.mode}) allows this deploy with ${plural(c.warning, "warning")}. Deploying records that you saw them.`;
+  if (gate.blocked) return `Blocked by policy ${policy.name}: ${count(c.blocking, "blocking item")}${c.warning ? `, ${count(c.warning, "warning")}` : ""}.`;
+  if (c.warning) return `Policy ${policy.name} (${policy.mode}) allows this deploy with ${count(c.warning, "warning")}. Deploying records that you saw them.`;
   return `Policy ${policy.name} (${policy.mode}): nothing blocks or warns.`;
 }
 
@@ -329,7 +329,7 @@ export function GateDialog({
               <FieldError>{reasonError}</FieldError>
             ) : (
               <FieldDescription>
-                Recorded with your name and the {plural(gate?.counts.blocking ?? 0, "blocking item")} in the audit log, and shown on the stack until a deploy passes the policy.
+                Recorded with your name and the {count(gate?.counts.blocking ?? 0, "blocking item")} in the audit log, and shown on the stack until a deploy passes the policy.
               </FieldDescription>
             )}
           </Field>
@@ -343,7 +343,7 @@ export function GateDialog({
           {!blocked ? (
             <Button disabled={!result || pending} onClick={() => void deploy()}>
               {pending && <Spinner data-icon="inline-start" />}
-              {acknowledged ? `${actionLabel} anyway (${plural(acknowledged, "warning")})` : actionLabel}
+              {acknowledged ? `${actionLabel} anyway (${count(acknowledged, "warning")})` : actionLabel}
             </Button>
           ) : !canOverride ? (
             <Button disabled>Blocked by {result?.policy.name}</Button>

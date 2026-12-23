@@ -45,7 +45,7 @@ import {
   UserPlusIcon,
   UsersIcon,
 } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useContainerActions } from "@/components/containers/actions";
 import { StatusDot } from "@/components/environments/status";
@@ -53,7 +53,8 @@ import { toast } from "@rampart/ui/components/toast";
 import { verifyAudit } from "@/lib/audit";
 import { containersQuery, isRunning } from "@/lib/containers";
 import { environmentsQuery } from "@/lib/environments";
-import { REQUIRED_ROLE, useCan, useHostChange, useMe } from "@/lib/permissions";
+import { type HostChange, useCan, useHostChange, useMe } from "@/lib/permissions";
+import { useGo } from "@/lib/use-go";
 import { stacksQuery } from "@/lib/stacks";
 import { imagesQuery, networksQuery, volumesQuery } from "@/lib/resources";
 import { imageDisplayName } from "@rampart/shared";
@@ -61,6 +62,7 @@ import { RULES } from "@rampart/policy";
 import { ApiRequestError } from "@/lib/api/errors";
 import { findingHref, findingsQuery, postureApi, postureKeys, SEVERITY_LABEL } from "@/lib/posture";
 import { cveHitsQuery, VULN_ID_PATTERN, vulnApi, vulnImageHref, vulnKeys } from "@/lib/vulnerabilities";
+import { reportError } from "@/lib/report-error";
 
 export const OPEN_PALETTE_EVENT = "rampart:open-palette";
 
@@ -70,7 +72,7 @@ export function openCommandPalette() {
 
 /** ⌘K / Ctrl+K: jump to environments, containers and settings; act on a container. */
 export function CommandPalette() {
-  const router = useRouter();
+  const openPage = useGo();
   const me = useMe();
   const { envId } = useParams<{ envId?: string }>();
   const actions = useContainerActions();
@@ -80,10 +82,10 @@ export function CommandPalette() {
 
   const canRead = useCan("containers:read", envId ?? null);
   // Host changes are left out on a read-only agent (it would refuse them).
-  const canOperate = useHostChange("containers:operate", envId ?? null).allowed;
-  const canManage = useHostChange("containers:manage", envId ?? null).allowed;
+  const operate = useHostChange("containers:operate", envId ?? null);
+  const manage = useHostChange("containers:manage", envId ?? null);
   const canLogs = useCan("containers:logs", envId ?? null);
-  const canExec = useHostChange("containers:exec", envId ?? null).allowed;
+  const canExec = useHostChange("containers:exec", envId ?? null).offered;
   const canTerminal = (c: ContainerSummary) => canExec && isRunning(c) && !c.isSelf;
   const canManageEnvs = me.permissions.includes("environments:manage");
   const canReadAudit = me.permissions.includes("audit:read");
@@ -91,8 +93,8 @@ export function CommandPalette() {
   const canManageStacks = useCan("stacks:manage", envId ?? null);
   const queryClient = useQueryClient();
   const canReadResources = useCan("resources:read", envId ?? null);
-  const canPull = useHostChange("images:pull", envId ?? null).allowed;
-  const canManageResources = useHostChange("resources:manage", envId ?? null).allowed;
+  const canPull = useHostChange("images:pull", envId ?? null).offered;
+  const canManageResources = useHostChange("resources:manage", envId ?? null).offered;
   const canPosture = useCan("posture:read", envId ?? null);
   const canScans = useCan("scans:read", envId ?? null);
   const canScan = useCan("scans:run", envId ?? null);
@@ -109,7 +111,7 @@ export function CommandPalette() {
       void queryClient.invalidateQueries({ queryKey: vulnKeys.scanner });
       toast.add({ type: "success", title: outcome === "already_queued" ? "Already queued" : "Scan queued", description: name });
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't queue the scan", description: e instanceof Error ? e.message : undefined });
+      reportError("Couldn't queue the scan", e);
     }
   }
 
@@ -124,10 +126,10 @@ export function CommandPalette() {
         toast.add({ type: "info", title: `${id} not found`, description: "No scanned image on this host has it." });
         return;
       }
-      router.push(`${vulnImageHref(envId, first.imageId)}?cve=${encodeURIComponent(id)}`);
+      openPage(`${vulnImageHref(envId, first.imageId)}?cve=${encodeURIComponent(id)}`);
       if (hits.length > 1) toast.add({ type: "info", title: `${id} is in ${hits.length} images`, description: "The panel lists the others." });
     } catch (e) {
-      toast.add({ type: "error", title: "Couldn't search", description: e instanceof Error ? e.message : undefined });
+      reportError("Couldn't search", e);
     }
   }
 
@@ -144,8 +146,8 @@ export function CommandPalette() {
               description: `At entry #${result.brokenAt.seq ?? "?"}. Open the audit log for details.`,
             },
       );
-    } catch {
-      toast.add({ type: "error", title: "Couldn't verify the audit log" });
+    } catch (e) {
+      reportError("Couldn't verify the audit log", e);
     }
   }
 
@@ -185,9 +187,7 @@ export function CommandPalette() {
       const open = summary.counts.critical + summary.counts.high + summary.counts.medium + summary.counts.low;
       toast.add({ type: "success", title: "Posture re-evaluated", description: `Score ${summary.score} (${summary.grade}), ${open} open finding${open === 1 ? "" : "s"}.` });
     } catch (error) {
-      const description =
-        error instanceof ApiRequestError && error.status === 429 ? "Already evaluated in the last 10 seconds." : error instanceof Error ? error.message : undefined;
-      toast.add({ type: "error", title: "Couldn't re-evaluate", description });
+      reportError("Couldn't re-evaluate", error, error instanceof ApiRequestError && error.status === 429 ? "Already evaluated in the last 10 seconds." : undefined);
     }
   }
 
@@ -217,7 +217,7 @@ export function CommandPalette() {
 
   function go(href: string) {
     setOpenState(false);
-    router.push(href);
+    openPage(href);
   }
 
   function run(action: ContainerAction) {
@@ -226,9 +226,8 @@ export function CommandPalette() {
     setOpenState(false);
   }
 
-  const reason = (permission: "containers:operate" | "containers:manage") => (
-    <CommandShortcut>needs {REQUIRED_ROLE[permission]}</CommandShortcut>
-  );
+  /** Why an action is off, in its own row. */
+  const why = (change: HostChange) => change.reason && <CommandShortcut className="tracking-normal">{change.reason}</CommandShortcut>;
 
   return (
     <CommandDialog
@@ -278,31 +277,31 @@ export function CommandPalette() {
                 </CommandItem>
               )}
               <CommandItem
-                disabled={!canOperate || isRunning(selected)}
+                disabled={!operate.allowed || isRunning(selected)}
                 onSelect={() => run("start")}
               >
                 <PlayIcon />
                 Start
-                {!canOperate && reason("containers:operate")}
+                {why(operate)}
               </CommandItem>
               <CommandItem
-                disabled={!canOperate || !isRunning(selected)}
+                disabled={!operate.allowed || !isRunning(selected)}
                 onSelect={() => run("stop")}
               >
                 <SquareIcon />
                 Stop
-                {!canOperate && reason("containers:operate")}
+                {why(operate)}
               </CommandItem>
               <CommandItem
-                disabled={!canOperate || !isRunning(selected)}
+                disabled={!operate.allowed || !isRunning(selected)}
                 onSelect={() => run("restart")}
               >
                 <RotateCwIcon />
                 Restart
-                {!canOperate && reason("containers:operate")}
+                {why(operate)}
               </CommandItem>
               <CommandItem
-                disabled={!canManage}
+                disabled={!manage.allowed}
                 onSelect={() => {
                   if (!actions) return;
                   actions.remove(selected);
@@ -311,22 +310,17 @@ export function CommandPalette() {
               >
                 <Trash2Icon />
                 Remove…
-                {!canManage && reason("containers:manage")}
+                {why(manage)}
               </CommandItem>
             </CommandGroup>
           ) : (
             <>
               <CommandGroup heading="Go to">
-                <CommandItem value="home start" onSelect={() => go("/")}>
+                {/* The same page: with several environments it's the fleet. */}
+                <CommandItem value="home start fleet all environments" onSelect={() => go("/")}>
                   <HomeIcon />
-                  Home
+                  {environments.length >= 2 ? "Fleet" : "Home"}
                 </CommandItem>
-                {environments.length >= 2 && (
-                  <CommandItem value="fleet all environments" onSelect={() => go("/")}>
-                    <ServerIcon />
-                    Fleet
-                  </CommandItem>
-                )}
                 {envId && (
                   <>
                     <CommandItem

@@ -7,7 +7,9 @@ import { ApiRequestError, unwrap } from "./api/errors";
 /** Every bulk action: Docker's run as background jobs, the other two answer at once. */
 export type BulkKind = BulkOperation | "findings.accept" | "users.disable";
 
-const NOUN: Record<string, { one: string; many: string }> = {
+export type BulkResource = "containers" | "images" | "volumes" | "networks" | "findings" | "users";
+
+const NOUN: Record<BulkResource, { one: string; many: string }> = {
   containers: { one: "container", many: "containers" },
   images: { one: "image", many: "images" },
   volumes: { one: "volume", many: "volumes" },
@@ -28,7 +30,7 @@ const VERB: Record<string, { label: string; doing: string; did: string; done: st
 
 export function bulkWords(kind: BulkKind) {
   const [resource = "", action = ""] = kind.split(".");
-  return { noun: NOUN[resource]!, verb: VERB[action]! };
+  return { noun: NOUN[resource as BulkResource], verb: VERB[action]! };
 }
 
 /** "1 container", "5 containers". */
@@ -36,6 +38,9 @@ export function countOf(kind: BulkKind, n: number): string {
   const { noun } = bulkWords(kind);
   return `${n} ${n === 1 ? noun.one : noun.many}`;
 }
+
+/** "2 of 4 containers selected.": what a screen reader hears as rows are picked. */
+export const selectedText = (of: BulkResource, count: number, shown: number) => `${count} of ${shown} ${shown === 1 ? NOUN[of].one : NOUN[of].many} selected.`;
 
 /** "Stopping 5 containers". */
 export const bulkDoing = (kind: BulkKind, total: number) => `${bulkWords(kind).verb.doing} ${countOf(kind, total)}`;

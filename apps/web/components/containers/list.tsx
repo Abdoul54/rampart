@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ListKeys, SelectButton } from "@/components/bulk/bar";
 import { useBulk } from "@/components/bulk/provider";
 import { EmptyState } from "@/components/empty-state";
-import { isTypingTarget, type NarrowColumns, ResourceTable, resourceColumns } from "@/components/resources/resource-table";
+import { isTypingTarget, type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/components/resources/resource-table";
 import { PageHeader } from "@/components/shell/page-header";
 import { useCan } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
@@ -58,7 +58,7 @@ const columns = helper.columns([
   helper.accessor("name", {
     header: "Name",
     sortFn: "alphanumeric",
-    cell: (info) => <span className="truncate font-mono text-xs text-foreground">{info.getValue()}</span>,
+    cell: (info) => <RowLink className="font-mono text-xs text-foreground">{info.getValue()}</RowLink>,
   }),
   helper.accessor("image", {
     header: "Image",
@@ -231,7 +231,7 @@ export function ContainerList({ envId, initial }: { envId: string; initial: Cont
         getRowId={(c) => c.id}
         groupOf={groupByStack ? stackOf : ungrouped}
         groups={groups}
-        onOpen={(c) => router.push(`/env/${envId}/containers/${c.id}`)}
+        hrefOf={(c) => `/env/${envId}/containers/${c.id}`}
         initialSorting={[{ id: "name", desc: false }]}
         resetKey={search}
         selection={selection}

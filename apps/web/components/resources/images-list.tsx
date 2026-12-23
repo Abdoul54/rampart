@@ -15,10 +15,11 @@ import { ListKeys, SelectButton } from "@/components/bulk/bar";
 import { useCan, useHostChange } from "@/lib/permissions";
 import { useSelection } from "@/lib/selection";
 import { formatSize, imagesQuery, pullsQuery } from "@/lib/resources";
+import { noun } from "@/lib/words";
 import { PruneDialog } from "./prune-dialog";
 import { IMAGES, RemoveBar } from "./remove-bar";
 import { PullDialog } from "./pull-dialog";
-import { type NarrowColumns, isTypingTarget, ResourceTable, resourceColumns } from "./resource-table";
+import { isTypingTarget, type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "./resource-table";
 import { EmptyState } from "@/components/empty-state";
 
 const GROUPS = ["In use", "Unused", "Dangling"] as const;
@@ -34,9 +35,7 @@ const columns = col.columns([
       const i = info.row.original;
       return (
         <span className="flex min-w-0 items-center gap-2">
-          <span className={i.dangling ? "truncate font-mono text-xs text-muted-foreground" : "truncate font-mono text-xs text-foreground"}>
-            {i.dangling ? "<none>" : info.getValue()}
-          </span>
+          <RowLink className={i.dangling ? "font-mono text-xs text-muted-foreground" : "font-mono text-xs text-foreground"}>{i.dangling ? "<none>" : info.getValue()}</RowLink>
           {i.tags.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">+{i.tags.length - 1}</span>}
           {i.isSelf && <span className="shrink-0 text-xs text-muted-foreground">· this Rampart</span>}
         </span>
@@ -87,8 +86,9 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const canPull = useHostChange("images:pull", envId).allowed;
-  const canManage = useHostChange("resources:manage", envId).allowed;
+  const pull = useHostChange("images:pull", envId);
+  const canPull = pull.offered;
+  const manage = useHostChange("resources:manage", envId);
   // Offered to whoever may remove; on a read-only agent the bar says why it can't.
   const canSelect = useCan("resources:manage", envId);
   const picked = useSelection();
@@ -105,12 +105,13 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
   // ⌘K opens these through the URL (?pull=1, ?prune=1).
   const wantPull = params.get("pull") === "1";
   const wantPrune = params.get("prune") === "1";
+  const offerPrune = manage.offered;
   useEffect(() => {
     if (!wantPull && !wantPrune) return;
     if (wantPull && canPull) setPullOpen(true);
-    if (wantPrune && canManage) setPruneOpen(true);
+    if (wantPrune && offerPrune) setPruneOpen(true);
     router.replace(pathname, { scroll: false });
-  }, [wantPull, wantPrune, canPull, canManage, router, pathname]);
+  }, [wantPull, wantPrune, canPull, offerPrune, router, pathname]);
 
   const data = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -134,7 +135,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
       if (event.key === "/") {
         event.preventDefault();
         searchRef.current?.focus();
-      } else if (event.key === "p" && canPull) {
+      } else if (event.key === "p" && pull.allowed) {
         event.preventDefault();
         setFollowing(null);
         setPullOpen(true);
@@ -142,14 +143,14 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canPull]);
+  }, [pull.allowed]);
 
   return (
     <>
       <PageHeader title="Images">
         <ReadOnlyAgentNote envId={envId} permission="images:pull" />
-        {canManage && (
-          <Button variant="ghost" size="sm" onClick={() => setPruneOpen(true)}>
+        {manage.offered && (
+          <Button variant="ghost" size="sm" disabled={!manage.allowed} title={manage.reason ?? undefined} onClick={() => setPruneOpen(true)}>
             <Trash2Icon data-icon="inline-start" />
             Prune…
           </Button>
@@ -157,6 +158,8 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         {canPull && (
           <Button
             size="sm"
+            disabled={!pull.allowed}
+            title={pull.reason ?? undefined}
             onClick={() => {
               setFollowing(null);
               setPullOpen(true);
@@ -171,7 +174,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
 
       <div className="flex h-9 shrink-0 items-center gap-5 border-b border-row-divider px-4 text-xs text-muted-foreground">
         <span>
-          <RollingNumber value={images.length} className="font-medium text-foreground" /> images
+          <RollingNumber value={images.length} className="font-medium text-foreground" /> {noun(images.length, "image")}
         </span>
         <span>
           <RollingNumber value={formatSize(totals.size)} className="font-medium text-foreground" /> total
@@ -236,7 +239,7 @@ export function ImagesList({ envId, envName, initial }: { envId: string; envName
         bar={selection && <RemoveBar envId={envId} of={IMAGES} selection={selection} rows={data} />}
         groupOf={groupOf}
         groups={GROUPS}
-        onOpen={(i) => router.push(`/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`)}
+        hrefOf={(i) => `/env/${envId}/images/${i.id.replace(/^sha256:/, "")}`}
         initialSorting={[{ id: "name", desc: false }]}
         empty={
           images.length ? (
