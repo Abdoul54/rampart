@@ -9,7 +9,7 @@
 // columns on the phone (no sideways swipe), a tapped row opens its detail, and
 // sheets take the whole screen. The critical chip in the header is clean.
 // Needs a fresh stack (--token, --docker-host).
-import { sleep, until } from "../lib.mjs";
+import { layoutIssues, sleep, until } from "../lib.mjs";
 
 const IMAGE = "nginx:1.27-alpine";
 /**
@@ -32,103 +32,6 @@ const SLOW_STACK = `services:
       warmup:
         condition: service_healthy
 `;
-
-/**
- * What's wrong with the page as laid out now: content cut off at the main
- * panel's edge (not inside a scrolling or truncating box), the page scrolling
- * sideways, header items overlapping, and (touch) targets under 44px.
- */
-function audit({ touch }) {
-  const issues = [];
-  const main = document.querySelector("main");
-  if (!main) return ["no main panel"];
-  const mr = main.getBoundingClientRect();
-  const hidden = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width <= 1 || r.height <= 1) return true;
-    const cs = getComputedStyle(el);
-    return cs.visibility === "hidden" || Boolean(el.closest("[aria-hidden=true], [inert], .sr-only"));
-  };
-  const label = (el) =>
-    `<${el.tagName.toLowerCase()}${el.getAttribute("role") ? ` role=${el.getAttribute("role")}` : ""}> "${(el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
-
-  const doc = document.documentElement;
-  if (doc.scrollWidth > innerWidth + 1) issues.push(`the page scrolls sideways (${doc.scrollWidth}px wide in ${innerWidth}px)`);
-
-  // Cut off: past the panel's right edge with nothing between it and the panel that scrolls or clips on purpose.
-  const insideBox = (el) => {
-    for (let a = el.parentElement; a && a !== main; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return true;
-    return false;
-  };
-  const outside = (r) => r.right > mr.right + 1 || r.left < mr.left - 1 || r.top < mr.top - 1;
-  const cut = [...main.querySelectorAll("*")].filter((el) => !hidden(el) && outside(el.getBoundingClientRect()) && !insideBox(el));
-  const cutSet = new Set(cut);
-  for (const el of cut) {
-    if (cutSet.has(el.parentElement)) continue;
-    const r = el.getBoundingClientRect();
-    issues.push(`cut off at the panel's edge: ${label(el)} (${Math.round(r.left)}..${Math.round(r.right)} × ${Math.round(r.top)}, panel ${Math.round(mr.left)}..${Math.round(mr.right)} × ${Math.round(mr.top)})`);
-  }
-
-  // Overlap in the header: text and controls side by side must not cover each other.
-  const header = main.querySelector("header");
-  if (header) {
-    const items = [...header.querySelectorAll("a, button, h1, input, [role=combobox], span, kbd")].filter(
-      (el) => !hidden(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || (el.matches("a, button, input, [role=combobox]") && !hidden(el)),
-    );
-    for (let i = 0; i < items.length; i++)
-      for (let j = i + 1; j < items.length; j++) {
-        const [a, b] = [items[i], items[j]];
-        if (a.contains(b) || b.contains(a)) continue;
-        const [r, s] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
-        const w = Math.min(r.right, s.right) - Math.max(r.left, s.left);
-        const h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
-        if (w > 1 && h > 1) issues.push(`overlap in the header: ${label(a)} and ${label(b)}`);
-      }
-  }
-
-  if (touch) {
-    const targets = main.querySelectorAll(
-      "a[href], button, input:not([type=hidden]), textarea, select, [role=combobox], [role=tab], [role=switch], a[role=row], [role=row][tabindex]",
-    );
-    // Floating UI (the Activity pill) may sit over the page: not a covered target.
-    // (and in development, Next's own indicator).
-    const floating = (el) => Boolean(el?.closest("[data-floating], nextjs-portal"));
-    for (const el of targets) {
-      if (hidden(el)) continue;
-      // A link inside a sentence is part of the text (WCAG 2.5.8's inline exception).
-      if (getComputedStyle(el).display === "inline") {
-        let block = el.parentElement;
-        while (block && getComputedStyle(block).display === "inline") block = block.parentElement;
-        if (block && block.innerText.trim().length > el.innerText.trim().length) continue;
-      }
-      const r = el.getBoundingClientRect();
-      // The tap area: the box, or the invisible area a small link or button gets on touch (globals.css).
-      const after = getComputedStyle(el, "::after");
-      const tall = after.content !== "none" && after.position === "absolute";
-      const w = Math.max(r.width, tall ? parseFloat(after.width) || 0 : 0);
-      const h = Math.max(r.height, tall ? parseFloat(after.height) || 0 : 0);
-      const iconOnly = !el.innerText.trim() && !el.matches("input, textarea, select");
-      if (h < 43.5 || (iconOnly && w < 43.5)) {
-        issues.push(`small target: ${label(el)} ${Math.round(w)}×${Math.round(h)}`);
-        continue;
-      }
-      // Can a finger actually land on it? Probe near the top and bottom of the tap area
-      // (catches an area clipped by a scrolling box, or covered by something else).
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      for (const y of [cy - h / 2 + 3, cy + h / 2 - 3]) {
-        if (cx < 0 || cx > innerWidth || y < mr.top || y > innerHeight) continue;
-        const hit = document.elementFromPoint(cx, y);
-        if (!hit || el.contains(hit) || hit.contains(el) || floating(hit)) continue;
-        // The probe can land on a neighbour's own tap area, as long as this target is a full 44px on its own.
-        if (r.height >= 43.5) continue;
-        issues.push(`tap area cut: ${label(el)} at y=${Math.round(y)} lands on ${label(hit)}`);
-        break;
-      }
-    }
-  }
-  return [...new Set(issues)];
-}
 
 /** @param {import("../lib.mjs").Run} run */
 export default async function viewport(run) {
@@ -202,17 +105,13 @@ export default async function viewport(run) {
     [768, 1024],
   ]) {
     const page = await open(width, height);
-    // Some 40 page loads in a row, faster than anyone browses: over the API's 30
-    // sockets a minute the app would say it's reconnecting. Its presence socket
-    // isn't what this looks at, so it opens here without reaching the API.
-    await page.routeWebSocket(/\/ws\/presence$/, () => {});
     for (const [name, path] of pages) {
       await page.goto(`${base}${path}`);
       await page.locator("main header h1").first().waitFor({ timeout: 15_000 });
       // Let queries fill in and skeletons give way.
       await page.waitForLoadState("networkidle").catch(() => {});
       await sleep(400);
-      const issues = await page.evaluate(audit, { touch: true });
+      const issues = await page.evaluate(layoutIssues, { touch: true });
       run.check(issues.length === 0, `${width}px ${name}: fits${issues.length ? `\n         ${issues.slice(0, 60).join("\n         ")}` : ""}`);
       if (width === 390) {
         // Lists keep their essential columns on a phone: the main information needs no sideways swipe.
@@ -234,7 +133,7 @@ export default async function viewport(run) {
       await page.getByRole("toolbar", { name: "Actions for the selected rows" }).waitFor({ timeout: 5000 });
       // The button just pressed springs back, and the bar fades in: measure them at rest.
       await sleep(400);
-      const selecting = await page.evaluate(audit, { touch: true });
+      const selecting = await page.evaluate(layoutIssues, { touch: true });
       run.check(selecting.length === 0, `${width}px ${name}, selecting: fits${selecting.length ? `\n         ${selecting.slice(0, 60).join("\n         ")}` : ""}`);
       await run.shot(page, `${width}-${name}-selecting`);
     }

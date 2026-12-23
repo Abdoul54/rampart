@@ -71,17 +71,19 @@ export class Run {
    * A page in its own browser context. Flows run with reduced motion, so
    * transitions can't race the assertions (they test behaviour, not motion).
    * `motion: true` turns animations back on, `videoDir` records the page
-   * (the motion-tour flow).
+   * (the motion-tour flow). Anything else is Playwright's own (viewport, hasTouch…).
    */
-  async page(label = "page", { motion = false, videoDir = null } = {}) {
+  async page(label = "page", { motion = false, videoDir = null, ...context } = {}) {
     const ctx = await this.browser.newContext({
       viewport: { width: 1360, height: 900 },
       ignoreHTTPSErrors: true,
       reducedMotion: motion ? "no-preference" : "reduce",
       ...(videoDir ? { recordVideo: { dir: videoDir, size: { width: 1360, height: 900 } } } : {}),
+      ...context,
     });
     const page = await ctx.newPage();
-    page.on("console", (m) => m.type() === "error" && this.consoleErrors.push(`${label}: ${m.text()}`));
+    // With the address: "Failed to load resource" alone doesn't say which.
+    page.on("console", (m) => m.type() === "error" && this.consoleErrors.push(`${label}: ${m.text()}${/^Failed to load/.test(m.text()) ? ` ${m.location().url}` : ""}`));
     page.on("pageerror", (e) => this.consoleErrors.push(`${label}: ${e.message}`));
     return page;
   }
@@ -248,6 +250,103 @@ export const bulkHelpers = {
   toast: (page, text) => page.locator("[data-slot=toast]").filter({ hasText: text }).last(),
   same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 };
+
+/**
+ * What's wrong with the page as laid out now: content cut off at the main
+ * panel's edge (not inside a scrolling or truncating box), the page scrolling
+ * sideways, header items overlapping, and (touch) targets under 44px.
+ */
+export function layoutIssues({ touch }) {
+  const issues = [];
+  const main = document.querySelector("main");
+  if (!main) return ["no main panel"];
+  const mr = main.getBoundingClientRect();
+  const hidden = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return true;
+    const cs = getComputedStyle(el);
+    return cs.visibility === "hidden" || Boolean(el.closest("[aria-hidden=true], [inert], .sr-only"));
+  };
+  const label = (el) =>
+    `<${el.tagName.toLowerCase()}${el.getAttribute("role") ? ` role=${el.getAttribute("role")}` : ""}> "${(el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40)}"`;
+
+  const doc = document.documentElement;
+  if (doc.scrollWidth > innerWidth + 1) issues.push(`the page scrolls sideways (${doc.scrollWidth}px wide in ${innerWidth}px)`);
+
+  // Cut off: past the panel's right edge with nothing between it and the panel that scrolls or clips on purpose.
+  const insideBox = (el) => {
+    for (let a = el.parentElement; a && a !== main; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return true;
+    return false;
+  };
+  const outside = (r) => r.right > mr.right + 1 || r.left < mr.left - 1 || r.top < mr.top - 1;
+  const cut = [...main.querySelectorAll("*")].filter((el) => !hidden(el) && outside(el.getBoundingClientRect()) && !insideBox(el));
+  const cutSet = new Set(cut);
+  for (const el of cut) {
+    if (cutSet.has(el.parentElement)) continue;
+    const r = el.getBoundingClientRect();
+    issues.push(`cut off at the panel's edge: ${label(el)} (${Math.round(r.left)}..${Math.round(r.right)} × ${Math.round(r.top)}, panel ${Math.round(mr.left)}..${Math.round(mr.right)} × ${Math.round(mr.top)})`);
+  }
+
+  // Overlap in the header: text and controls side by side must not cover each other.
+  const header = main.querySelector("header");
+  if (header) {
+    const items = [...header.querySelectorAll("a, button, h1, input, [role=combobox], span, kbd")].filter(
+      (el) => !hidden(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || (el.matches("a, button, input, [role=combobox]") && !hidden(el)),
+    );
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++) {
+        const [a, b] = [items[i], items[j]];
+        if (a.contains(b) || b.contains(a)) continue;
+        const [r, s] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+        const w = Math.min(r.right, s.right) - Math.max(r.left, s.left);
+        const h = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
+        if (w > 1 && h > 1) issues.push(`overlap in the header: ${label(a)} and ${label(b)}`);
+      }
+  }
+
+  if (touch) {
+    const targets = main.querySelectorAll(
+      "a[href], button, input:not([type=hidden]), textarea, select, [role=combobox], [role=tab], [role=switch], a[role=row], [role=row][tabindex]",
+    );
+    // Floating UI (the Activity pill) may sit over the page: not a covered target.
+    // (and in development, Next's own indicator).
+    const floating = (el) => Boolean(el?.closest("[data-floating], nextjs-portal"));
+    for (const el of targets) {
+      if (hidden(el)) continue;
+      // A link inside a sentence is part of the text (WCAG 2.5.8's inline exception).
+      if (getComputedStyle(el).display === "inline") {
+        let block = el.parentElement;
+        while (block && getComputedStyle(block).display === "inline") block = block.parentElement;
+        if (block && block.innerText.trim().length > el.innerText.trim().length) continue;
+      }
+      const r = el.getBoundingClientRect();
+      // The tap area: the box, or the invisible area a small link or button gets on touch (globals.css).
+      const after = getComputedStyle(el, "::after");
+      const tall = after.content !== "none" && after.position === "absolute";
+      const w = Math.max(r.width, tall ? parseFloat(after.width) || 0 : 0);
+      const h = Math.max(r.height, tall ? parseFloat(after.height) || 0 : 0);
+      const iconOnly = !el.innerText.trim() && !el.matches("input, textarea, select");
+      if (h < 43.5 || (iconOnly && w < 43.5)) {
+        issues.push(`small target: ${label(el)} ${Math.round(w)}×${Math.round(h)}`);
+        continue;
+      }
+      // Can a finger actually land on it? Probe near the top and bottom of the tap area
+      // (catches an area clipped by a scrolling box, or covered by something else).
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      for (const y of [cy - h / 2 + 3, cy + h / 2 - 3]) {
+        if (cx < 0 || cx > innerWidth || y < mr.top || y > innerHeight) continue;
+        const hit = document.elementFromPoint(cx, y);
+        if (!hit || el.contains(hit) || hit.contains(el) || floating(hit)) continue;
+        // The probe can land on a neighbour's own tap area, as long as this target is a full 44px on its own.
+        if (r.height >= 43.5) continue;
+        issues.push(`tap area cut: ${label(el)} at y=${Math.round(y)} lands on ${label(hit)}`);
+        break;
+      }
+    }
+  }
+  return [...new Set(issues)];
+}
 
 export const bodyText = (page) => page.locator("body").innerText();
 

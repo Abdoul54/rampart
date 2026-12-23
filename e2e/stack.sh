@@ -23,6 +23,8 @@
 #
 # Ports (127.0.0.1): E2E_API_PORT (default 3000), E2E_WEB_PORT (3001), E2E_DIND_PORT (23751),
 # E2E_HTTPS_PORT (23443; agents only speak TLS; 0: none), E2E_AGENT_DIND_PORT (23752).
+# Two stacks at once: a second checkout (git worktree), its own ports, and E2E_NAME for
+# its dind containers (default rampart-e2e).
 # Pulls inside dind are anonymous; on hosts whose credential helper fails, set
 # DOCKER_CONFIG to a folder with an empty config.json.
 set -euo pipefail
@@ -32,7 +34,8 @@ STATE="$ROOT/e2e/.stack"
 API_PORT=${E2E_API_PORT:-3000}
 WEB_PORT=${E2E_WEB_PORT:-3001}
 DIND_PORT=${E2E_DIND_PORT:-23751}
-DIND_NAME=rampart-e2e-dind
+NAME=${E2E_NAME:-rampart-e2e}
+DIND_NAME=$NAME-dind
 # Runs privileged: pinned by digest, like scripts/dogfood.sh.
 # renovate: image
 DIND_IMAGE=docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
@@ -40,7 +43,7 @@ DOCKER_HOST_URL=tcp://127.0.0.1:$DIND_PORT
 AGENT=${E2E_AGENT:-1}
 HTTPS_PORT=${E2E_HTTPS_PORT:-23443}
 AGENT_DIND_PORT=${E2E_AGENT_DIND_PORT:-23752}
-AGENT_DIND_NAME=rampart-e2e-agent-dind
+AGENT_DIND_NAME=$NAME-agent-dind
 AGENT_DOCKER_HOST=tcp://127.0.0.1:$AGENT_DIND_PORT
 AGENT_URL=${E2E_AGENT_URL:-https://host.docker.internal:$HTTPS_PORT}
 VERSION=$(node -p 'require(process.argv[1]).version' "$ROOT/apps/api/package.json")
