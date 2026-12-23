@@ -48,6 +48,15 @@ export interface SocketRouteDeps {
   connectRateLimit?: { max: number; windowMs: number; now?: () => number };
 }
 
+/** New logs, terminal and job sockets per user. */
+const CONNECT_LIMIT = { max: 30, windowMs: 60_000 };
+/**
+ * New presence sockets per user: every page load is one, in every tab, so they
+ * have their own budget. Sharing the one above, a person clicking through pages
+ * was refused and told Rampart was down, and couldn't open a log either.
+ */
+const PRESENCE_LIMIT = { max: 120, windowMs: 60_000 };
+
 const ENV = { envParam: "envId" } as const;
 const BASE = "/ws/environments/:envId/containers/:id";
 
@@ -83,7 +92,8 @@ function preflight(containers: ContainerService, opts: { refuseSelf?: boolean } 
 /** Registers the logs and exec WebSocket routes (outside the typed /api surface). */
 export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
   const { containers, sockets, upgradeWebSocket } = deps;
-  const connectLimit = rateLimit(deps.connectRateLimit ?? { max: 30, windowMs: 60_000 });
+  const connectLimit = rateLimit(deps.connectRateLimit ?? CONNECT_LIMIT);
+  const presenceLimit = rateLimit(PRESENCE_LIMIT);
   const timeouts = deps.execTimeouts ?? DEFAULT_EXEC_TIMEOUTS;
 
   // Order matters: audit first (so refusals are recorded), then origin, rate
@@ -153,7 +163,7 @@ export function mountSocketRoutes(app: Hono<AppEnv>, deps: SocketRouteDeps) {
     "/ws/presence",
     requireUpgrade,
     requireTrustedOrigin(deps.origins),
-    connectLimit,
+    presenceLimit,
     createMiddleware<AppEnv>(async (c, next) => {
       const user = c.get("user");
       if (user && sockets.count(user.id, "presence") >= SOCKET_CAPS.presence) {
