@@ -335,6 +335,8 @@ describe("first-run checklist", () => {
     // Other accounts exist already, so "Invite a teammate" is done; only user admins see it.
     expect(done(admin)).toEqual({ environment: true, scan: false, posture: false, risk: false, invite: true, two_factor: false });
     expect((await checklist("op")).steps.map((s: { id: string }) => s.id)).not.toContain("invite");
+    // Only what each can do: neither an operator nor a viewer can accept a risk or edit a stack to fix one.
+    for (const who of ["op", "viewer"]) expect((await checklist(who)).steps.map((s: { id: string }) => s.id)).toEqual(["environment", "scan", "posture", "two_factor"]);
     expect(admin).toMatchObject({ visible: true, complete: false, dismissed: false });
     expect(admin.steps.find((s: { id: string }) => s.id === "scan").href).toBe(`/env/${a.id}/vulnerabilities`);
 

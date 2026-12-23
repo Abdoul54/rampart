@@ -305,8 +305,10 @@ export class DashboardService {
       { id: "environment", done: connected, href: can(roles, "environments:manage") ? "/settings/environments" : first ? `/env/${first}` : null },
       { id: "scan", done: scanned, href: scanEnv ? `/env/${scanEnv}/vulnerabilities` : null },
       { id: "posture", done: Boolean(state?.postureViewedAt), href: postureEnv ? `/env/${postureEnv}/posture` : null },
-      { id: "risk", done: riskHandled, href: postureEnv ? `/env/${postureEnv}/posture` : null },
     ];
+    // Accepting a risk is the admin's, and so is editing the stack that fixes one: nobody else can finish this step.
+    const riskEnv = firstWith("posture:accept");
+    if (riskEnv) steps.push({ id: "risk", done: riskHandled, href: `/env/${riskEnv}/posture` });
     if (INVITE_STEP_ENABLED && can(roles, "users:manage")) {
       // Done once anyone else has an account (invited or active).
       const others = this.#db.select({ id: schema.users.id }).from(schema.users).where(ne(schema.users.id, userId)).limit(1).get();
