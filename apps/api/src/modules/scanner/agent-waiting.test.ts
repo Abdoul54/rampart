@@ -121,6 +121,22 @@ describe("an agent's scans wait for the agent", () => {
     expect((await t.waiting()).map((s) => [s.imageId, s.imageRef])).toEqual([[id, "edge/one:1"], [byId, null]]);
   });
 
+  it("asked for by hand, they are listed by the image's name too; while the agent is away, by the one it had last", async () => {
+    const t = await setup();
+    const asked = t.remote.resources.addImage({ tags: ["acme/edge:1"], size: 1_000 });
+    const release = t.hold();
+    expect((await t.req("op", t.edge.id, `/images/${asked}/scan`, {})).status).toBe(202);
+    expect(t.rows(asked).at(-1)?.imageRef).toBe("acme/edge:1");
+    release();
+    await t.done(asked);
+
+    // The host can't be asked now.
+    t.link.now = null;
+    t.h.docker.hosts.delete(EDGE);
+    expect((await t.req("op", t.edge.id, `/images/${asked}/scan`, {})).status).toBe(202);
+    expect(await t.waiting()).toMatchObject([{ imageId: asked, imageRef: "acme/edge:1" }]);
+  });
+
   it("survive a Rampart restart, still waiting, and run once the agent is back", async () => {
     const t = await setup();
     const id = t.image(t.remote, "edge/one:1");

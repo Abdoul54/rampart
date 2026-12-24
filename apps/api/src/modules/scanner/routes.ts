@@ -79,10 +79,10 @@ export function vulnerabilityRoutes(deps: ScannerRouteDeps) {
       requirePermission("scans:run", ENV),
       rateLimit({ ...(deps.scanLimit ?? { max: 30, windowMs: 60_000 }), key: (c) => `scan:${c.get("user")?.id ?? ""}` }),
       validate("param", imageParams),
-      (c) => {
+      async (c) => {
         const { envId, imageId } = c.req.valid("param");
         annotateAudit(c, { targetType: "image", targetRef: imageId, envId });
-        const { scan, outcome } = scanner.request(envId, imageId, "manual", { actor: actorOf(c), force: true });
+        const { scan, outcome } = await scanner.requestNow(envId, imageId, actorOf(c));
         annotateAudit(c, { metadata: { scanId: scan.id, outcome, ref: scan.imageRef } });
         return c.json({ scan: scanner.scanView(scan), outcome }, outcome === "queued" ? 202 : 200);
       },

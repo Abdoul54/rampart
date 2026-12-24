@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { and, desc, eq, gte, inArray, isNull, ne, type Db, schema, sql } from "@rampart/db";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, type Db, schema, sql } from "@rampart/db";
 import type { CveAcceptanceRow, EnvironmentRow, ScanRow, VulnerabilityRow } from "@rampart/db";
 import type { ImageScanFacts } from "@rampart/policy";
 import {
@@ -332,16 +332,16 @@ export class ScannerService {
     const env = this.#environments.get(envId);
     if (!env || this.#stopped) return;
     const client = this.#clients.get(env);
-    const ids = new Set<string>();
+    // Each image under its own name: what was pulled, or its tag when the event only has the id.
+    const found = new Map<string, string | null>();
     for (const ref of refs) {
-      const id = await withTimeout(client.getImage(ref).inspect())
-        .then((i) => str(i.Id))
-        .catch(() => "");
-      if (id) ids.add(id);
+      const image = await withTimeout(client.getImage(ref).inspect()).catch(() => null);
+      const id = str(image?.Id);
+      if (id && !found.get(id)) found.set(id, ref.startsWith("sha256:") ? (strs(image?.RepoTags)[0] ?? null) : ref);
     }
     // Deleted or revoked while Docker was asked?
     if (this.#stopped || !this.#environments.get(envId) || this.agentRevoked(envId)) return;
-    for (const id of ids) this.request(envId, id, "event", { ref: refs.find((r) => !r.startsWith("sha256:")) ?? null });
+    for (const [id, ref] of found) this.request(envId, id, "event", { ref });
   }
 
   /** Startup: queue every in-use image that has never been scanned, at the lowest priority. */
@@ -464,7 +464,7 @@ export class ScannerService {
       id: randomUUID(),
       environmentId: envId,
       imageId,
-      imageRef: opts.ref ?? null,
+      imageRef: opts.ref ?? this.#lastName(imageId),
       repositories: [],
       repoDigests: [],
       scanner: "trivy",
@@ -484,6 +484,21 @@ export class ScannerService {
     if (trigger === "initial") this.#trackInitial(envId, imageId);
     this.queue.add(this.#task(envId, imageId, trigger, row.id));
     return { scan: row, outcome: "queued" };
+  }
+
+  /** "Scan now", with the image's tag: a scan that waits is listed by it. */
+  async requestNow(envId: string, imageId: string, actor: ScanActor): Promise<{ scan: ScanRow; outcome: "queued" | "already_queued" | "current" }> {
+    const env = this.#environments.require(envId);
+    const ref = await withTimeout(this.#clients.get(env).getImage(imageId).inspect(), 2_000)
+      .then((image) => strs(image.RepoTags)[0] ?? null)
+      .catch(() => null);
+    return this.request(envId, imageId, "manual", { actor, force: true, ref });
+  }
+
+  /** What an image was called at its last scan: its host may be away, so it can't always be asked. */
+  #lastName(imageId: string): string | null {
+    const named = and(eq(schema.scans.imageId, imageId), isNotNull(schema.scans.imageRef));
+    return this.#db.select({ ref: schema.scans.imageRef }).from(schema.scans).where(named).orderBy(desc(schema.scans.queuedAt)).limit(1).get()?.ref ?? null;
   }
 
   /** After a pull through Rampart: scan the pulled image first. */

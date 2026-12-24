@@ -7,6 +7,7 @@ import { bulkDoing, bulkLatestQuery, bulkOutcome, bulkPill, bulkProgress } from 
 import { useCan, useMe } from "@/lib/permissions";
 import { pullsQuery } from "@/lib/resources";
 import { jobLogHref, stacksQuery } from "@/lib/stacks";
+import { scanActivity, scansFinished } from "@/lib/scan-activity";
 import { scannerStatusQuery } from "@/lib/vulnerabilities";
 
 /**
@@ -108,23 +109,6 @@ function bulkActivity(envId: string, job: BulkJob): Activity {
     href: `/env/${envId}/${job.kind.split(".")[0]}`,
     output: null,
     bulk: { envId, jobId: job.id, progress: bulkProgress(job) },
-  };
-}
-
-function scanActivity(envId: string, q: ScannerStatus["queue"]): Activity | null {
-  const total = q.running.length + q.queued.length;
-  if (total === 0) return null;
-  const first = q.running[0] ?? null;
-  const more = total - (first ? 1 : 0);
-  return {
-    key: "scans",
-    state: "running",
-    verb: first ? "Scanning" : "Waiting to scan",
-    // Untagged images have no ref: their short id.
-    target: first ? (first.imageRef ?? first.imageId.slice(7, 19)) : null,
-    detail: first ? (more > 0 ? `${more} more queued` : null) : `${q.queued.length} ${q.queued.length === 1 ? "image" : "images"} queued`,
-    href: `/env/${envId}/vulnerabilities`,
-    output: null,
   };
 }
 
@@ -257,7 +241,7 @@ function resolveFinished(
     return bulk && `bulk:${bulk.id}` === before.key && bulk.status !== "running" ? bulkActivity(envId, bulk) : null;
   }
   if (before.key === "scans") {
-    return { ...before, state: "succeeded", verb: "Scans finished", target: null, detail: null };
+    return scansFinished(before, scanner?.queue);
   }
   if (before.key === "db" && scanner) {
     const failed = scanner.db.state === "error";

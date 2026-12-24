@@ -144,6 +144,21 @@ describe("scanning", () => {
     expect((await req("viewer", "/vulnerabilities/cves/<script>")).status).toBe(400);
   });
 
+  it("images that arrive together are each scanned under their own name", async () => {
+    const { h, engine, res, scans, idle } = await setup();
+    await h.scanner.syncEnvironments();
+    await waitFor(() => engine.eventStreams.size > 0);
+    const pulled = res.addImage({ tags: ["redis:8"], size: 1_000_000 });
+    const committed = res.addImage({ tags: ["shop-app:1"], size: 1_000_000 });
+    // A pull's event has the tag; an image that was committed or loaded, its id.
+    engine.emitEvent("pull", "redis:8");
+    engine.emitEvent("tag", committed);
+    await waitFor(() => scans(pulled).length === 1 && scans(committed).length === 1, 4000, "both to be queued");
+    await idle();
+    expect(scans(pulled)[0]?.imageRef).toBe("redis:8");
+    expect(scans(committed)[0]?.imageRef).toBe("shop-app:1");
+  });
+
   it("dedupes by image id: a second request joins the queued or running scan", async () => {
     const { h, a, ids, req, scans, idle, hold } = await setup();
     const release = hold();
