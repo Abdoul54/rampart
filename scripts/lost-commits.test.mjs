@@ -141,6 +141,8 @@ test("only on request: commits and stashes that exist in this clone alone", () =
   assert.equal(lost.length, 2);
   assert.ok(lost.some((c) => c.subject === "feat: only here" && /this clone/.test(c.where)));
   assert.ok(lost.some((c) => /stash/.test(c.where)));
+  // On a release branch that isn't pushed yet (--base HEAD), its own commits aren't lost.
+  assert.deepEqual(check({ local: true, base: "HEAD" }).lost.map((c) => /stash/.test(c.where)), [true]);
   push("feat/e");
   assert.equal(check({ local: true }).lost.length, 1); // pushed: the stash is left
 });
