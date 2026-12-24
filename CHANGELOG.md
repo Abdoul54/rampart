@@ -10,7 +10,22 @@ Act on several rows at once, two-factor authentication as a choice, and pages th
 
 ### Upgrading from 0.7
 
-- **Tags `0.7` and `0.7.x` stay on 0.7.** Switch `0.7` to `0.8` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command, and in `compose.agent.yml` on agent hosts. A migration runs on first start: it adds a table for the notes users can dismiss, and carries the two-factor setting over.
+- **An install on `0.7` or older doesn't get 0.8.0, or its security fix, on its own.** Those tags never move to 0.8, so pulling them again changes nothing, and they get no more releases or weekly rebuilds. [Back up](README.md#backup-and-restore), then switch all three images (`rampart`, `rampart-socket-proxy` and `rampart-agent`) to `0.8`:
+
+  ```sh
+  # Rampart and its socket proxy: in the folder with compose.yml
+  sed -i.bak -E 's/(rampart(-socket-proxy)?):0\.[2-7](\.[0-9]+(-r[0-9]+)?)?/\1:0.8/' compose.yml
+  docker compose pull && docker compose up -d
+
+  # The agent: on each agent host, in the folder with compose.agent.yml
+  sed -i.bak -E 's/(rampart-agent):0\.7(\.[0-9]+(-r[0-9]+)?)?/\1:0.8/' compose.agent.yml
+  docker compose -f compose.agent.yml pull && docker compose -f compose.agent.yml up -d
+  ```
+
+  - If you set `RAMPART_IMAGE`, `RAMPART_PROXY_IMAGE` or `RAMPART_AGENT_IMAGE` (for the GHCR mirror, say), change the tag there instead.
+  - Started with `docker run`: pull `lo119/rampart:0.8` (`lo119/rampart-agent:0.8` for the agent), remove the old container, and run the same command with the new tag. The volume keeps the data, and the agent stays enrolled.
+  - Nothing else in `compose.yml` has changed since 0.2, so the commands work from any of those versions; read the notes of the versions in between too. From 0.1, follow [the README](README.md#update): that one needs the new `compose.yml`.
+- A migration runs on first start: it adds a table for the notes users can dismiss, and carries the two-factor setting over.
 - **Two-factor authentication stays required for admins if it was.** Until now that was the default, and requiring it is now a choice. The migration saves "Admins only" on every install that hadn't turned it off, so an upgrade never loosens it. Global admins see a note about it once.
 - The setting `security.require_2fa_admins` (`true` / `false`) in `/api/settings` is now `security.require_2fa` (`off` / `admins` / `everyone`). The old name still works for updates in 0.8, see Deprecated below; reading the settings returns only the new one.
 
@@ -55,6 +70,8 @@ Act on several rows at once, two-factor authentication as a choice, and pages th
 - **A tab left open carried on after someone else logged in from the same browser** (low severity; every version up to and including 0.7.1). It takes two tabs on the login page: one person logs in on the first, and later someone else logs in on the second without the first person logging out. The first tab then still showed the first person's name and the data it had loaded, but its requests went out as the second person. So the second person could read what was on screen (for example the list of users, from an admin's tab), and anything done in that tab was done with the second person's permissions and recorded under their name in the audit log. Nobody gained access the browser wasn't already logged in with, and logging out first was always safe.
 
   Now a page says which user it was loaded for with every request and stream. The API refuses it when the session is someone else's, and records the refusal, and every other open tab reloads as soon as someone logs in. If you can't upgrade yet: log out before someone else uses the same browser, or give each person their own browser profile.
+
+  The fix is only in 0.8.0 and later, and an install on `0.7` or older doesn't get it on its own: see "Upgrading from 0.7" above for how to switch.
 
 - Node 26.15.0 fixes 14 CVEs in Node itself, 4 of them high (HTTP/2, TLS and cryptography). Image scanners don't list them, Rampart's own included, because the `node` program isn't installed as a package. The agent image has the same update.
 - cosign 3.1.6, which checks Trivy's signature while the image is built, and hono 4.13.27. Their advisories don't affect a running Rampart.
