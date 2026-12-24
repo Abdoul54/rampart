@@ -17,12 +17,16 @@
 #   e2e/stack.sh status  what's running
 #   e2e/stack.sh crash-api  SIGKILL the API's process group (a crash: no
 #                        shutdown runs), then start it again on the same data
+#   e2e/stack.sh restart-api  stop the API as Docker would (SIGTERM, its
+#                        shutdown runs), then start it again on the same data
 #
 # Each flow expects a fresh stack: run `down` then `up` between flows.
 # State (data dir, logs, pids, the values run.mjs reads) lives in e2e/.stack/.
 #
 # Ports (127.0.0.1): E2E_API_PORT (default 3000), E2E_WEB_PORT (3001), E2E_DIND_PORT (23751),
 # E2E_HTTPS_PORT (23443; agents only speak TLS; 0: none), E2E_AGENT_DIND_PORT (23752).
+# Scans use e2e/trivy-stand-in.mjs (nothing to download, the same result every
+# time); E2E_TRIVY_BIN uses a real Trivy.
 # Two stacks at once: a second checkout (git worktree), its own ports, and E2E_NAME for
 # its dind containers (default rampart-e2e).
 # Pulls inside dind are anonymous; on hosts whose credential helper fails, set
@@ -81,7 +85,7 @@ start_api() {
     cd "$ROOT/apps/api"
     [ -z "${E2E_API_HOST:-}" ] || export HOST=$E2E_API_HOST
     NODE_ENV=development PORT=$API_PORT RAMPART_DATA_DIR="$(cat "$STATE/data-dir")" RAMPART_HTTPS_PORT=$HTTPS_PORT \
-      DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
+      TRIVY_BIN="${E2E_TRIVY_BIN:-$ROOT/e2e/trivy-stand-in.mjs}" DOCKER_HOST=$DOCKER_HOST_URL NEXT_INTERNAL_URL=http://127.0.0.1:$WEB_PORT \
       BETTER_AUTH_TRUSTED_ORIGINS="http://localhost:$WEB_PORT,http://127.0.0.1:$WEB_PORT" \
       spawn api pnpm exec tsx src/index.ts
   )
@@ -93,9 +97,38 @@ crash_api() {
   pid=$(cat "$STATE/api.pid")
   kill -9 -- "-$pid" 2> /dev/null || true
   for _ in $(seq 1 20); do kill -0 "$pid" 2> /dev/null || break; sleep 0.25; done
-  mv "$STATE/api.log" "$STATE/api.before-crash.log"
+  api_again "API killed (SIGKILL)"
+}
+
+# The API's own node process: the one under this stack's pid that runs src/index.ts.
+api_process() {
+  local p up
+  for p in $(pgrep -f -- '--import .* src/index\.ts'); do
+    up=$p
+    while [ "${up:-1}" -gt 1 ]; do
+      [ "$up" != "$(cat "$STATE/api.pid")" ] || { echo "$p"; return 0; }
+      up=$(ps -o ppid= -p "$up" | tr -d ' ')
+    done
+  done
+  return 1
+}
+
+restart_api() {
+  [ -f "$STATE/api.pid" ] || { echo "no API running (e2e/stack.sh up)" >&2; exit 1; }
+  # Only the API itself (pnpm and tsx around it would pass on a second signal), then wait for its shutdown.
+  local pid
+  pid=$(api_process) || { echo "can't find the API's process" >&2; exit 1; }
+  kill "$pid"
+  for _ in $(seq 1 60); do kill -0 "$pid" 2> /dev/null || break; sleep 0.25; done
+  ! kill -0 "$pid" 2> /dev/null || { echo "the API didn't stop within 15 s" >&2; exit 1; }
+  stop api
+  api_again "API stopped (SIGTERM)"
+}
+
+api_again() { # <what happened to the last one>
+  mv "$STATE/api.log" "$STATE/api.before.log"
   wait_for 20 port_free "$API_PORT" || { echo "port $API_PORT still in use" >&2; exit 1; }
-  say "API killed (SIGKILL); starting it again"
+  say "$1; starting it again"
   start_api
   wait_for 90 grep -q "listening on" "$STATE/api.log" || { tail -30 "$STATE/api.log" >&2; exit 1; }
   say "API back"
@@ -191,5 +224,6 @@ case "${1:-}" in
   down) down ;;
   status) status ;;
   crash-api) crash_api ;;
-  *) echo "usage: e2e/stack.sh up|down|status|crash-api" >&2; exit 2 ;;
+  restart-api) restart_api ;;
+  *) echo "usage: e2e/stack.sh up|down|status|crash-api|restart-api" >&2; exit 2 ;;
 esac
