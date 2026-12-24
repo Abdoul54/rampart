@@ -1,7 +1,7 @@
 "use client";
 
 import { CRITICAL_GRADE_CAP, GRADE_BANDS, PENALTIES } from "@rampart/policy";
-import type { Finding, FindingSeverity, FindingStatus, Grade, PostureSummary, ScoreSummary } from "@rampart/shared";
+import type { FindingSeverity, FindingStatus, Grade, PostureSummary, ScoreSummary } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@rampart/ui/components/dialog";
 import { RollingNumber } from "@rampart/ui/components/rolling-number";
@@ -11,6 +11,7 @@ import { FOCUS_ROW } from "@rampart/ui/lib/focus";
 import { useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { SEVERITY_BG, SEVERITY_LABEL, SEVERITY_TEXT, STATUS_LABEL } from "@/lib/posture";
+import type { Problem } from "@/lib/problems";
 
 const SEVERITY_ORDER: FindingSeverity[] = ["critical", "high", "medium", "low"];
 
@@ -34,6 +35,44 @@ export function StatusLabel({ status, until, className }: { status: FindingStatu
           until {new Date(until).toLocaleDateString()}
         </span>
       )}
+    </span>
+  );
+}
+
+/** The rule, its title (`children`) and what else to know, in one line. */
+export function ProblemTitle({ problem, children }: { problem: Problem; children: React.ReactNode }) {
+  const { lead, members } = problem;
+  // A stack can have its own policy: one service may break it where another doesn't.
+  const violates = members.find((f) => f.violatesPolicy)?.violatesPolicy;
+  return (
+    <>
+      <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{lead.ruleId}</span>
+      {children}
+      {violates && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {violates}</span>}
+      {lead.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {lead.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
+      {members.some((f) => f.awaitingScan) && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
+    </>
+  );
+}
+
+/** The service or container; for a problem in an image, the image and how many use it. */
+export function ProblemSubject({ problem, className }: { problem: Problem; className?: string }) {
+  const { image, users, lead, members } = problem;
+  return (
+    <span className={cn("flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground", className)} title={members.length > 1 ? members.map((f) => f.subject).join(", ") : undefined}>
+      <span className="truncate font-mono">{image ?? lead.subject}</span>
+      {users && <span className="shrink-0 text-foreground">{users}</span>}
+    </span>
+  );
+}
+
+/** "Open", "Accepted until …"; "Open · 2 accepted" when the services using an image differ. */
+export function ProblemStatus({ problem, className }: { problem: Problem; className?: string }) {
+  const { lead, accepted, members, until } = problem;
+  return (
+    <span className={cn("truncate text-xs text-muted-foreground", className)}>
+      <StatusLabel status={lead.status} until={until} />
+      {accepted > 0 && accepted < members.length && ` · ${accepted} accepted`}
     </span>
   );
 }
@@ -137,6 +176,7 @@ export function HowCalculated({ summary }: { summary?: PostureSummary }) {
             <ul className="flex list-disc flex-col gap-1.5 pl-5 text-muted-foreground">
               <li>The score never goes below 0. Accepted, fixed and removed findings don't count.</li>
               <li>A stack's score is its services' open findings, counted together.</li>
+              <li>A problem in an image is listed and counted once, but every service using that image loses its points.</li>
               <li>
                 The environment score is the <span className="text-foreground">average</span> of its containers and services, so one bad service
                 doesn't zero a busy host. While a <span className="text-severity-critical">critical</span> finding is open, the grade can't be better than{" "}
@@ -203,42 +243,41 @@ export function FindingRowsSkeleton({ showSubject, label }: { showSubject: boole
 
 /** Dense 40px rows of findings: severity, rule, subject, status, since. */
 export function FindingRows({
-  findings,
+  problems,
   onOpen,
   showSubject = true,
   empty,
 }: {
-  findings: Finding[];
-  onOpen: (f: Finding) => void;
+  problems: Problem[];
+  /** With the id of the finding to open. */
+  onOpen: (findingId: string) => void;
   showSubject?: boolean;
   empty: string;
 }) {
-  if (!findings.length) return <p className="px-4 py-6 text-sm text-muted-foreground">{empty}</p>;
+  if (!problems.length) return <p className="px-4 py-6 text-sm text-muted-foreground">{empty}</p>;
   return (
     <ul aria-label="Findings">
-      {findings.map((f) => (
-        <li key={f.id}>
+      {problems.map((p) => (
+        <li key={p.key}>
           <button
             type="button"
-            onClick={() => onOpen(f)}
+            onClick={() => onOpen(p.lead.id)}
             className={cn(
               "grid h-10 touch:h-11 w-full items-center gap-3 border-b border-row-divider px-4 text-left text-sm hover:bg-group-header",
               FOCUS_ROW,
               findingRowsGrid(showSubject),
             )}
           >
-            <SeverityLabel severity={f.severity} />
+            <SeverityLabel severity={p.lead.severity} />
             <span className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{f.ruleId}</span>
-              <span className="truncate text-foreground">{f.title}</span>
-              {f.violatesPolicy && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
-              {f.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
-              {f.awaitingScan && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
+              <ProblemTitle problem={p}>
+                <span className="truncate text-foreground">{p.lead.title}</span>
+              </ProblemTitle>
             </span>
-            {showSubject && <span className="truncate font-mono text-xs text-muted-foreground max-md:hidden">{f.subject}</span>}
-            <StatusLabel status={f.status} className="max-md:hidden" />
+            {showSubject && <ProblemSubject problem={p} className="max-md:hidden" />}
+            <ProblemStatus problem={p} className="max-md:hidden" />
             <span className="text-xs text-muted-foreground max-md:hidden">
-              <RelativeTime iso={f.statusChangedAt} />
+              <RelativeTime iso={p.since} />
             </span>
           </button>
         </li>

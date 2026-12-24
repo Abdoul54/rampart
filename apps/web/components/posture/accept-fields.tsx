@@ -13,6 +13,9 @@ const DAY_OPTIONS = [
   { value: "365", label: "365 days (maximum)" },
 ];
 
+/** Said wherever a finding about secrets in an image is accepted. */
+export const ONLY_THESE_SECRETS = "Accepting covers the secrets found now: if a later image has another one, the finding opens again.";
+
 /** The reason and expiry of an accepted risk, for one finding or many. */
 export function useAcceptFields(initialReason = "") {
   const [reason, setReason] = useState(initialReason);

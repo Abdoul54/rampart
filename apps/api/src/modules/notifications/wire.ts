@@ -1,4 +1,5 @@
 import type { Db } from "@rampart/db";
+import { groupFindings, groupSubject } from "@rampart/shared";
 import type { AuthEvents } from "../../lib/auth.ts";
 import { dockerEndpointTargets, OutboundGuard, type ProtectedTarget, type Resolver, selfTargets } from "../../lib/outbound/guard.ts";
 import { guardedRequest } from "../../lib/outbound/http.ts";
@@ -8,12 +9,12 @@ import type { AgentService } from "../agents/service.ts";
 import type { HealthMonitor } from "../environments/health.ts";
 import type { EnvironmentService } from "../environments/service.ts";
 import type { PolicyService } from "../policies/service.ts";
-import type { PostureEvaluator } from "../posture/evaluator.ts";
+import type { PostureEvaluator, Transition } from "../posture/evaluator.ts";
 import type { ScannerService } from "../scanner/service.ts";
 import type { SettingsService } from "../settings/service.ts";
 import type { StackService } from "../stacks/service.ts";
 import type { UsersService } from "../users/service.ts";
-import type { NotificationFact } from "./facts.ts";
+import type { FindingProblem, NotificationFact } from "./facts.ts";
 import type { Outbound } from "./senders.ts";
 import { NotificationService } from "./service.ts";
 import { AuditWatch, EnvironmentWatch, FailedLoginWatch } from "./watchers.ts";
@@ -85,6 +86,19 @@ export function createNotifications(deps: NotificationWiring) {
 
 export type Notifications = ReturnType<typeof createNotifications>;
 
+/** What to tell people about: a problem in an image once, naming who uses it. */
+function problemsOf(transitions: Transition[]): FindingProblem[] {
+  const groups = groupFindings(
+    transitions.map((t) => ({ ...t, id: t.findingId, status: t.to, targetType: t.targetType ?? ("service" as const), imageId: t.image?.id ?? null, imageRef: t.image?.ref ?? null })),
+  );
+  return groups.map(({ members: [first, ...others] }) => ({
+    id: first.id,
+    ruleId: first.ruleId,
+    subject: groupSubject([first, ...others]),
+    ...(others.length ? { others: others.map((t) => t.id) } : {}),
+  }));
+}
+
 /** Connect every event source to the notification service. */
 export function connectNotificationSources(
   n: Notifications,
@@ -101,11 +115,12 @@ export function connectNotificationSources(
 ): void {
   sources.monitor.onChecked = (env, snapshot) => n.environmentWatch.observe(env.id, snapshot.status, snapshot.error?.code ?? null);
   sources.evaluator.onTransitions = (envId, transitions) => {
-    // New findings, and regressions (fixed, then violated again). A container
-    // coming back (removed -> open) isn't news.
-    const fresh = transitions.filter((t) => t.to === "open" && (t.from === null || t.from === "fixed"));
+    // New findings, regressions (fixed, then violated again), and secrets an
+    // acceptance wasn't given for. A container coming back (removed -> open)
+    // isn't news.
+    const fresh = transitions.filter((t) => t.to === "open" && (t.from === null || t.from === "fixed" || t.newSecret));
     for (const severity of ["critical", "high"] as const) {
-      const findings = fresh.filter((t) => t.severity === severity).map((t) => ({ id: t.findingId, ruleId: t.ruleId, subject: t.subject }));
+      const findings = problemsOf(fresh.filter((t) => t.severity === severity));
       if (findings.length) n.emit({ type: "finding.new", envId, severity, findings });
     }
   };

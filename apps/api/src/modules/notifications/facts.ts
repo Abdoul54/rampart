@@ -5,6 +5,16 @@ import {
   type NotificationValue,
 } from "@rampart/shared";
 
+/** One new problem: a finding, or an image's with every service it was found on. */
+export interface FindingProblem {
+  id: string;
+  ruleId: string;
+  /** Who it's about: `shop/web`, or `nginx:1.27 (5 services)`. */
+  subject: string;
+  /** The other services' findings of the same problem. */
+  others?: string[];
+}
+
 /**
  * What the rest of the API reports. Each fact names things (ids, names,
  * rule and CVE ids, counts) and never carries env values, compose content
@@ -12,7 +22,7 @@ import {
  * renders.
  */
 export type NotificationFact =
-  | { type: "finding.new"; envId: string; severity: "critical" | "high"; findings: { id: string; ruleId: string; subject: string }[] }
+  | { type: "finding.new"; envId: string; severity: "critical" | "high"; findings: FindingProblem[] }
   | { type: "cve.fixable_critical"; envId: string; imageId: string; imageRef: string | null; cves: { cveId: string; pkg: string; installed: string; fixed: string }[] }
   | { type: "image.secret"; envId: string; imageId: string; imageRef: string | null; secrets: { path: string; title: string; category: string }[] }
   | { type: "deploy.blocked"; envId: string; stackId: string; stackName: string; policy: string; blocking: string[]; actorId: string | null }
@@ -84,7 +94,7 @@ export function describeFact(fact: NotificationFact, ctx: DescribeContext): Even
   switch (fact.type) {
     case "finding.new": {
       const e = env(fact.envId);
-      const ids = [...fact.findings.map((f) => f.id)].sort();
+      const ids = fact.findings.flatMap((f) => [f.id, ...(f.others ?? [])]).sort();
       return {
         ...base,
         severity: fact.severity,

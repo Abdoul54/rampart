@@ -9,6 +9,7 @@ import {
   type ImageFacts,
   type ImageScanFacts,
   normalizeCompose,
+  type RuleResult,
   RULES_BY_ID,
   SEVERITIES,
 } from "@rampart/policy";
@@ -40,8 +41,8 @@ export async function checkCompose(input: {
   envText: string | null;
   policy: ResolvedPolicy;
   imageFacts?: ImageFactsLookup | null;
-  /** Whether a risk acceptance covers this rule on this subject (`project/service`) now. */
-  accepted?: (subject: string, ruleId: string) => boolean;
+  /** Whether a risk acceptance on this subject (`project/service`) covers what was found now. */
+  accepted?: (subject: string, found: RuleResult) => boolean;
 }): Promise<ComposeCheckResult> {
   let raw: unknown;
   try {
@@ -97,7 +98,8 @@ export async function checkCompose(input: {
         service: svc.service,
         detail: r.detail,
         ...exceptionFields(null),
-        accepted: accepted(svc.subject.ref, r.ruleId),
+        accepted: accepted(svc.subject.ref, r),
+        ...(r.secrets ? { secrets: r.secrets } : {}),
       });
     }
   }
