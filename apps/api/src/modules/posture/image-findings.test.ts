@@ -1,11 +1,9 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createDb, type Db, eq, IN_MEMORY, migrationsFolder, runMigrations, schema } from "@rampart/db";
+import { type Db, eq, schema } from "@rampart/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../test/docker-frames.ts";
 import { createHarness, FakeEngine, onlineDocker } from "../../test/harness.ts";
 import { parsedFixture } from "../../test/trivy-fixtures.ts";
+import { emptyDatabase080 } from "../../test/upgrade.ts";
 import type { NotificationFact } from "../notifications/facts.ts";
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -283,27 +281,12 @@ describe("one problem in an image is counted once", () => {
   });
 });
 
-/** The migrations as 0.8.0 shipped them (0000 to 0016). */
-function migrationsOf080(): string {
-  const dir = mkdtempSync(join(tmpdir(), "rampart-migrations-"));
-  cpSync(migrationsFolder, dir, { recursive: true });
-  const path = join(dir, "meta", "_journal.json");
-  const journal = JSON.parse(readFileSync(path, "utf8")) as { entries: { tag: string }[] };
-  journal.entries = journal.entries.slice(0, 17);
-  expect(journal.entries.at(-1)?.tag).toBe("0016_two_factor_optional");
-  writeFileSync(path, JSON.stringify(journal));
-  return dir;
-}
-
 describe("upgrading from 0.8.0", () => {
   const DETAIL = "1 secret: GitHub Personal Access Token in /app/config.env";
 
   /** A 0.8.0 database: the secret is open on shop/web, accepted on shop/worker, fixed on shop/old, open on cron. */
   function database080(detail = DETAIL): Db {
-    const db = createDb(IN_MEMORY);
-    const folder = migrationsOf080();
-    runMigrations(db, folder);
-    rmSync(folder, { recursive: true, force: true });
+    const db = emptyDatabase080();
     const sqlite = db.$client;
     const at = Date.parse("2026-11-20T00:00:00Z");
     const until = Date.parse("2027-01-20T00:00:00Z");

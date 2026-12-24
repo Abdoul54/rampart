@@ -112,6 +112,7 @@ export class ScannerService {
   readonly #initial = new Map<string, { keys: Set<string>; done: Set<string> }>();
   /** Environments whose images in use were looked at since Rampart started. */
   readonly #initialRun = new Set<string>();
+  readonly #namesFilled = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer; pending: Set<string> }>();
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
@@ -240,6 +241,7 @@ export class ScannerService {
     // An agent enrolled here later gets its initial scan.
     this.#initial.delete(envId);
     this.#initialRun.delete(envId);
+    this.#namesFilled.delete(envId);
     return this.#db.delete(schema.scans).where(and(eq(schema.scans.environmentId, envId), eq(schema.scans.status, "queued"))).run().changes;
   }
 
@@ -320,10 +322,30 @@ export class ScannerService {
         this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer, pending });
         watcher.start();
       }
+      if (!this.#namesFilled.has(env.id)) await this.#fillNames(env).catch((e: unknown) => this.#log(`[scanner] image names: ${(e as Error).message}`));
       if (!this.#initialRun.has(env.id)) await this.queueInitial(env.id).catch((e: unknown) => this.#log(`[scanner] initial scan: ${(e as Error).message}`));
     }
     await this.#takeOver(online.values());
     this.queue.poke();
+  }
+
+  /**
+   * Names for scans that have none, from the image's own tags, once per start.
+   * The upgrade to 0.8.1 cleared the ones older versions may have got wrong.
+   */
+  async #fillNames(env: EnvironmentRow): Promise<void> {
+    const unnamed = and(eq(schema.scans.environmentId, env.id), isNull(schema.scans.imageRef));
+    const ids = new Set(this.#db.selectDistinct({ id: schema.scans.imageId }).from(schema.scans).where(unnamed).all().map((r) => r.id));
+    if (ids.size) {
+      const images = await withTimeout(this.#clients.get(env).listImages({ all: false }), DOCKER_TIMEOUT_MS);
+      this.#db.transaction((tx) => {
+        for (const image of images) {
+          const tag = strs(image.RepoTags).find((t) => !t.startsWith("<none>"));
+          if (tag && ids.has(str(image.Id))) tx.update(schema.scans).set({ imageRef: tag }).where(and(unnamed, eq(schema.scans.imageId, str(image.Id)))).run();
+        }
+      }, { behavior: "immediate" });
+    }
+    this.#namesFilled.add(env.id);
   }
 
   async #onImageEvents(envId: string, pending: Set<string>): Promise<void> {
@@ -464,7 +486,7 @@ export class ScannerService {
       id: randomUUID(),
       environmentId: envId,
       imageId,
-      imageRef: opts.ref ?? this.#lastName(imageId),
+      imageRef: opts.ref ?? this.#lastName(envId, imageId),
       repositories: [],
       repoDigests: [],
       scanner: "trivy",
@@ -495,9 +517,9 @@ export class ScannerService {
     return this.request(envId, imageId, "manual", { actor, force: true, ref });
   }
 
-  /** What an image was called at its last scan: its host may be away, so it can't always be asked. */
-  #lastName(imageId: string): string | null {
-    const named = and(eq(schema.scans.imageId, imageId), isNotNull(schema.scans.imageRef));
+  /** What an image was called at its last scan in this environment: its host may be away, so it can't always be asked. */
+  #lastName(envId: string, imageId: string): string | null {
+    const named = and(eq(schema.scans.environmentId, envId), eq(schema.scans.imageId, imageId), isNotNull(schema.scans.imageRef));
     return this.#db.select({ ref: schema.scans.imageRef }).from(schema.scans).where(named).orderBy(desc(schema.scans.queuedAt)).limit(1).get()?.ref ?? null;
   }
 

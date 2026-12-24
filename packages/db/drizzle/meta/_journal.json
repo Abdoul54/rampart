@@ -127,6 +127,13 @@
       "when": 1798147756758,
       "tag": "0017_image_findings",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798151618461,
+      "tag": "0018_scan_names",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ A problem in an image is one finding, and an agent's scans wait for the agent.
 ### Upgrading from 0.8.0
 
 - With the `0.8` tag, `docker compose pull && docker compose up -d`. Update the agents the same way; 0.8.0 agents keep working.
-- A migration runs on first start. It only adds columns: findings keep their status, reasons, dates and history, and nothing is recorded as fixed or notified.
+- Two migrations run on first start. One only adds columns: findings keep their status, reasons, dates and history, and nothing is recorded as fixed or notified. The other clears scan names that older versions may have got wrong (see Fixed).
 - **The number of open findings can go down**: a problem in an image now counts once, not once per service. The score doesn't change.
 - **Acceptances of a secret in an image** cover the secrets the finding showed at the upgrade. A later image with another one opens the finding again.
 
@@ -23,7 +23,10 @@ A problem in an image is one finding, and an agent's scans wait for the agent.
 ### Fixed
 
 - An image on an agent's host that was being scanned when Rampart stopped was marked as failed. Its scan goes back to the queue now, like any other.
-- Images that arrived together were all scanned under the first one's name.
+- **Scans could carry another image's name, in every version since 0.1.0.** When several images arrived on a host within a few seconds (`docker compose pull`, for example), the scans that this started were all named after the first one pulled.
+  - **Only the name was wrong.** Each image was scanned by its own id, so its vulnerabilities, secrets, findings and counts are its own. Accepted CVEs go by the image's own repositories, not by this name, so an acceptance never hid a CVE in another image.
+  - **Where it showed:** the scan queue and the Activity pill while the scan was waiting or running, Rampart's log, and since 0.4.0 the notifications about fixable critical CVEs and secrets in an image. If you got one of those, open its link: it leads to the right image, even where the message names another.
+  - **The upgrade corrects the saved names** the first time Rampart reaches each host, from the image's own tags, without scanning again. A scan of an image that is no longer there loses its name. Notifications already created and audit entries stay as they were written, so a "Scan now" entry can still have the wrong name next to the right image id.
 
 ### Security
 
