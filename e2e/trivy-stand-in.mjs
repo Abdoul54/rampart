@@ -29,7 +29,7 @@ if (args[0] === "version") {
 } else {
   // The labels are in the image's config, which the exported tar holds as plain JSON.
   const tar = readFileSync(option("--input")).toString("latin1");
-  const label = (name) => new RegExp(`"rampart\\.e2e\\.${name}":"([^"]*)"`).exec(tar)?.[1] ?? "";
+  const label = (name) => tar.split(`"rampart.e2e.${name}":"`)[1]?.split('"')[0] ?? "";
   await new Promise((r) => setTimeout(r, Number(label("slow")) || 0));
   const secrets = label("secrets").split(",").filter(Boolean).map((s) => ({ rule: s.slice(0, s.indexOf(":")), path: s.slice(s.indexOf(":") + 1) }));
   const results = secrets.map(({ rule, path }) => ({
