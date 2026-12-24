@@ -51,6 +51,7 @@ export default async function users2fa(run) {
   // ===== A fresh install: 2FA is optional, recommended twice, each until dismissed -----
   let m = await me(admin);
   run.check(!m.twoFactor.required && !m.twoFactor.enabled && m.twoFactor.enrolBy === null, "fresh install: 2FA not required, no grace period");
+  await admin.getByRole("button", { name: "Skip: Turn on two-factor" }).waitFor({ timeout: 20_000 }).catch(() => {}); // the checklist loads after the page
   let text = await bodyText(admin);
   run.check(!BANNER.test(text) && !UPGRADE_NOTE.test(text), "no 2FA banner, no upgrade note");
   run.check(/Turn on two-factor/.test(text), 'checklist: "Turn on two-factor" shown');
