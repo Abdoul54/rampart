@@ -45,7 +45,7 @@ Maintainers only.
    ```sh
    git fetch --prune origin && node scripts/lost-commits.mjs --base HEAD --local
    ```
-   It lists commits and stashes that exist only in that clone, and work that was pushed but never merged (after the pull request was merged, or dropped by a force-push). Bring each one back, or add it to `scripts/lost-commits-known.json` with the reason. `lost-commits.yml` runs the same check on the release pull request and every Monday, but it can't see a commit that was never pushed. Then merge to `main`.
+   It lists commits and stashes that exist only in that clone, and work that was pushed but never merged (after the pull request was merged, or dropped by a force-push). Bring each one back, or add it to `scripts/lost-commits-known.json` with the reason. `lost-commits.yml` runs the same check on the release pull request and every Monday, but it can't see a commit that was never pushed. Then merge to `main` with **Create a merge commit**, never squash or rebase: both rewrite the commits, so they lose their signatures.
 3. Tag the merge commit on `main` and push the tag:
    ```sh
    git tag -s v0.8.0 -m "Rampart 0.8.0" && git push origin v0.8.0
