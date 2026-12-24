@@ -242,7 +242,7 @@ export function AgentDialog({ env, open, onOpenChange }: { env: EnvironmentView;
         open={revoking}
         onOpenChange={(o) => !o && setRevoking(false)}
         title={`Revoke the agent of ${env.name}?`}
-        description="Rampart stops trusting the agent's key and closes its tunnel now. The environment and its settings stay; enroll the agent again with a new token to reconnect."
+        description="Rampart stops trusting the agent's key and closes its tunnel now. Scans waiting for the agent are dropped. The environment and its settings stay; enroll the agent again with a new token to reconnect."
         confirmName={env.name}
         actionLabel="Revoke agent"
         onConfirm={async (typed) => {

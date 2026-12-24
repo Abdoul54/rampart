@@ -121,4 +121,11 @@ describe("graceful shutdown", () => {
     await waitFor(() => exits.length > 0, 1_000, "deadline exit");
     expect(exits[0]).toBe(1);
   });
+
+  it("stops the scanner before the background work closes the agents' tunnels", async () => {
+    const { base, events } = await setup();
+    const scanner = { stop: async () => void events.push("scanner") };
+    await createShutdown({ ...base, scanner })("SIGTERM");
+    expect(events.slice(0, 2)).toEqual(["scanner", "background"]);
+  });
 });

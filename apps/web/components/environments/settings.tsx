@@ -203,7 +203,7 @@ export function EnvironmentSettings({ initial }: { initial: EnvironmentView[] })
           title={`Delete ${dialog.env.name}?`}
           description={
             dialog.env.type === "agent"
-              ? "Rampart forgets this environment, closes its agent's tunnel and removes any roles scoped to it. Nothing on the host changes: the agent keeps running and retrying until you remove it there (docker rm -f rampart-agent)."
+              ? "Rampart forgets this environment, closes its agent's tunnel and removes any roles scoped to it. Its findings and scans go too, the waiting ones included. Nothing on the host changes: the agent keeps running and retrying until you remove it there (docker rm -f rampart-agent)."
               : "Rampart forgets this environment and removes any roles scoped to it. Nothing on the Docker host changes: containers, images and volumes stay as they are."
           }
           confirmName={dialog.env.name}

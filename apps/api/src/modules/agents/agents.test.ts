@@ -24,7 +24,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createSelfSigned } from "../../lib/x509.ts";
-import { createHarness, type Harness, PASSWORD } from "../../test/harness.ts";
+import { createHarness, FakeEngine, type Harness, onlineDocker, PASSWORD } from "../../test/harness.ts";
 import { createBackup } from "../backup/backup.ts";
 import { IDENTITY_KEY_FILE, RampartIdentity } from "./identity.ts";
 import { rotateIdentity } from "./rotate.ts";
@@ -482,6 +482,33 @@ describe("agent tunnels over TLS", () => {
 
     await expect(connect(rig, environment.id, key, result.identityPublicKey)).rejects.toMatchObject({ closeCode: AGENT_CLOSE.revoked });
     expect(rig.h.auditRows().some((r) => r.action === "agents.revoked" && r.targetRef === environment.id)).toBe(true);
+  });
+
+  it("scans wait for the tunnel and start when it opens; revoking drops the ones that wait, and says so in the audit log", async () => {
+    const rig = await tlsRig();
+    const { environment, key, result } = await enrolled(rig);
+    const base = `/api/environments/${environment.id}`;
+    const call = (path: string, json?: unknown) => rig.h.request(rig.h.app, `${base}${path}`, { cookie: rig.cookie, ...(json ? { json } : {}) });
+    const engine = new FakeEngine();
+    const ids = ["edge/one:1", "edge/two:1"].map((tag) => engine.resources.addImage({ tags: [tag], size: 1_000 })) as [string, string];
+    rig.h.docker.set(rig.h.agentsWiring.tunnels.endpointFor(environment.id), onlineDocker({}, engine));
+    const status = (id: string) => rig.h.db.select().from(schema.scans).where(eq(schema.scans.imageId, id)).all().map((r) => r.status);
+
+    expect((await call(`/vulnerabilities/images/${ids[0]}/scan`, {})).status).toBe(202);
+    expect((await (await call("/vulnerabilities/waiting")).json()).scans).toEqual([expect.objectContaining({ imageId: ids[0], waitingForAgent: true })]);
+    const conn = await connect(rig, environment.id, key, result.identityPublicKey);
+    await expect.poll(() => status(ids[0])).toEqual(["done"]);
+
+    await conn.close();
+    await expect.poll(() => rig.h.agentsWiring.tunnels.connected(environment.id)).toBeNull();
+    expect((await call(`/vulnerabilities/images/${ids[1]}/scan`, {})).status).toBe(202);
+    expect(status(ids[1])).toEqual(["queued"]);
+    expect((await call("/agent/revoke", { confirmName: "edge" })).status).toBe(200);
+    expect(status(ids[1])).toEqual([]);
+    expect(rig.h.auditRows().find((r) => r.action === "agents.revoked")?.metadata).toMatchObject({ scansDropped: 1 });
+    const refused = await call(`/vulnerabilities/images/${ids[1]}/scan`, {});
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.message).toMatch(/agent was revoked/);
   });
 
   it("re-enrolling with a new key closes the tunnel of the old one", async () => {

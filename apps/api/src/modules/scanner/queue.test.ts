@@ -126,4 +126,60 @@ describe("ScanQueue", () => {
     expect(q.add({ key: "c", priority: PRIORITY.high, run: g.task("c") })).toBe("waiting");
     expect(q.size).toEqual({ waiting: 0, running: 0 });
   });
+
+  it("a task that isn't ready waits without holding a slot or its lane, and runs once it is", async () => {
+    const q = new ScanQueue({ concurrency: 1 });
+    const t = gated();
+    let connected = false;
+    q.add({ key: "remote", priority: PRIORITY.high, group: "agent:e", ready: () => connected, run: t.task("remote") });
+    q.add({ key: "local", priority: PRIORITY.low, run: t.task("local") });
+    await waitFor(() => t.order.length === 1);
+    expect(t.order).toEqual(["local"]);
+    expect(q.waitingKeys()).toEqual(["remote"]);
+    await t.release("local");
+    await waitFor(() => q.size.running === 0);
+    expect(t.order).toEqual(["local"]);
+
+    connected = true;
+    q.poke();
+    await t.release("remote");
+    await waitFor(() => q.size.running === 0 && q.size.waiting === 0);
+  });
+
+  it("a task can go back to the queue: it keeps its place and waits until it's ready again", async () => {
+    const q = new ScanQueue({ concurrency: 1 });
+    const order: string[] = [];
+    let connected = true;
+    q.add({
+      key: "first",
+      priority: PRIORITY.normal,
+      ready: () => connected,
+      run: async () => {
+        order.push("first");
+        if (order.length > 1) return;
+        connected = false;
+        return "again";
+      },
+    });
+    q.add({ key: "second", priority: PRIORITY.normal, run: async () => void order.push("second") });
+    await waitFor(() => order.length === 2 && q.size.running === 0);
+    expect(order).toEqual(["first", "second"]);
+    expect(q.waitingKeys()).toEqual(["first"]);
+    connected = true;
+    q.poke();
+    await waitFor(() => q.size.waiting === 0 && q.size.running === 0);
+    expect(order).toEqual(["first", "second", "first"]);
+  });
+
+  it("drops the waiting tasks of an owner, never a running one", async () => {
+    const q = new ScanQueue({ concurrency: 1 });
+    const t = gated();
+    q.add({ key: "a1", priority: PRIORITY.normal, owner: "a", run: t.task("a1") });
+    for (const [key, owner] of [["a2", "a"], ["b1", "b"], ["a3", "a"]] as const) q.add({ key, priority: PRIORITY.normal, owner, run: t.task(key) });
+    expect(q.dropOwner("a")).toEqual(["a2", "a3"]);
+    expect(q.waitingKeys()).toEqual(["b1"]);
+    expect(q.runningKeys()).toEqual(["a1"]);
+    await t.release("a1");
+    await t.release("b1");
+  });
 });

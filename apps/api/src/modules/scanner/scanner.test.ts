@@ -178,8 +178,10 @@ describe("scanning", () => {
   });
 
   describe("on an agent's host (the export crosses its tunnel)", () => {
-    const asAgent = (h: ReturnType<typeof createHarness>, envId: string) =>
+    const asAgent = (h: ReturnType<typeof createHarness>, envId: string) => {
       h.db.update(schema.environments).set({ type: "agent" }).where(eq(schema.environments.id, envId)).run();
+      h.scanner.agentLink = () => h; // connected
+    };
 
     it("exports one image per agent at a time, while local scans use the other slots", async () => {
       const { h, a, b, engineB, ids, idle, hold } = await setup({ scanConcurrency: 3 });
@@ -337,7 +339,7 @@ describe("startup and the initial scan", () => {
   it("recovers after a restart: interrupted scans fail, queued ones run, stale temp dirs go", async () => {
     const { h, a, ids, idle, scans } = await setup();
     const at = new Date(h.clock.now);
-    const base = { environmentId: a.id, imageRef: null, repositories: [], repoDigests: [], scanner: "trivy" as const, scannerVersion: null, dbUpdatedAt: null, requestedBy: null, queuedAt: at, startedAt: null, finishedAt: null, error: null, summary: null };
+    const base = { environmentId: a.id, imageRef: null, repositories: [], repoDigests: [], scanner: "trivy" as const, scannerVersion: null, dbUpdatedAt: null, requestedBy: null, queuedAt: at, startedAt: null, finishedAt: null, error: null, lostConnections: 0, summary: null };
     h.db.insert(schema.scans).values({ ...base, id: "11111111-1111-4111-8111-111111111111", imageId: ids.old, status: "scanning", trigger: "manual", startedAt: at }).run();
     h.db.insert(schema.scans).values({ ...base, id: "22222222-2222-4222-8222-222222222222", imageId: ids.leaky, status: "queued", trigger: "event" }).run();
     const tmp = join(h.scanDir, "tmp");

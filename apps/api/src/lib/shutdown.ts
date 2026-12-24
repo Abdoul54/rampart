@@ -49,10 +49,11 @@ async function capped(p: Promise<unknown>, ms: number): Promise<"done" | "timeou
 /**
  * SIGTERM/SIGINT handling. In order, each step capped so the whole thing
  * fits in Docker's stop timeout:
- * 1. stop accepting connections and background work;
+ * 1. stop accepting connections, abort scans (back to queued), stop background
+ *    work;
  * 2. close every socket (reason server_shutdown; exec sessions end with
- *    "api_shutdown" after killing their shell), abort scans (back to queued)
- *    and compose/pull jobs, in parallel;
+ *    "api_shutdown" after killing their shell) and compose/pull jobs, in
+ *    parallel;
  * 3. stop the UI server;
  * 4. drop remaining HTTP connections;
  * 5. checkpoint the WAL (a consistent single-file DB for backups) and close it:
@@ -85,10 +86,11 @@ export function createShutdown(deps: ShutdownDeps): (signal: string) => Promise<
         server.close();
         server.closeIdleConnections();
       }
+      // The scanner first: the background work closes the agents' tunnels, and a scan cut by that hasn't failed.
+      const scans = deps.scanner.stop();
       await capped(Promise.resolve(deps.stopBackground()), 1_000);
 
       // 2. Sockets, scans and jobs.
-      const scans = deps.scanner.stop();
       for (const j of deps.jobs) j.abortAll();
       const [sockets, work] = await Promise.all([
         capped(deps.sockets.closeAll(), limits.sockets),

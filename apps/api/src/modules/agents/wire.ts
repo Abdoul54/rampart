@@ -10,6 +10,8 @@ export interface AgentsWiring {
   identity: RampartIdentity;
   tunnels: TunnelRegistry;
   agents: AgentService;
+  /** An agent connected or disconnected (the scanner's queue listens). */
+  onTunnelChange: (envId: string) => void;
   /** Startup: endpoints for the agent environments (moved data dir included), then the re-check loop. */
   start(): Promise<void>;
 }
@@ -47,6 +49,7 @@ export function createAgents(deps: {
     onChange: (envId) => {
       const row = deps.environments.get(envId);
       if (row) void deps.monitor.check(row);
+      wiring.onTunnelChange(envId);
     },
   });
   agents = new AgentService({
@@ -59,14 +62,15 @@ export function createAgents(deps: {
   });
   deps.environments.agentMode = (envId) => agents?.reportedMode(envId) ?? null;
   deps.environments.agentContainer = (envId) => tunnels.connected(envId)?.containerId ?? null;
-  deps.environments.onRemoved = (row) => {
+  deps.environments.onRemoved.push((row) => {
     if (row.type === "agent") void tunnels.remove(row.id);
-  };
+  });
 
-  return {
+  const wiring: AgentsWiring = {
     identity,
     tunnels,
     agents,
+    onTunnelChange: () => {},
     async start() {
       const dirProblem = agentsDirProblem(deps.agentsDir);
       if (dirProblem) (deps.log ?? console.warn)(`[agents] ${dirProblem}. Agent environments can't be added until then.`);
@@ -83,4 +87,5 @@ export function createAgents(deps: {
       await tunnels.start(agentEnvs.map((row) => ({ id: row.id, name: row.name })));
     },
   };
+  return wiring;
 }

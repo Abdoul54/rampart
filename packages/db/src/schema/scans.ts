@@ -8,7 +8,7 @@ import { environments } from "./environments.ts";
  * environmentId records where the image was exported from; the result is
  * reused by any environment that has the same image id.
  */
-export const SCAN_STATUSES = ["queued", "scanning", "done", "failed"] as const;
+export const SCAN_STATUSES = ["queued", "scanning", "done", "failed", "cancelled"] as const;
 export const SCAN_TRIGGERS = ["manual", "pull", "event", "sweep", "initial"] as const;
 export const VULN_SEVERITIES = ["critical", "high", "medium", "low", "unknown"] as const;
 
@@ -38,6 +38,8 @@ export const scans = sqliteTable(
     startedAt: integer("started_at", { mode: "timestamp_ms" }),
     finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
     error: text("error"),
+    /** How often the agent's connection was lost while this scan ran (it goes back to the queue a few times). */
+    lostConnections: integer("lost_connections").notNull().default(0),
     /** Counts by severity, fixable counts, secrets, OS. JSON. */
     summary: text("summary", { mode: "json" }).$type<{
       counts: Record<(typeof VULN_SEVERITIES)[number], number>;

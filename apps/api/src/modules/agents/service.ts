@@ -89,6 +89,9 @@ export class AgentService {
   /** Notifications (agent.new_address); wired by connectNotificationSources. */
   notify: ((fact: NotificationFact) => void) | null = null;
 
+  /** A revoked agent never comes back for the scans waiting for it: the scanner drops them and says how many. */
+  dropScans: (envId: string) => number = () => 0;
+
   constructor(deps: AgentServiceDeps) {
     this.#db = deps.db;
     this.#identity = deps.identity;
@@ -400,7 +403,7 @@ export class AgentService {
   }
 
   /** Stop trusting the agent's key and close its tunnel. The environment stays; enroll again to reconnect. */
-  revoke(envId: string, confirmName: string): { env: EnvironmentRow; keyFingerprint: string | null } {
+  revoke(envId: string, confirmName: string): { env: EnvironmentRow; keyFingerprint: string | null; scansDropped: number } {
     const env = this.requireAgentEnv(envId);
     if (confirmName !== env.name) throw errors.badRequest("Type the environment name exactly to confirm");
     const now = this.#now();
@@ -416,8 +419,9 @@ export class AgentService {
       },
       { behavior: "immediate" },
     );
+    const scansDropped = this.dropScans(env.id);
     this.#tunnels.disconnect(env.id, AGENT_CLOSE.revoked, "agent revoked");
-    return { env, keyFingerprint: agent.keyFingerprint };
+    return { env, keyFingerprint: agent.keyFingerprint, scansDropped };
   }
 
   /** The TLS keys agents may accept, signed by Rampart's identity; null when Rampart doesn't serve TLS itself. */
@@ -440,6 +444,12 @@ export class AgentService {
   setup(): Omit<AgentSetupView, "version"> {
     const pins = this.#tlsPins();
     return { url: this.#defaultUrl, identityFingerprint: this.#identity.current().fingerprint, pins: pins?.length ? pins : null };
+  }
+
+  /** The environment's agent was revoked (not merely never enrolled, or away). */
+  revoked(envId: string): boolean {
+    const agent = this.#db.select({ revokedAt: schema.agents.revokedAt }).from(schema.agents).where(eq(schema.agents.environmentId, envId)).get();
+    return Boolean(agent?.revokedAt);
   }
 
   /** The mode the enrolled agent last reported (null: none yet, or revoked). Display only. */

@@ -28,6 +28,7 @@ import { NetworkService } from "./modules/networks/service.ts";
 import { VolumeService } from "./modules/volumes/service.ts";
 import { BulkService, recordInterruptedBulk } from "./modules/bulk/service.ts";
 import { ScannerService } from "./modules/scanner/service.ts";
+import { connectScannerToAgents } from "./modules/scanner/wire.ts";
 import { createDashboard } from "./modules/dashboard/wire.ts";
 import { createUserManagement } from "./modules/users/wire.ts";
 import { connectNotificationSources, createNotifications } from "./modules/notifications/wire.ts";
@@ -144,6 +145,7 @@ const scanner = new ScannerService({
   }),
 });
 // Scan results feed the image rules (RP-I…); a finished scan or an acceptance re-evaluates.
+connectScannerToAgents(scanner, agentsWiring, environments);
 evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
 stacks.imageFacts = (envId, items) => scanner.imageFacts(envId, items, { markSeen: false });
 posture.policyFor = (envId, project) => policies.policyForProject(envId, project);

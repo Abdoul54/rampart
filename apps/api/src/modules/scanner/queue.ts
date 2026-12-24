@@ -6,7 +6,8 @@
  *      `lowConcurrency` at once so it never takes every slot.
  * Re-queuing a key that is waiting raises its priority; a key that is
  * running isn't queued twice. Tasks that share a `group` run one at a time
- * (an agent's environment: one image export over its tunnel at once).
+ * (an agent's environment: one image export over its tunnel at once), and one
+ * that isn't `ready` (its agent isn't connected) waits without taking a slot.
  */
 export const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
 export type Priority = (typeof PRIORITY)[keyof typeof PRIORITY];
@@ -14,9 +15,14 @@ export type Priority = (typeof PRIORITY)[keyof typeof PRIORITY];
 export interface QueueTask {
   key: string;
   priority: Priority;
-  run: (signal: AbortSignal) => Promise<void>;
+  /** "again" puts the task back where it was in the queue. */
+  run: (signal: AbortSignal) => Promise<void | "again">;
   /** At most one task of a group runs at once; the others wait their turn, in order. */
   group?: string;
+  /** Asked before starting it. When the answer changes, call `poke()`. */
+  ready?: () => boolean;
+  /** Whose work it is, for `dropOwner` (an environment's id). */
+  owner?: string;
 }
 
 interface Waiting extends QueueTask {
@@ -82,6 +88,18 @@ export class ScanQueue {
     return this.#waiting.delete(key);
   }
 
+  /** Drop every waiting task of an owner (not a running one). Returns their keys, in order. */
+  dropOwner(owner: string): string[] {
+    const keys = this.#ordered().filter((w) => w.owner === owner).map((w) => w.key);
+    for (const key of keys) this.#waiting.delete(key);
+    return keys;
+  }
+
+  /** Something a task waits for may have changed: start what can start. */
+  poke(): void {
+    this.#pump();
+  }
+
   #ordered(): Waiting[] {
     return [...this.#waiting.values()].sort((a, b) => a.priority - b.priority || a.seq - b.seq);
   }
@@ -93,7 +111,7 @@ export class ScanQueue {
       const lowRunning = running.filter((r) => r.priority === PRIORITY.low).length;
       const busyGroups = new Set(running.map((r) => r.group).filter((g): g is string => g !== null));
       const next = this.#ordered().find(
-        (w) => (w.priority !== PRIORITY.low || lowRunning < this.#lowConcurrency) && (w.group === undefined || !busyGroups.has(w.group)),
+        (w) => (w.priority !== PRIORITY.low || lowRunning < this.#lowConcurrency) && (w.group === undefined || !busyGroups.has(w.group)) && (w.ready?.() ?? true),
       );
       if (!next) return;
       this.#waiting.delete(next.key);
@@ -103,8 +121,9 @@ export class ScanQueue {
         .catch(() => {
           // run() records its own failures.
         })
-        .finally(() => {
+        .then((outcome) => {
           this.#running.delete(next.key);
+          if (outcome === "again" && !this.#stopped) this.#waiting.set(next.key, next);
           this.#pump();
         });
       this.#running.set(next.key, { priority: next.priority, group: next.group ?? null, controller, done });

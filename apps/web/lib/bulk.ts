@@ -4,10 +4,10 @@ import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
 import { ApiRequestError, unwrap } from "./api/errors";
 
-/** Every bulk action: Docker's run as background jobs, the other two answer at once. */
-export type BulkKind = BulkOperation | "findings.accept" | "users.disable";
+/** Every bulk action: Docker's run as background jobs, the others answer at once. */
+export type BulkKind = BulkOperation | "findings.accept" | "users.disable" | "scans.cancel";
 
-export type BulkResource = "containers" | "images" | "volumes" | "networks" | "findings" | "users";
+export type BulkResource = "containers" | "images" | "volumes" | "networks" | "findings" | "users" | "scans";
 
 const NOUN: Record<BulkResource, { one: string; many: string }> = {
   containers: { one: "container", many: "containers" },
@@ -16,6 +16,7 @@ const NOUN: Record<BulkResource, { one: string; many: string }> = {
   networks: { one: "network", many: "networks" },
   findings: { one: "finding", many: "findings" },
   users: { one: "user", many: "users" },
+  scans: { one: "scan", many: "scans" },
 };
 
 /** "Stop", "Stopping", "Stopped", "stopped". */
@@ -26,6 +27,7 @@ const VERB: Record<string, { label: string; doing: string; did: string; done: st
   remove: { label: "Remove", doing: "Removing", did: "Removed", done: "removed" },
   accept: { label: "Accept the risk of", doing: "Accepting the risk of", did: "Accepted the risk of", done: "accepted" },
   disable: { label: "Disable", doing: "Disabling", did: "Disabled", done: "disabled" },
+  cancel: { label: "Cancel", doing: "Cancelling", did: "Cancelled", done: "cancelled" },
 };
 
 export function bulkWords(kind: BulkKind) {

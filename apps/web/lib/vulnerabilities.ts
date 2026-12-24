@@ -1,4 +1,5 @@
 import type {
+  BulkResult,
   CveImageHit,
   ImageScanDetail,
   ImageSecretView,
@@ -12,6 +13,7 @@ import type {
   VulnerabilitiesResponse,
   VulnerabilityView,
   VulnSeverity,
+  WaitingScan,
 } from "@rampart/shared";
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./api/client";
@@ -36,6 +38,7 @@ export const vulnKeys = {
     ["vulnerabilities", envId, "image", imageId, "secrets"] as const,
   cve: (envId: string, cveId: string) =>
     ["vulnerabilities", envId, "cve", cveId] as const,
+  waiting: (envId: string) => ["vulnerabilities", envId, "waiting"] as const,
   scanner: ["scanner", "status"] as const,
 };
 
@@ -58,6 +61,16 @@ export const vulnerabilitiesQuery = (envId: string) =>
       ) as Promise<VulnerabilitiesResponse>,
     refetchInterval: (q) =>
       busy(q.state.data?.images) || q.state.data?.initial ? 3_000 : 20_000,
+  });
+
+/** Queued scans, from Rampart's own database: it answers while the environment's host is away. */
+export const waitingScansQuery = (envId: string) =>
+  queryOptions({
+    queryKey: vulnKeys.waiting(envId),
+    queryFn: async (): Promise<WaitingScan[]> =>
+      (await unwrap(await v(envId).waiting.$get({ param: { envId } })))
+        .scans as WaitingScan[],
+    refetchInterval: 15_000,
   });
 
 export const vulnSummaryQuery = (envId: string) =>
@@ -183,6 +196,18 @@ export const vulnApi = {
         }),
       )
     ).acceptance as VulnAcceptance,
+  cancelScans: async (
+    envId: string,
+    imageIds: string[],
+  ): Promise<BulkResult> =>
+    (
+      await unwrap(
+        await v(envId).waiting.cancel.$post({
+          param: { envId },
+          json: { imageIds },
+        }),
+      )
+    ).result,
   updateDb: async (): Promise<ScannerStatus> =>
     (await unwrap(await api.api.scanner.db.update.$post()))
       .scanner as ScannerStatus,
@@ -214,6 +239,7 @@ export const SCAN_STATUS_LABEL: Record<ScanStatus | "not_scanned", string> = {
   scanning: "Scanning",
   done: "Done",
   failed: "Failed",
+  cancelled: "Cancelled",
   not_scanned: "Not scanned",
 };
 export const TRIGGER_LABEL: Record<ScanTrigger, string> = {

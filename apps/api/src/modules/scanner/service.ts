@@ -4,12 +4,13 @@ import { mkdir, mkdtemp, readdir, rm, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { and, desc, eq, gte, inArray, isNull, type Db, schema, sql } from "@rampart/db";
-import type { CveAcceptanceRow, ScanRow, VulnerabilityRow } from "@rampart/db";
+import { and, desc, eq, gte, inArray, isNull, ne, type Db, schema, sql } from "@rampart/db";
+import type { CveAcceptanceRow, EnvironmentRow, ScanRow, VulnerabilityRow } from "@rampart/db";
 import type { ImageScanFacts } from "@rampart/policy";
 import {
   type AcceptVulnInput,
   advisoryUrl,
+  type BulkResult,
   type CriticalCveSummary,
   type CveImageHit,
   emptyCounts5,
@@ -31,11 +32,13 @@ import {
   type VulnQuery,
   type VulnSeverity,
   VULN_SEVERITIES,
+  type WaitingScan,
 } from "@rampart/shared";
 import type { ScannerConfig } from "../../env.ts";
 import { dockerMessage } from "../../lib/docker-call.ts";
 import { AppError, errors } from "../../lib/errors.ts";
 import { writeAudit } from "../audit/service.ts";
+import { type BulkActor, bulkNow } from "../bulk/items.ts";
 import type { NotificationFact } from "../notifications/facts.ts";
 import { DOCKER_TIMEOUT_MS, type DockerClient, type DockerClients, withTimeout } from "../environments/docker.ts";
 import type { EnvironmentService } from "../environments/service.ts";
@@ -52,6 +55,9 @@ export const SCAN_EVENTS = ["pull", "tag", "load", "import"] as const;
 export const DETAIL_SCANS_KEPT = 3;
 /** The daily sweep runs at most this often. */
 const SWEEP_MIN_INTERVAL_MS = 20 * 3_600_000;
+/** An agent's connection may drop this often during a scan: each time it goes back to the queue. */
+export const MAX_LOST_CONNECTIONS = 3;
+const LINK_SETTLE_MS = 1_000;
 /** Headroom on top of the image size before exporting it. */
 const FREE_SPACE_MARGIN = 512 * 1024 * 1024;
 const VERSION_CACHE_MS = 60_000;
@@ -104,6 +110,8 @@ export class ScannerService {
   #version: { at: number; version: string | null; error: string | null } | null = null;
   #updating: Promise<void> | null = null;
   readonly #initial = new Map<string, { keys: Set<string>; done: Set<string> }>();
+  /** Environments whose images in use were looked at since Rampart started. */
+  readonly #initialRun = new Set<string>();
   readonly #watchers = new Map<string, { endpoint: string; watcher: EventWatcher; debouncer: Debouncer; pending: Set<string> }>();
   #timers: NodeJS.Timeout[] = [];
   #stopped = false;
@@ -111,6 +119,10 @@ export class ScannerService {
   onFindingsChanged: (envIds: string[]) => void = () => {};
   /** New fixable critical CVEs, new secrets, failing DB updates (notifications). */
   notify: (fact: NotificationFact) => void = () => {};
+  /** An agent's live connection (another object after a reconnect), or null: its scans wait for one. */
+  agentLink: (envId: string) => object | null = () => this;
+  /** The environment's agent was revoked: nothing will connect for its scans. */
+  agentRevoked: (envId: string) => boolean = () => false;
 
   constructor(deps: {
     db: Db;
@@ -163,9 +175,13 @@ export class ScannerService {
     await this.queue.stop();
   }
 
-  /** Scans cut short by a restart: running ones failed, queued ones queued again. */
+  /**
+   * Scans cut short by a crash failed; queued ones are queued again (an
+   * agent's wait for it to reconnect, however often Rampart restarts).
+   */
   #recover(): void {
     const now = this.#now();
+    this.#dropRevoked();
     this.#db
       .update(schema.scans)
       .set({ status: "failed", finishedAt: now, error: "Interrupted: Rampart restarted during the scan" })
@@ -189,9 +205,72 @@ export class ScannerService {
    * ahead of the low lane (events and sweeps there wait behind local work).
    */
   #task(envId: string, imageId: string, trigger: ScanTrigger, scanId: string): QueueTask {
-    const agent = this.#environments.get(envId)?.type === "agent";
+    const agent = this.#isAgent(envId);
     const priority = agent && PRIORITY_OF[trigger] !== PRIORITY.high ? PRIORITY.low : PRIORITY_OF[trigger];
-    return { key: imageId, priority, run: (signal) => this.#execute(scanId, signal), ...(agent ? { group: `agent:${envId}` } : {}) };
+    return {
+      key: imageId,
+      priority,
+      owner: envId,
+      run: (signal) => this.#execute(scanId, signal),
+      ...(agent ? { group: `agent:${envId}`, ready: () => !this.#awaitsAgent(envId) } : {}),
+    };
+  }
+
+  #isAgent(envId: string): boolean {
+    return this.#environments.get(envId)?.type === "agent";
+  }
+
+  /** The environment's scans can't start: they're on an agent's host, and it isn't connected. */
+  #awaitsAgent(envId: string): boolean {
+    return this.#isAgent(envId) && this.agentLink(envId) === null;
+  }
+
+  /** An agent connected (or left): start what waited for it. */
+  agentChanged(): void {
+    this.queue.poke();
+  }
+
+  /**
+   * The agent was revoked or the environment deleted: its queued scans go,
+   * and with them their claim on the image (another host may scan it). A
+   * running one ends by itself. Returns how many were dropped.
+   */
+  dropEnvironment(envId: string): number {
+    this.queue.dropOwner(envId);
+    // An agent enrolled here later gets its initial scan.
+    this.#initial.delete(envId);
+    this.#initialRun.delete(envId);
+    return this.#db.delete(schema.scans).where(and(eq(schema.scans.environmentId, envId), eq(schema.scans.status, "queued"))).run().changes;
+  }
+
+  /** Agents revoked behind the running server's back (its identity rotated from the command line). */
+  #dropRevoked(): void {
+    for (const env of this.#environments.list()) {
+      if (env.type !== "agent" || !this.agentRevoked(env.id)) continue;
+      const dropped = this.dropEnvironment(env.id);
+      if (dropped) this.#log(`[scanner] ${JSON.stringify(env.name)}: dropped ${dropped} scan(s) waiting for an agent that was revoked`);
+    }
+  }
+
+  /** Environments whose images can be looked at now. */
+  #online(): EnvironmentRow[] {
+    return this.#environments.list().filter((e) => e.status === "online" && !this.agentRevoked(e.id));
+  }
+
+  #waitingForAgents(): ScanRow[] {
+    const queued = this.#db.select().from(schema.scans).where(eq(schema.scans.status, "queued")).orderBy(schema.scans.queuedAt).all();
+    return queued.filter((row) => this.#awaitsAgent(row.environmentId));
+  }
+
+  /** An image whose scan waits for an agent may be on a host that is there: that one scans it. */
+  async #takeOver(online: Iterable<EnvironmentRow>): Promise<void> {
+    if (!this.#waitingForAgents().length) return;
+    for (const env of online) {
+      if (this.#awaitsAgent(env.id)) continue;
+      const images = await withTimeout(this.#clients.get(env).listImages({ all: false })).catch(() => [] as Json[]);
+      const here = new Map(images.map((i) => [str(i.Id), strs(i.RepoTags).find((t) => !t.startsWith("<none>")) ?? null]));
+      for (const row of this.#waitingForAgents()) if (here.has(row.imageId)) this.request(env.id, row.imageId, row.trigger, { ref: here.get(row.imageId) ?? null });
+    }
   }
 
   /** Leftover exports from a crash. Only our own scan-* dirs are touched. */
@@ -213,7 +292,8 @@ export class ScannerService {
   /** Watch image events and run the initial scan for every online environment. */
   async syncEnvironments(): Promise<void> {
     if (this.#stopped) return;
-    const online = new Map(this.#environments.list().filter((e) => e.status === "online").map((e) => [e.id, e]));
+    this.#dropRevoked();
+    const online = new Map(this.#online().map((e) => [e.id, e]));
     for (const [envId, w] of this.#watchers) {
       const env = online.get(envId);
       if (!env || env.endpoint !== w.endpoint) {
@@ -240,8 +320,10 @@ export class ScannerService {
         this.#watchers.set(env.id, { endpoint: env.endpoint, watcher, debouncer, pending });
         watcher.start();
       }
-      if (!this.#initial.has(env.id)) await this.queueInitial(env.id).catch((e: unknown) => this.#log(`[scanner] initial scan: ${(e as Error).message}`));
+      if (!this.#initialRun.has(env.id)) await this.queueInitial(env.id).catch((e: unknown) => this.#log(`[scanner] initial scan: ${(e as Error).message}`));
     }
+    await this.#takeOver(online.values());
+    this.queue.poke();
   }
 
   async #onImageEvents(envId: string, pending: Set<string>): Promise<void> {
@@ -257,6 +339,8 @@ export class ScannerService {
         .catch(() => "");
       if (id) ids.add(id);
     }
+    // Deleted or revoked while Docker was asked?
+    if (this.#stopped || !this.#environments.get(envId) || this.agentRevoked(envId)) return;
     for (const id of ids) this.request(envId, id, "event", { ref: refs.find((r) => !r.startsWith("sha256:")) ?? null });
   }
 
@@ -265,14 +349,18 @@ export class ScannerService {
     const env = this.#environments.require(envId);
     const client = this.#clients.get(env);
     const containers = await withTimeout(client.listContainers({ all: true }));
-    const inUse = [...new Set(containers.map((c) => str(c.ImageID)).filter(Boolean))];
+    const names = imagesInUse(containers);
+    const inUse = [...names.keys()];
     const tracked = this.#initial.get(envId) ?? { keys: new Set<string>(), done: new Set<string>() };
     this.#initial.set(envId, tracked);
+    this.#initialRun.add(envId);
     const scanned = this.#latestDoneByImage(inUse);
+    const last = this.#latestByImage(inUse, { cancelled: true });
     for (const imageId of inUse) {
-      if (scanned.has(imageId) || this.queue.has(imageId)) continue;
+      // Cancelled by a user: not asked for again just because Rampart or the agent came back.
+      if (scanned.has(imageId) || this.queue.has(imageId) || last.get(imageId)?.status === "cancelled") continue;
       tracked.keys.add(imageId);
-      this.request(envId, imageId, "initial");
+      this.request(envId, imageId, "initial", { ref: names.get(imageId) ?? null });
     }
     return this.initialProgress(envId);
   }
@@ -307,12 +395,12 @@ export class ScannerService {
   /** Queue in-use images whose latest scan is older than the current DB. Returns how many were queued. */
   async sweep(): Promise<number> {
     let queued = 0;
-    for (const env of this.#environments.list().filter((e) => e.status === "online")) {
+    for (const env of this.#online()) {
       const containers = await withTimeout(this.#clients.get(env).listContainers({ all: true })).catch(() => [] as Json[]);
-      for (const imageId of new Set(containers.map((c) => str(c.ImageID)).filter(Boolean))) {
+      for (const [imageId, ref] of imagesInUse(containers)) {
         // Already queued (e.g. by the initial scan): leave it in its lane, don't promote it.
         if (!this.queue.has(imageId) && this.#needsScan(imageId)) {
-          this.request(env.id, imageId, "sweep");
+          this.request(env.id, imageId, "sweep", { ref });
           queued += 1;
         }
       }
@@ -342,6 +430,7 @@ export class ScannerService {
     opts: { actor?: ScanActor | null; force?: boolean; ref?: string | null } = {},
   ): { scan: ScanRow; outcome: "queued" | "already_queued" | "current" } {
     this.#environments.require(envId);
+    if (this.agentRevoked(envId)) throw errors.conflict("This environment's agent was revoked: enroll one to scan its images");
     const active = this.#db
       .select()
       .from(schema.scans)
@@ -349,6 +438,18 @@ export class ScannerService {
       .get();
     if (active && this.queue.has(imageId)) {
       const priority = PRIORITY_OF[trigger];
+      if (active.status === "queued" && active.environmentId !== envId && this.#awaitsAgent(active.environmentId) && !this.#awaitsAgent(envId)) {
+        // The image is the same on this host, which can be asked now.
+        const goesFirst = priority < PRIORITY_OF[active.trigger] ? trigger : active.trigger;
+        this.queue.remove(imageId);
+        this.#db
+          .update(schema.scans)
+          .set({ environmentId: envId, trigger: goesFirst, requestedBy: opts.actor?.id ?? active.requestedBy, imageRef: opts.ref ?? null, lostConnections: 0 })
+          .where(eq(schema.scans.id, active.id))
+          .run();
+        this.queue.add(this.#task(envId, imageId, goesFirst, active.id));
+        return { scan: this.#scanRow(active.id) ?? active, outcome: "queued" };
+      }
       if (active.status === "queued" && priority < PRIORITY_OF[active.trigger]) {
         this.#db.update(schema.scans).set({ trigger, requestedBy: opts.actor?.id ?? active.requestedBy }).where(eq(schema.scans.id, active.id)).run();
       }
@@ -376,6 +477,7 @@ export class ScannerService {
       startedAt: null,
       finishedAt: null,
       error: null,
+      lostConnections: 0,
       summary: null,
     };
     this.#db.insert(schema.scans).values(row).run();
@@ -391,6 +493,53 @@ export class ScannerService {
     } catch (error) {
       this.#log(`[scanner] couldn't queue ${ref}: ${(error as Error).message}`);
     }
+  }
+
+  /** The environment's queued scans, in the order they'll run. From the database: its host may be away. */
+  waiting(envId: string): WaitingScan[] {
+    this.#environments.require(envId);
+    const rows = this.#db.select().from(schema.scans).where(and(eq(schema.scans.environmentId, envId), eq(schema.scans.status, "queued"))).orderBy(schema.scans.queuedAt).all();
+    const names = this.#names(rows.map((r) => r.requestedBy));
+    const order = new Map(this.queue.waitingKeys().map((key, i) => [key, i]));
+    const at = (r: ScanRow) => order.get(r.imageId) ?? order.size;
+    const waitingForAgent = this.#awaitsAgent(envId);
+    return rows.sort((a, b) => at(a) - at(b)).map((r) => ({ ...this.#view(r, names), waitingForAgent }));
+  }
+
+  /** Take scans out of the environment's queue, on a user's word. One that runs already is left to finish. */
+  cancelWaiting(envId: string, imageIds: string[], actor: BulkActor, bulk: string): BulkResult {
+    const env = this.#environments.require(envId);
+    const rows = new Map(
+      this.#db
+        .select()
+        .from(schema.scans)
+        .where(and(eq(schema.scans.environmentId, env.id), inArray(schema.scans.imageId, imageIds), inArray(schema.scans.status, ["queued", "scanning"])))
+        .all()
+        .map((r) => [r.imageId, r]),
+    );
+    return bulkNow(imageIds, {
+      db: this.#db,
+      bulk,
+      action: "scans.cancel",
+      targetType: "image",
+      envId: env.id,
+      actor,
+      now: this.#now,
+      itemOf: (id) => ({ id, name: rows.get(id)?.imageRef ?? id.slice(0, 19) }),
+      metadata: (id) => {
+        const row = rows.get(id);
+        return row ? { scanId: row.id, trigger: row.trigger, ref: row.imageRef } : {};
+      },
+      each: (id) => {
+        const row = rows.get(id);
+        if (!row) return { skip: "Not waiting any more", metadata: {} };
+        if (row.status === "scanning" || this.queue.isRunning(id)) return { skip: "Already running", metadata: {} };
+        this.queue.remove(id);
+        this.#db.update(schema.scans).set({ status: "cancelled", finishedAt: this.#now() }).where(eq(schema.scans.id, row.id)).run();
+        for (const tracked of this.#initial.values()) tracked.keys.delete(id);
+        return { metadata: {} };
+      },
+    });
   }
 
   #scanRow(id: string): ScanRow | undefined {
@@ -410,14 +559,26 @@ export class ScannerService {
 
   // ---------------------------------------------------------------- running a scan
 
-  async #execute(scanId: string, queueSignal: AbortSignal): Promise<void> {
+  /** Did the agent's connection end during this step? The tunnel may notice a moment after the request that broke. */
+  async #lostAgent(envId: string, link: object | null): Promise<boolean> {
+    for (let waited = 0; link !== null && this.agentLink(envId) === link; waited += 100) {
+      if (waited >= LINK_SETTLE_MS || this.#stopped) return false;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return true;
+  }
+
+  /** Resolves to "again" when the scan goes back to the queue: its agent's connection was lost. */
+  async #execute(scanId: string, queueSignal: AbortSignal): Promise<void | "again"> {
     const row = this.#scanRow(scanId);
     if (row?.status !== "queued") return;
     const env = this.#environments.get(row.environmentId);
     const started = this.#now();
     this.#db.update(schema.scans).set({ status: "scanning", startedAt: started }).where(eq(schema.scans.id, scanId)).run();
     const signal = AbortSignal.any([queueSignal, AbortSignal.timeout(this.#config.timeoutMs)]);
+    const link = env?.type === "agent" ? this.agentLink(env.id) : null;
     let dir: string | null = null;
+    let later = false;
     try {
       if (!env) throw new ScanFailure("The environment was deleted");
       await this.refreshVersion();
@@ -428,7 +589,7 @@ export class ScannerService {
         const status = (error as { statusCode?: number }).statusCode;
         if (status === 404) throw new ScanFailure("The image is no longer on this host");
         if (status === 403) throw new ScanFailure(PROXY_IMAGES_MESSAGE);
-        throw new ScanFailure(`Docker: ${dockerMessage(error)}`);
+        throw new DockerFailure(`Docker: ${dockerMessage(error)}`);
       });
       const tags = strs(inspect.RepoTags).filter((t) => !t.startsWith("<none>"));
       const digests = strs(inspect.RepoDigests);
@@ -444,16 +605,28 @@ export class ScannerService {
       this.#store(row, report, { tags, digests });
       this.#log(`[scanner] ${tags[0] ?? row.imageId.slice(0, 19)}: ${report.vulnerabilities.length} vulnerabilities, ${report.secrets.length} secrets`);
     } catch (error) {
-      const shuttingDown = queueSignal.aborted && this.#stopped;
-      if (shuttingDown) {
-        // Picked up again after the restart.
+      const cut = env?.type === "agent" && error instanceof DockerFailure && !this.#stopped;
+      const revoked = cut && this.agentRevoked(env.id);
+      const lost = cut && !revoked && (await this.#lostAgent(env.id, link)) ? row.lostConnections + 1 : 0;
+      if (this.#stopped) {
+        // Picked up again after the restart. (Shutting down also closes the tunnels: that isn't a lost connection.)
+        later = true;
         this.#db.update(schema.scans).set({ status: "queued", startedAt: null }).where(eq(schema.scans.id, scanId)).run();
+      } else if (lost && lost <= MAX_LOST_CONNECTIONS) {
+        later = true;
+        this.#db.update(schema.scans).set({ status: "queued", startedAt: null, lostConnections: lost }).where(eq(schema.scans.id, scanId)).run();
+        this.#log(`[scanner] ${row.imageRef ?? row.imageId.slice(0, 19)}: the agent's connection was lost, waiting for it (${lost} of ${MAX_LOST_CONNECTIONS})`);
+        return "again";
       } else {
         // The per-scan limit aborts whatever step was running (export or Trivy).
         const timedOut = !queueSignal.aborted && signal.aborted;
         const message = timedOut
           ? `Timed out after ${duration(this.#config.timeoutMs)}`
-          : error instanceof ScanFailure || error instanceof TrivyError
+          : revoked
+            ? "The agent was revoked during the scan"
+            : lost
+              ? `The agent lost its connection during the scan ${lost} times. Last error: ${(error as Error).message}`
+              : error instanceof ScanFailure || error instanceof TrivyError
             ? error.message
             : `Scan failed: ${(error as Error).message}`;
         this.#db
@@ -465,9 +638,11 @@ export class ScannerService {
       }
     } finally {
       if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
-      const t = this.#initial.get(row.environmentId);
-      if (t?.keys.has(row.imageId)) t.done.add(row.imageId);
-      this.#notify();
+      if (!later) {
+        // Scans go by image: one done anywhere is done for every environment that waited for it.
+        for (const t of this.#initial.values()) if (t.keys.has(row.imageId)) t.done.add(row.imageId);
+        this.#notify();
+      }
     }
   }
 
@@ -491,7 +666,7 @@ export class ScannerService {
       if (status === 403) {
         throw new ScanFailure(PROXY_IMAGES_MESSAGE);
       }
-      throw new ScanFailure(`Couldn't export the image from Docker: ${dockerMessage(error)}`);
+      throw new DockerFailure(`Couldn't export the image from Docker: ${dockerMessage(error)}`);
     }
     // The tar is a little larger than the image (headers, manifest): stop well past the cap, not at it.
     const limit = cap === null ? null : Math.ceil(cap * 1.1) + 16 * 1024 ** 2;
@@ -508,7 +683,7 @@ export class ScannerService {
     } catch (error) {
       if (signal.aborted) throw error;
       if (error instanceof ScanFailure) throw error;
-      throw new ScanFailure(`Exporting the image failed: ${(error as Error).message.slice(0, 200)}`);
+      throw new DockerFailure(`Exporting the image failed: ${(error as Error).message.slice(0, 200)}`);
     }
   }
 
@@ -639,7 +814,7 @@ export class ScannerService {
 
   #notify(): void {
     try {
-      this.onFindingsChanged(this.#environments.list().filter((e) => e.status === "online").map((e) => e.id));
+      this.onFindingsChanged(this.#online().map((e) => e.id));
     } catch {
       // Posture re-evaluation is best effort.
     }
@@ -755,7 +930,9 @@ export class ScannerService {
         running: running.map((r) => ({ scanId: r.id, imageId: r.imageId, imageRef: r.imageRef, trigger: r.trigger, startedAt: iso(r.startedAt) ?? iso(r.queuedAt) ?? "" })),
         queued: waitingKeys.flatMap((k) => {
           const r = waiting.get(k);
-          return r ? [{ scanId: r.id, imageId: r.imageId, imageRef: r.imageRef, trigger: r.trigger }] : [];
+          if (!r) return [];
+          const waitingFor = this.#awaitsAgent(r.environmentId) ? (this.#environments.get(r.environmentId)?.name ?? null) : null;
+          return [{ scanId: r.id, imageId: r.imageId, imageRef: r.imageRef, trigger: r.trigger, waitingFor }];
         }),
       },
       unavailable: this.unavailable(),
@@ -779,13 +956,14 @@ export class ScannerService {
     return out;
   }
 
-  #latestByImage(imageIds: string[]): Map<string, ScanRow> {
+  /** The newest scan of each image. A cancelled one never ran, so it doesn't count unless asked for. */
+  #latestByImage(imageIds: string[], opts: { cancelled?: boolean } = {}): Map<string, ScanRow> {
     const out = new Map<string, ScanRow>();
     for (let i = 0; i < imageIds.length; i += 500) {
       const rows = this.#db
         .select()
         .from(schema.scans)
-        .where(inArray(schema.scans.imageId, imageIds.slice(i, i + 500)))
+        .where(and(inArray(schema.scans.imageId, imageIds.slice(i, i + 500)), opts.cancelled ? undefined : ne(schema.scans.status, "cancelled")))
         .orderBy(desc(schema.scans.queuedAt), desc(sql`rowid`))
         .all();
       for (const r of rows) if (!out.has(r.imageId)) out.set(r.imageId, r);
@@ -1046,7 +1224,7 @@ export class ScannerService {
     return {
       id: imageId,
       ...live,
-      status: history[0]?.status ?? "not_scanned",
+      status: history.find((h) => h.status !== "cancelled")?.status ?? "not_scanned",
       latest: latest ? this.#view(latest, names) : null,
       active: active ? this.#view(active, names) : null,
       history: history.map((h) => this.#view(h, names)),
@@ -1258,7 +1436,7 @@ export class ScannerService {
         seen.add(`${bucket}\n${v.cveId}`);
         facts[bucket].push(v.cveId);
       }
-      for (const s of secrets) if (s.scanId === scan.id) facts.secrets.push({ path: s.path, title: s.title });
+      for (const s of secrets) if (s.scanId === scan.id) facts.secrets.push({ path: s.path, title: s.title, ruleId: s.ruleId });
       for (const k of ["criticalFixable", "criticalUnfixed", "highFixable"] as const) facts[k].sort();
       out.set(imageId, facts);
     }
@@ -1268,6 +1446,19 @@ export class ScannerService {
 
 /** A scan failure with a message meant for the user. */
 class ScanFailure extends Error {}
+/** Reading the image from Docker broke off: on an agent's host, maybe because the agent's connection did. */
+class DockerFailure extends ScanFailure {}
+
+/** The images containers use, each with what one of them calls it (null: only its id). */
+function imagesInUse(containers: Json[]): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const c of containers) {
+    const id = str(c.ImageID);
+    const name = str(c.Image);
+    if (id && !out.get(id)) out.set(id, /^(sha256:)?[a-f0-9]{12,64}$/.test(name) ? null : name || null);
+  }
+  return out;
+}
 
 function tooLargeForAgent(bytes: number, cap: number): string {
   const mib = (n: number) => Math.ceil(n / 1024 ** 2);

@@ -1,10 +1,13 @@
 import { RULES } from "./rules.ts";
+import { SECRET_RULE_ID, type SecretRef, secretRefs } from "./secrets.ts";
 import type { ComposeContext, ComposeProject, ComposeService, ContainerInspect, ContainerRuntime, ImageScanFacts, Rule, Severity, Subject } from "./types.ts";
 
 export interface RuleResult {
   ruleId: string;
   severity: Severity;
   detail: string;
+  /** RP-I004 only: which secrets, by rule id and path. */
+  secrets?: SecretRef[];
 }
 
 /** `project/service` when compose labels are present, else the container name. Never the id. */
@@ -35,7 +38,10 @@ export function evaluateContainer(inspect: ContainerInspect, rules: readonly Rul
 
 /** Image rules (RP-I…) on the facts from the latest scan of an image. */
 export function evaluateImage(facts: ImageScanFacts, rules: readonly Rule[] = RULES): RuleResult[] {
-  return rules.flatMap((rule) => (rule.checkImage ? [run(rule, () => rule.checkImage?.(facts) ?? null)] : [])).filter((r): r is RuleResult => r !== null);
+  return rules
+    .flatMap((rule) => (rule.checkImage ? [run(rule, () => rule.checkImage?.(facts) ?? null)] : []))
+    .filter((r): r is RuleResult => r !== null)
+    .map((r) => (r.ruleId === SECRET_RULE_ID ? { ...r, secrets: secretRefs(facts.secrets) } : r));
 }
 
 export function evaluateComposeService(
