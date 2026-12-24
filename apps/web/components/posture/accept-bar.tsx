@@ -56,7 +56,10 @@ function AcceptManyDialog({ envId, problems, onClose, onDone }: { envId: string;
         <DialogHeader>
           <DialogTitle>Accept the risk of {countOf("findings.accept", takes.length)}</DialogTitle>
           <DialogDescription>
-            They stop counting against the score until the acceptance expires. Then they reopen if they&apos;re still violated. The reason is kept in the audit log, for each one.
+            {takes.length === 1
+              ? "It stops counting against the score until the acceptance expires. Then it reopens if it's still violated."
+              : "They stop counting against the score until the acceptance expires. Then they reopen if they're still violated."}{" "}
+            The reason is kept in the audit log, for each one.
             {takes.some((p) => p.image) && " For a problem in an image, that covers the services using it now: one that starts using it later shows as open."}
             {takes.some((p) => p.lead.ruleId === SECRET_RULE_ID) && ` ${ONLY_THESE_SECRETS}`}
           </DialogDescription>

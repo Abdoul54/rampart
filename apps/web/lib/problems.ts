@@ -27,7 +27,8 @@ export interface Problem {
 const earliest = (dates: (string | null)[]) => dates.filter((d) => d !== null).sort()[0] ?? null;
 
 export function problemsOf(findings: readonly Finding[]): Problem[] {
-  return groupFindings(findings).map(({ key, members }) => {
+  return groupFindings(findings).map(({ key, members: unsorted }) => {
+    const members = [...unsorted].sort((a, b) => a.subject.localeCompare(b.subject)) as typeof unsorted;
     const many = members.length > 1;
     const accepted = members.filter((f) => f.status === "accepted");
     return {

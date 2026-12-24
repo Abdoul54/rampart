@@ -53,6 +53,10 @@ describe("problemsOf", () => {
     expect(problemsOf([f("web", accepted), f("api", { ...accepted, acceptedUntil: "2027-01-10T00:00:00.000Z" })])[0]).toMatchObject({ accepted: 2, until: "2027-01-10T00:00:00.000Z" });
   });
 
+  it("lists the services by name, whatever order they came in", () => {
+    expect(problemsOf([f("web"), f("api"), f("cron")])[0]?.members.map((m) => m.subject)).toEqual(["shop/api", "shop/cron", "shop/web"]);
+  });
+
   it("the same problem keeps its key when services come, go or are accepted: a selected row stays selected", () => {
     const key = (list: Finding[]) => problemsOf(list)[0]?.key;
     expect(key([f("web"), f("api")])).toBe(key([f("api", { status: "accepted" }), f("cron")]));
