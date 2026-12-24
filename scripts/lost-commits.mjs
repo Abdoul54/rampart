@@ -109,7 +109,7 @@ export function lostCommits({ cwd, base, local = false, merged, open, activity, 
   if (local) {
     checked++;
     const pushed = new Set(list(git("log", "--remotes=origin", "--format=%at %ae")));
-    for (const line of list(git("log", "--branches", "--not", "--remotes=origin", "--no-merges", "--format=%H %at %ae"))) {
+    for (const line of list(git("log", "--branches", "--no-merges", "--format=%H %at %ae", "--not", "--remotes=origin", base))) {
       const sha = line.slice(0, line.indexOf(" "));
       if (!pushed.has(line.slice(sha.length + 1))) add({ where: "only in this clone, never pushed", ...describe(sha), ...missingLines(git("show", "--format=", "--unified=0", sha), [base]) });
     }
