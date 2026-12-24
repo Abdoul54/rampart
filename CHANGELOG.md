@@ -22,7 +22,7 @@ A problem in an image is one finding, and an agent's scans wait for the agent.
 
 ### Fixed
 
-- A scan that was running when Rampart was stopped is queued again. For an image on an agent's host it was marked as failed.
+- An image on an agent's host that was being scanned when Rampart stopped was marked as failed. Its scan goes back to the queue now, like any other.
 - Images that arrived together were all scanned under the first one's name.
 
 ### Security
