@@ -101,7 +101,7 @@ the value from `e2e/.stack/env`:
 | `--token TOKEN`         | all                         | The setup token the API printed                                                |
 | `--setup-url URL`       | `setup`                     | The whole printed link, `https://host:9443/setup#token=…` (instead of `--token`) |
 | `--expect-banner yes\|no` | `setup`                   | Check the quick-try banner is shown (`yes`) or not (`no`)                      |
-| `--docker-host URL`     | `users-2fa`, `palette`, `policies`, `bulk`, `bulk-lists` | The daemon Rampart manages, for seeding containers                      |
+| `--docker-host URL`     | `users-2fa`, `palette`, `policies`, `bulk`, `bulk-lists`, `sessions` | The daemon Rampart manages, for seeding containers                      |
 | `--data-dir DIR`        | `users-2fa`, `sessions`     | Rampart's data dir: storage checks, ageing an admin's 2FA grace period, and the upgrade note |
 | `--out DIR`             | all                         | Screenshot folder (default `e2e/.shots/<flow>`)                                |
 | `--chromium PATH`       | all                         | Chromium executable (or `E2E_CHROMIUM`)                                        |

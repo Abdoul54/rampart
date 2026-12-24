@@ -1,7 +1,7 @@
 # Rampart's agent, for a remote Docker host. It dials out to Rampart over TLS
 # and never listens: no ports. Enroll it once, then start it:
 #
-#   docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data docker.io/lo119/rampart-agent:0.7 enroll
+#   docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data docker.io/lo119/rampart-agent:0.8 enroll
 #   rm rampart-enroll.env
 #   docker compose -f compose.agent.yml up -d
 #
@@ -14,7 +14,7 @@ name: rampart-agent
 
 services:
   agent:
-    image: ${RAMPART_AGENT_IMAGE:-docker.io/lo119/rampart-agent:0.7}
+    image: ${RAMPART_AGENT_IMAGE:-docker.io/lo119/rampart-agent:0.8}
     # The name the docs use (docker exec rampart-agent …, docker start rampart-agent), as with docker run.
     container_name: rampart-agent
     read_only: true

@@ -15,21 +15,21 @@ Connects a Docker host to [Rampart](https://hub.docker.com/r/lo119/rampart), the
 In Rampart, open **Environments → Add → Agent**. Save the env file it shows as `rampart-enroll.env` on the host, then:
 
 ```sh
-docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data lo119/rampart-agent:0.7 enroll
+docker run --rm --env-file rampart-enroll.env -v rampart-agent:/data lo119/rampart-agent:0.8 enroll
 rm rampart-enroll.env
-curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.7.1/compose.agent.yml
+curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.8.0/compose.agent.yml
 docker compose -f compose.agent.yml up -d
 ```
 
 The env file keeps the token out of your shell history, and the token is spent in a container that's removed right away. The [README](https://github.com/Abdoul54/rampart#remote-hosts-agent) has the `docker run` variant, read-only mode, repinning after a certificate change, and revoking.
 
-Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.7.1` (immutable), `0.7.1-rN` (weekly rebuilds), `0.7` (floating), `latest` (the newest release; deploy `0.7`, the same minor as Rampart). Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.7`.
+Run the agent with the same minor version as Rampart. Tags follow Rampart's: `0.8.0` (immutable), `0.8.0-rN` (weekly rebuilds), `0.8` (floating), `latest` (the newest release; deploy `0.8`, the same minor as Rampart). Hit a Docker Hub rate limit? Use the identical GHCR mirror: `ghcr.io/abdoul54/rampart-agent:0.8`.
 
 ## Verify the image
 
 ```sh
-cosign verify docker.io/lo119/rampart-agent:0.7 \
-  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.7\.[0-9]+$' \
+cosign verify docker.io/lo119/rampart-agent:0.8 \
+  --certificate-identity-regexp '^https://github\.com/Abdoul54/rampart/\.github/workflows/release\.yml@refs/tags/v0\.8\.[0-9]+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

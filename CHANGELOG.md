@@ -4,8 +4,13 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.8.0 (2026-12-24)
+
+Act on several rows at once, two-factor authentication as a choice, and pages that keep up on their own.
+
 ### Upgrading from 0.7
 
+- **Tags `0.7` and `0.7.x` stay on 0.7.** Switch `0.7` to `0.8` in `compose.yml` (both images; nothing else in the file changed) or in your `docker run` command, and in `compose.agent.yml` on agent hosts. A migration runs on first start: it adds a table for the notes users can dismiss, and carries the two-factor setting over.
 - **Two-factor authentication stays required for admins if it was.** Until now that was the default, and requiring it is now a choice. The migration saves "Admins only" on every install that hadn't turned it off, so an upgrade never loosens it. Global admins see a note about it once.
 - The setting `security.require_2fa_admins` (`true` / `false`) in `/api/settings` is now `security.require_2fa` (`off` / `admins` / `everyone`). The old name still works for updates in 0.8, see Deprecated below; reading the settings returns only the new one.
 
@@ -20,7 +25,6 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Editors ask before unsaved work is lost: a new or edited compose file, a policy, a notification channel. Closing the tab, following a link and ⌘K all ask.
 - The names in the lists are links: Ctrl+click, ⌘-click or the middle button open them in a new tab.
 - Addresses that lead nowhere (a removed container, a mistyped link) get a page of Rampart's own, which says what is missing and links to the list it was in.
-
 - Every internal error (a 500) is in Rampart's log, in one form: the route, a request id and the stack. The id is also sent with every response as `X-Request-Id`, so an error seen in the browser can be found with `docker compose logs rampart | grep <id>`. Entries never have the address's ids or query, headers, bodies, or an error message that could quote them.
 
 ### Changed
@@ -31,7 +35,6 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - Detail pages: the tab strip stays at the top while the page scrolls, and on a narrow screen it scrolls sideways instead of running off the edge. Names of environment variables, labels and options are monospace.
 - Loading inside detail pages, panels and dialogs shows the shape of what's coming instead of a spinner. The placeholders now also show on panels and dialogs, where they were the same colour as the background.
 - On a phone, the finding, CVE and audit entry panels take the whole screen, and an unhealthy or starting container shows its health in place of its state so it fits its column.
-
 - **Kill** asks first and says what is lost. It sat right under Restart and acted on one click.
 - While Rampart is unreachable, the actions that would change the host are off and say why, and one pressed anyway is answered in the "Reconnecting" strip instead of an error message.
 - The getting-started checklist folds the steps already done into one line, and shows a user only the steps their role can finish.
@@ -52,6 +55,14 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 - **A tab left open carried on after someone else logged in from the same browser** (low severity; every version up to and including 0.7.1). It takes two tabs on the login page: one person logs in on the first, and later someone else logs in on the second without the first person logging out. The first tab then still showed the first person's name and the data it had loaded, but its requests went out as the second person. So the second person could read what was on screen (for example the list of users, from an admin's tab), and anything done in that tab was done with the second person's permissions and recorded under their name in the audit log. Nobody gained access the browser wasn't already logged in with, and logging out first was always safe.
 
   Now a page says which user it was loaded for with every request and stream. The API refuses it when the session is someone else's, and records the refusal, and every other open tab reloads as soon as someone logs in. If you can't upgrade yet: log out before someone else uses the same browser, or give each person their own browser profile.
+
+- Node 26.15.0 fixes 14 CVEs in Node itself, 4 of them high (HTTP/2, TLS and cryptography). Image scanners don't list them, Rampart's own included, because the `node` program isn't installed as a package. The agent image has the same update.
+- cosign 3.1.6, which checks Trivy's signature while the image is built, and hono 4.13.27. Their advisories don't affect a running Rampart.
+- The release gate still accepts six CVEs in the Trivy 0.77.0 and docker compose 5.8.1 binaries, because neither project has released a build with the fixes yet. `scripts/dogfood-allow.json` lists each with its reason and its expiry, 2027-01-03 or 2027-01-05.
+
+### Documentation
+
+- The 0.6.0 notes left out the phone and tablet layout, which shipped in that release: on a phone the sidebar opens as a sheet from a button in the header, the page takes the whole width, the Activity pill sits at the bottom of the screen, and wide lists scroll inside their own box. On any touch screen, controls, rows and links are at least 44 px. The phone changes in this release build on it.
 
 ### Deprecated
 
