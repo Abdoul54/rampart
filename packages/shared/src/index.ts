@@ -11,6 +11,7 @@ export * from "./jobs.ts";
 export * from "./notices.ts";
 export * from "./notifications.ts";
 export * from "./policies.ts";
+export * from "./finding-groups.ts";
 export * from "./posture.ts";
 export * from "./resources.ts";
 export * from "./streams.ts";

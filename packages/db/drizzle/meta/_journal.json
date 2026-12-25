@@ -120,6 +120,20 @@
       "when": 1797978534942,
       "tag": "0016_two_factor_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798147756758,
+      "tag": "0017_image_findings",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798151618461,
+      "tag": "0018_scan_names",
+      "breakpoints": true
     }
   ]
 }

@@ -49,9 +49,9 @@ packages/
 - `users`, `roles`, `user_roles` (with optional `environmentId` scope)
 - `environments`: id, name, type (local | agent | ssh), endpoint, status, lastSeenAt, policyId (default `baseline`)
 - `stacks`: id, environmentId, name, composeYaml, gitRepo?, gitRef?, deployedAt, policyId? (overrides the environment's), policyOverrideId?, deployOverrideId?
-- `scans`: id, environmentId, imageRef, imageDigest, scanner, status, startedAt, finishedAt, summary (json)
+- `scans`: id, environmentId, imageRef, imageDigest, scanner, status (queued | scanning | done | failed | cancelled), startedAt, finishedAt, lostConnections (an agent's, while its image was read), summary (json)
 - `vulnerabilities`: id, scanId, cveId, pkg, installedVersion, fixedVersion, severity
-- `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed | removed), acceptedBy?, reason?, acceptedUntil? (history in `finding_events`)
+- `findings`: id, environmentId, targetType, targetRef, ruleId, severity, status (open | accepted | fixed | removed), acceptedBy?, reason?, acceptedUntil?, imageId/imageRef (image rules), secrets/acceptedSecrets (json, rule id + path, never the value) (history in `finding_events`)
 - `policies`: id, name, spec (json: mode warn | block, blocking severities, per-rule actions, unscanned images), custom only (built-ins `baseline`/`strict` live in `packages/policy`)
 - `policy_overrides` (append-only, like `audit_log`): break-glass deploys and weaker stack policies, with reason, user, policy fingerprints and items
 - `audit_log`: id, userId, action, targetType, targetRef, envId, metadata (json), ip, createdAt
@@ -85,8 +85,6 @@ Build in this order:
 8. **Git Sync**
 9. **Terminal session recording**: opt-in setting, off by default
 10. **`-slim` image tag** without Trivy that installs the pinned, verified scanner (scripts/trivy.lock) on first use
-
-**Next, for 0.8.1:** first item, left out of 0.8.0 on purpose: group image findings on Posture into one row that opens to the containers and services using the image. Today one secret in an image shows as one critical per container. How the score is calculated stays as it is.
 
 ### Phase 3: Differentiators
 AI Assistant (explain findings, diagnose crashes) · Runtime Detection (Falco-style) · Compliance Reports (CIS Docker Benchmark, SBOM, PDF)
@@ -171,8 +169,10 @@ Don't use the Vercel deploy/runtime skills or the Expo skills: Rampart is self-h
 - Conventional commits (`feat(scanner): ...`)
 - All tabs of a browser share one session cookie, so a page says who it was loaded for with every request and stream (`PAGE_USER`, `apps/web/lib/page-user.ts`), and the session middleware refuses it with `session_changed` when the session is someone else's. Browser requests go through `guardedFetch` and sockets through `wsUrl`, never a bare `fetch` or `WebSocket`.
 - Every 500 is logged once, by `logServerError` (`apps/api/src/lib/server-errors.ts`; the UI server's by `apps/web/instrumentation.ts`): route pattern, request id (`X-Request-Id`), stack. Never print a caught error object whole: `describeError` (`packages/shared/src/server-log.ts`) keeps a message only when its kind can't quote input.
+- A problem in an image (the `RP-I` rules) is one finding to people and one row per service in the DB: group with `groupFindings` / `countGroups` (`packages/shared/src/finding-groups.ts`) wherever findings are listed, counted or notified, never by hand. Scores use the rows, ungrouped (`scoreCounts` splits The Line). Accepting `RP-I004` stores the secrets it covers; `acceptanceCovers` (`packages/policy/src/secrets.ts`) decides, for the evaluator and the deploy gate alike.
+- An agent's scans wait in the queue while it isn't connected (`ready` in `ScanQueue`); only an export or inspect that broke counts as a lost connection. At shutdown the scanner stops before the tunnels close. Anything else that drops or takes over a waiting scan goes through `ScannerService`.
 - Agent environments: their endpoint is a unix socket in `<data>/agents` that forwards over the agent's tunnel, so dockerode and compose work unchanged. The mode an agent reports is display only: Rampart refuses up front and the UI disables what a read-only agent would refuse (`requireWritable`, with the reason in text, not only a tooltip), but the agent's allowlist is the enforcement point. Bulk reads on an agent go through a per-agent pacer (`apps/api/src/lib/pacer.ts`, `AGENT_PACE`: 8 in flight, 50/s) under the tunnel's limits. The agent's own container (`isAgent`) needs force behind a dedicated confirm to stop/restart/kill, and the environment's name to remove. Commands shown in the UI come from `@rampart/shared` (`agentCommands`), which a test checks against README and `compose.agent.yml`.
-- E2E: `e2e/stack.sh up` also starts a second dind as the agent's host, with the agent image tagged as the UI names it; each flow needs a fresh stack.
+- E2E: scans use `e2e/trivy-stand-in.mjs`, which finds what an image's `rampart.e2e.*` labels say. `e2e/stack.sh up` also starts a second dind as the agent's host, with the agent image tagged as the UI names it; each flow needs a fresh stack.
 
 ## Deployment
 
@@ -202,4 +202,4 @@ The steps are in CONTRIBUTING.md ("Releasing"); these are the parts that are eas
   - Leave `cpus: "0.5"` alone: it's a CPU limit, not a version.
 - **Tagging publishes.** `git tag -s vX.Y.Z -m "Rampart X.Y.Z"` on the release PR's merge commit on `main` (signed with the maintainer's SSH key), then `git push origin vX.Y.Z`. That starts `release.yml`, which pushes immutable images to Docker Hub (`lo119`) and GHCR and creates the GitHub Release: ask before pushing a tag, and check `git tag -v` first.
 - **Lost commits:** before a release PR is merged, run `node scripts/lost-commits.mjs --base HEAD --local` on every machine with work on it; CI runs it without `--local` on the release PR and weekly (`lost-commits.yml`, which opens a `lost-commits` issue). Work pushed after its PR was merged needs a new PR. Report a commit as done only with where it is: local only, pushed, or in `main`.
-- PRs merge with merge commits (no squash). The weekly rebuild opens a `rebuild-failed` issue when it fails; close it once a release fixes the cause.
+- PRs merge with **Create a merge commit**, never squash or rebase: both rewrite the commits, which drops their signatures. The weekly rebuild opens a `rebuild-failed` issue when it fails; close it once a release fixes the cause.

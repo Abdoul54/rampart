@@ -4,20 +4,26 @@
 // ⌘K. Stopping the agent's own container takes its dedicated confirmation and
 // removing it the environment's name. Then the same host with a read-only
 // agent: every change is disabled up front, with the reason. Revoke behind the
-// typed name, re-enroll. Last, the dialogs on a phone (390 px).
+// typed name, re-enroll. Scans wait for the agent: they stay queued while it's
+// away and through a restart of Rampart, one is cancelled, the others run once
+// it's back, and revoking the agent drops what still waits. Last, the dialogs
+// on a phone (390 px).
 //
 // Needs a fresh stack (e2e/stack.sh up starts the agent's Docker host too and
 // writes E2E_AGENT_DOCKER_HOST and E2E_AGENT_URL to e2e/.stack/env; the
 // environment variables override them).
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { bodyText, palette, sleep, until } from "../lib.mjs";
 
 const ENV = "edge";
 /** The agent image as Rampart names it (the release's minor tag); e2e/stack.sh loads it on the agent's host. */
 const AGENT_IMAGE = `lo119/rampart-agent:${JSON.parse(readFileSync(new URL("../../apps/api/package.json", import.meta.url), "utf8")).version.replace(/\.\d+$/, "")}`;
+const STACK_SH = fileURLToPath(new URL("../stack.sh", import.meta.url));
 const DISCONNECT = `This disconnects ${ENV}. To reconnect you'll need access to that host (docker start rampart-agent).`;
 
 export default async function agents(run) {
@@ -249,7 +255,74 @@ export default async function agents(run) {
   run.check(await until(() => page.getByRole("dialog").getByRole("status").filter({ hasText: /^Connected/ }).isVisible(), 30_000), "re-enrolled with a new token: connected again, live");
   await run.shot(page, "08-reenrolled");
 
-  // 6. A phone (390 px) ----------------------------------------------------------
+  // 6. Scans wait for the agent ---------------------------------------------------
+  await page.keyboard.press("Escape");
+  const connected2 = async () => (await run.api(page, "GET", `/environments/${envId}/agent`)).body?.agent?.connected === true;
+  const NAMES = ["slow-a:1", "slow-b:1", "slow-c:1", "slow-d:1"];
+  // Small images, each its own, whose scan takes a few seconds (e2e/trivy-stand-in.mjs reads the label).
+  for (const [i, name] of NAMES.entries()) {
+    writeFileSync(join(tmp, "file"), `${i}`);
+    execFileSync("sh", ["-c", `tar -C "$1" -c file | docker -H "$2" import --change 'LABEL rampart.e2e.slow=4000' - "$3"`, "sh", tmp, agentHost, name], { stdio: "ignore" });
+  }
+  const idOf = Object.fromEntries(NAMES.map((n) => [n, dockerA("image", "inspect", "-f", "{{.Id}}", n)]));
+  const scanOf = async (name) => (await run.api(page, "GET", `/environments/${envId}/vulnerabilities/images/${idOf[name]}`)).body?.image;
+  const waitingNow = async () => ((await run.api(page, "GET", `/environments/${envId}/vulnerabilities/waiting`)).body?.scans ?? []).map((s) => s.imageRef).filter((r) => NAMES.includes(r)).sort();
+  await until(async () => (await waitingNow()).length > 0, 30_000, 200);
+  for (const name of NAMES) await run.api(page, "POST", `/environments/${envId}/vulnerabilities/images/${idOf[name]}/scan`);
+  dockerA("stop", "rampart-agent");
+  run.must(await until(async () => !(await connected2()), 20_000), "the agent is away, with scans in the queue");
+  // The one that runs now has its image already, or goes back to the queue.
+  await sleep(6_000);
+  const before = await waitingNow();
+  run.must(before.length >= 3, `they wait (${before.join(", ")})`);
+  await page.goto(`${base}/env/${envId}/vulnerabilities`);
+  const list = page.getByRole("region", { name: /waiting for the agent/ });
+  run.check(await until(() => list.isVisible(), 15_000), "Vulnerabilities: the scans waiting for the agent are listed");
+  run.check((await page.getByText("Waiting to scan").count()) === 0, "and nothing spins in the sidebar for as long as that takes");
+  await run.shot(page, "09-waiting-scans");
+
+  process.stdout.write((await promisify(execFile)(STACK_SH, ["restart-api"], { timeout: 150_000 })).stdout);
+  run.must(await until(async () => (await run.api(page, "GET", "/environments")).status === 200, 60_000, 1000), "Rampart restarted");
+  await sleep(5_000); // time to fail them, if it would
+  run.check(JSON.stringify(await waitingNow()) === JSON.stringify(before), `after the restart, the same scans wait (${(await waitingNow()).join(", ")})`);
+  await page.goto(`${base}/settings/scanner`);
+  run.check(await until(() => page.getByText(`waiting for the agent of ${ENV}`).first().isVisible(), 15_000), "Settings, Scanner: says what they wait for");
+  await run.shot(page, "10-scanner-queue");
+
+  const [dropped, ...kept] = before;
+  await page.goto(`${base}/env/${envId}/vulnerabilities`);
+  await list.getByRole("button", { name: `Cancel the scan of ${dropped}` }).click();
+  run.check(await until(async () => !(await waitingNow()).includes(dropped), 10_000), `${dropped}: cancelled`);
+  run.check(await until(async () => (await list.getByRole("listitem").filter({ hasText: dropped }).count()) === 0, 10_000), "and gone from the list");
+  run.check((await run.audit(page)).some((e) => e.action === "scans.cancel" && e.targetRef === idOf[dropped]), "with its audit entry");
+
+  dockerA("start", "rampart-agent");
+  run.must(await until(connected2, 40_000), "the agent is back");
+  run.check(await until(async () => (await Promise.all(kept.map(scanOf))).every((i) => i?.latest?.status === "done" && !i.active), 90_000, 1000), "the others ran, by themselves");
+  const cancelled = await scanOf(dropped);
+  run.check(cancelled?.history?.[0]?.status === "cancelled" && !cancelled.active, `the cancelled one didn't (${cancelled?.history?.[0]?.status})`);
+  await page.goto(`${base}/env/${envId}/vulnerabilities`);
+  await until(() => page.getByRole("grid").getByText(kept[0]).first().isVisible(), 15_000);
+  await run.shot(page, "11-scans-done");
+
+  // Revoked with scans waiting: they go with it.
+  for (const name of NAMES) await run.api(page, "POST", `/environments/${envId}/vulnerabilities/images/${idOf[name]}/scan`);
+  dockerA("stop", "rampart-agent");
+  await until(async () => !(await connected2()), 20_000);
+  await sleep(6_000);
+  const left = await waitingNow();
+  run.check(left.length >= 3, `scans wait again (${left.join(", ")})`);
+  await page.goto(`${base}/settings/environments?agent=${envId}`);
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke…" }).click();
+  const revokeAgain = page.getByRole("dialog").filter({ hasText: `Revoke the agent of ${ENV}?` });
+  run.check((await revokeAgain.innerText()).includes("Scans waiting for the agent are dropped"), "revoke: the dialog says the waiting scans go too");
+  await sleep(400); // the dialog's fade
+  await run.shot(page, "12-revoke-with-scans");
+  await revokeAgain.getByRole("textbox").fill(ENV);
+  await revokeAgain.getByRole("button", { name: "Revoke agent" }).click();
+  run.check(await until(async () => (await waitingNow()).length === 0, 10_000), "revoked: nothing waits any more");
+
+  // 7. A phone (390 px) ----------------------------------------------------------
   const phone = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", storageState: await page.context().storageState() });
   const p = await phone.newPage();
   const fits = async (name) => {
@@ -258,7 +331,7 @@ export default async function agents(run) {
       return { sw: document.documentElement.scrollWidth, w: innerWidth, d: d ? { l: d.left, r: d.right } : null };
     });
     run.check(r.sw <= r.w + 1 && (!r.d || (r.d.l >= -1 && r.d.r <= r.w + 1)), `390px, ${name}: fits (page ${r.sw}px${r.d ? `, dialog ${Math.round(r.d.l)}..${Math.round(r.d.r)}` : ""})`);
-    await p.screenshot({ path: join(run.opts.out, `09-phone-${name.replace(/\W+/g, "-")}.png`), fullPage: false });
+    await p.screenshot({ path: join(run.opts.out, `13-phone-${name.replace(/\W+/g, "-")}.png`), fullPage: false });
   };
   await p.goto(`${base}/settings/environments`);
   await p.waitForLoadState("networkidle");

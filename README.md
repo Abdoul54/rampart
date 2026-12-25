@@ -114,7 +114,7 @@ volumes:
   rampart-data:
 ```
 
-Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.8.0/compose.yml`. Then:
+Or download it: `curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.8.1/compose.yml`. Then:
 
 ```sh
 docker compose up -d
@@ -170,7 +170,7 @@ Rampart's agent connects another Docker host to Rampart. It runs on that host ne
 3. Start the agent with [compose.agent.yml](compose.agent.yml) (full mode):
 
    ```sh
-   curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.8.0/compose.agent.yml
+   curl -fsSLO https://raw.githubusercontent.com/Abdoul54/rampart/v0.8.1/compose.agent.yml
    docker compose -f compose.agent.yml up -d
    ```
 
@@ -296,8 +296,8 @@ With cosign v3, for one release, from Docker Hub or from GHCR:
 
 ```sh
 for image in docker.io/lo119/rampart ghcr.io/abdoul54/rampart; do
-  cosign verify "$image:0.8.0" \
-    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.8.0 \
+  cosign verify "$image:0.8.1" \
+    --certificate-identity https://github.com/Abdoul54/rampart/.github/workflows/release.yml@refs/tags/v0.8.1 \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 done
 ```
@@ -331,8 +331,8 @@ gh attestation verify oci://docker.io/lo119/rampart@sha256:<platform digest> --r
 
 | Tag | Moves? | What |
 | --- | --- | --- |
-| `0.8.0` | never | the release, as built at its tag |
-| `0.8.0-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
+| `0.8.1` | never | the release, as built at its tag |
+| `0.8.1-r1`, `-r2`… | never | weekly rebuilds of that release's source with current Alpine packages, published only if a package changed and the dogfood gate passes |
 | `0.8` | yes | the newest of the above for the newest 0.8.x patch: what `compose.yml` and the quick-try command use |
 | `latest` | yes | the same image as `0.8` while 0.8 is the newest release; it moves on to the next minor when one ships, never back. For `docker pull` and a first look, not for deployments: Rampart's own posture flags containers on `latest` (`RP-C013`), and a new minor can come with upgrade steps |
 
@@ -352,8 +352,8 @@ Official images come from the release workflow. To build your own:
 ```sh
 docker buildx create --name rampart-builder --driver docker-container --bootstrap   # once
 docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-  --build-arg VERSION=0.8.0 --build-arg REVISION=$(git rev-parse HEAD) \
-  -t <your-registry>/rampart:0.8.0 --push .
+  --build-arg VERSION=0.8.1 --build-arg REVISION=$(git rev-parse HEAD) \
+  -t <your-registry>/rampart:0.8.1 --push .
 ```
 
 Base images are pinned by digest. The JavaScript is built once on the build machine's platform; only the runtime stage runs per architecture. The runtime holds Node, tini (PID 1, reaps Trivy and compose children), setpriv (the entrypoint drops root with it when started as root), the docker CLI and compose plugin, Trivy (installed from `scripts/trivy.lock` with checksum and Sigstore signature checks; cosign exists only in a build stage), the API bundle traced to the files it loads, and Next's standalone server. npm, npx and yarn are removed. The API starts Next on `127.0.0.1:3001`, restarts it with backoff if it crashes, and reports it in `/api/health` (`checks.ui`).
@@ -531,11 +531,13 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
 - **RP-C014** is graded so it isn't noisy. In a compose file it is **high** when the value is written literally in the YAML, and **low** when it comes from `.env` or `${…}` interpolation (still visible in `docker inspect`; use Docker secrets or a `*_FILE` variable). Containers without compose labels get **medium**. Compose-managed containers are judged from their compose file, so only stacks managed by Rampart get this rule at runtime.
 - **When:** each online environment is evaluated 3 seconds after the API starts, then every 5 minutes, and on Docker `create`, `start`, `update`, `destroy` and `rename` events (debounced: 2 seconds of quiet, at most 10 seconds). **Re-evaluate** is open to every role, limited to once per 10 seconds per environment, and audited.
 - **Identity:** a finding is environment + rule + subject. The subject is `project/service` for compose containers and the container name otherwise, never the container ID, so recreating a container keeps its findings and acceptances.
+- **Problems in an image** (the [scanner's rules](#scanner), `RP-I001` to `RP-I004`) are listed and counted **once per image**, however many services use it: one row with the image's name and "5 services", on Posture, the overview, the header, ⌘K and in notifications. Open the row for the services and containers, each with its own status, acceptance and history. Accept the risk for one of them, or for all that are open: one reason, one audit entry each. A service that starts using the image later shows as open. The score doesn't change with this: every service using the image loses its points.
 - **Lifecycle:**
   - **Open → Fixed** when the rule stops matching.
   - **Open → Removed** when the subject has no container any more. Removed findings never count as fixed.
   - Either one reopens if the rule matches again. History is kept.
   - **Accept risk** needs an admin, a reason (at least 10 characters) and an expiry (default 90 days, at most 365). An expired acceptance reopens automatically.
+  - **Accepting a secret in an image** (`RP-I004`) covers the secrets found at that time, by file path and rule ID (never the value, which Rampart doesn't keep). When a later image has a new or a different one, the finding opens again, a block policy stops the deploy again, and the history names the secret. An acceptance from before 0.8.1 covers the secrets the finding showed at the upgrade.
   - Automatic transitions are written as one `posture.transitions` audit row per evaluation, by the system actor ("Rampart"), capped at 200 entries plus a count. `posture.accept` and `posture.revoke` get their own rows.
 - **Score:** each container or compose service starts at 100 and loses 25 per critical, 10 per high, 4 per medium and 1 per low open finding, with a floor of 0. Accepted, fixed and removed findings don't count. A stack's score counts all its services' findings together. The environment score is the **average** of its subjects, and while any critical finding is open its grade can't be better than **D**. Grades: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, F below 60. The UI explains this under "How is this calculated?".
 - **Where:** the Posture page (filters for severity, status, rule and stack; click a row for evidence, remediation with a compose snippet, affected containers, history and Accept risk), a **Findings** tab on containers and stacks, and the score and top 4 findings on the Overview.
@@ -606,8 +608,10 @@ Under **Resources** in the sidebar (⌘K → "Pull image…", "Prune images/volu
 - **Updating Trivy:** a scanner is a supply-chain target (Trivy's own release pipeline shipped a malicious v0.69.4 in March 2026, validly signed). Only move to a release that is at least **two weeks old** with no open security advisory, and update the version, all four checksums and the certificate identity in the lock together, from Aqua's `checksums.txt` verified with its Sigstore bundle.
 - **How a scan runs:** Rampart exports the image from the environment's Docker (`GET /images/{id}/get`) to `<data dir>/tmp/scan-*/image.tar` (mode 600, checked for free space first), runs `trivy image --input` on it at lower CPU priority without a shell and with a minimal environment (Trivy never sees the Docker socket or Rampart's secrets), and deletes the directory afterwards, also after a failure, a timeout or a crash (leftovers are swept at startup). Trivy's layer cache stays in memory, so secret matches never land on disk. Scans never update the vulnerability DB themselves.
 - **Keyed by image ID** (the config digest, `sha256:…`), with the registry digests recorded. The same image in two environments is scanned once. An image is not scanned again on the same vulnerability DB unless someone clicks **Scan now** / **Rescan**.
-- **Queue:** deduplicated by image ID, `SCAN_CONCURRENCY` scans at once (default 2, at most 8), `SCAN_TIMEOUT_MINUTES` per scan (default 10). Priority: manual and pull-triggered scans first, then new images seen in Docker events and the daily rescan, then the initial scan. Queued scans survive a restart; a scan cut short by a crash is marked failed.
+- **Queue:** deduplicated by image ID, `SCAN_CONCURRENCY` scans at once (default 2, at most 8), `SCAN_TIMEOUT_MINUTES` per scan (default 10). Priority: manual and pull-triggered scans first, then new images seen in Docker events and the daily rescan, then the initial scan. Queued scans survive a restart, and one that is running when Rampart is stopped goes back to the queue; a scan cut short by a crash is marked failed.
 - **Agents:** an image on an agent's host is exported to Rampart over the agent's tunnel to be scanned: one export per agent at a time, behind local work unless you start the scan or pulled the image, and only images up to `SCAN_AGENT_MAX_MB` (default 2048).
+  - **While the agent isn't connected, its scans wait for it**, with no time limit (also after a restart of Rampart, which every agent needs a moment to reconnect to), and don't hold up the scans of other hosts. If the connection drops while the image is read, the scan goes back to the queue, up to three times. Another connected host that has the same image takes the scan over.
+  - The Vulnerabilities page of that environment lists what is waiting. Anyone who may scan there (`scans:run`) can cancel one scan or all of them; each is audited (`scans.cancel`). A cancelled scan isn't queued again by itself, apart from the daily rescan of images in use. Revoking the agent or deleting the environment drops its waiting scans.
 - **Triggers:**
   - **At startup**, every in-use image that was never scanned is queued at the lowest priority, one at a time, so manual scans still go first. The Vulnerabilities page shows the progress ("Initial scan: 4 of 23").
   - **Pull through Rampart:** the pulled image is scanned first.

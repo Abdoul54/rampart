@@ -61,6 +61,12 @@ export class FakeResources {
   readonly images = new Map<string, FakeImageSpec & { id: string }>();
   /** When set, image export (GET /images/{id}/get) fails with this status (403 = socket proxy without IMAGES=1). */
   exportStatus: number | null = null;
+  /** Holds image exports halfway until it resolves. */
+  exportGate: Promise<void> | null = null;
+  /** When set, an export breaks off halfway with this message. */
+  exportCut: string | null = null;
+  /** Exports under way. */
+  exporting = 0;
   readonly volumes = new Map<string, FakeVolumeSpec>();
   readonly networks = new Map<string, FakeNetworkSpec & { id: string }>();
   readonly calls: { op: string; ref?: string; opts?: unknown }[] = [];
@@ -221,7 +227,14 @@ export class FakeResources {
           const img = this.#findImage(ref);
           if (this.exportStatus) throw httpError(this.exportStatus, this.exportStatus === 403 ? "forbidden" : "export failed");
           const out = new PassThrough();
-          setImmediate(() => out.end(`fake-tar:${img.id}`));
+          this.exporting += 1;
+          void Promise.resolve(this.exportGate).then(() =>
+            setImmediate(() => {
+              this.exporting -= 1;
+              if (this.exportCut) out.destroy(new Error(this.exportCut));
+              else out.end(`fake-tar:${img.id}`);
+            }),
+          );
           return out;
         },
         history: async () =>

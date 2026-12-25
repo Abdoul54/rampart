@@ -4,6 +4,36 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
+## 0.8.1 (2026-12-25)
+
+A problem in an image is one finding, an agent's scans wait for the agent, and a scan always has its own image's name.
+
+### Upgrading from 0.8.0
+
+- With the `0.8` tag, `docker compose pull && docker compose up -d`. Update the agents the same way; 0.8.0 agents keep working.
+- Two migrations run on first start. One only adds columns: findings keep their status, reasons, dates and history, and nothing is recorded as fixed or notified. The other clears scan names that older versions may have got wrong (see Fixed).
+- **The number of open findings can go down**: a problem in an image now counts once, not once per service. The score doesn't change.
+- **Acceptances of a secret in an image** cover the secrets the finding showed at the upgrade. A later image with another one opens the finding again.
+
+### Changed
+
+- **A secret or a vulnerability in an image is one finding**, not one per container: a row with the image's name and who uses it ("5 services"), on Posture, the overview, the header, ⌘K and in notifications. Open it for the services and containers, each with its own status and history, and accept the risk for one of them or for all. A service that starts using the image later shows as open.
+- **Accepting a secret in an image covers the secrets found at that time**, by file path and rule, never by value. If a later image has a new or a different one, the finding opens again, and a block policy stops that deploy again.
+- **Scans of images on an agent's host wait for the agent** instead of failing when it isn't connected, for example just after Rampart restarts. There is no time limit, other hosts' scans go on, and a connection lost while the image is read puts the scan back up to three times. The Vulnerabilities page lists what is waiting, with a button to cancel it. Revoking the agent or deleting the environment drops its waiting scans.
+- Node 26.15.1 in the images.
+
+### Fixed
+
+- An image on an agent's host that was being scanned when Rampart stopped was marked as failed. Its scan goes back to the queue now, like any other.
+- **Scans could carry another image's name, in every version since 0.1.0.** When several images arrived on a host within a few seconds (`docker compose pull`, for example), the scans that this started were all named after the first one pulled.
+  - **Only the name was wrong.** Each image was scanned by its own id, so its vulnerabilities, secrets, findings and counts are its own. Accepted CVEs go by the image's own repositories, not by this name, so an acceptance never hid a CVE in another image.
+  - **Where it showed:** the scan queue and the Activity pill while the scan was waiting or running, Rampart's log, and since 0.4.0 the notifications about fixable critical CVEs and secrets in an image. If you got one of those, open its link: it leads to the right image, even where the message names another.
+  - **The upgrade corrects the saved names** the first time Rampart reaches each host, from the image's own tags, without scanning again. A scan of an image that is no longer there loses its name. Notifications already created and audit entries stay as they were written, so a "Scan now" entry can still have the wrong name next to the right image id.
+
+### Security
+
+- The known Go vulnerabilities in the bundled Trivy and docker compose are still there: neither project had a release with the fixes when this one was made. They are listed, each with its reason, in [scripts/dogfood-allow.json](scripts/dogfood-allow.json), and accepted until 26 January 2027 at the latest.
+
 ## 0.8.0 (2026-12-24)
 
 Act on several rows at once, two-factor authentication as a choice, and pages that keep up on their own.

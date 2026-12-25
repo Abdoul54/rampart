@@ -1,7 +1,7 @@
 "use client";
 
 import { RULES } from "@rampart/policy";
-import { FINDING_SEVERITIES, FINDING_STATUSES, type Finding, type FindingSeverity, type FindingStatus } from "@rampart/shared";
+import { FINDING_SEVERITIES, FINDING_STATUSES, type FindingSeverity, type FindingStatus } from "@rampart/shared";
 import { Button } from "@rampart/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rampart/ui/components/select";
 import { Spinner } from "@rampart/ui/components/spinner";
@@ -16,10 +16,11 @@ import { type NarrowColumns, resourceColumns, ResourceTable, RowLink } from "@/c
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiRequestError } from "@/lib/api/errors";
 import { findingHref, type FindingFilters, findingsQuery, postureApi, postureKeys, postureQuery, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/posture";
+import { type Problem, problemName, problemsOf } from "@/lib/problems";
 import { useRecordPostureVisit } from "@/components/dashboard/checklist";
 import { EnvironmentPolicyControl } from "@/components/policies/environment-policy";
 import { FindingSheet } from "./finding-sheet";
-import { CountsText, GradeBadge, HowCalculated, ScoreBar, SeverityLabel, StatusLabel } from "./parts";
+import { CountsText, GradeBadge, HowCalculated, ProblemStatus, ProblemSubject, ProblemTitle, ScoreBar, SeverityLabel } from "./parts";
 import { EmptyState } from "@/components/empty-state";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
 import { StripSkeleton } from "@/components/strip-skeleton";
@@ -34,33 +35,34 @@ import { AcceptBar } from "./accept-bar";
 
 const ANY = "__any";
 const GROUPS = FINDING_SEVERITIES.map((s) => SEVERITY_LABEL[s]);
-const groupOf = (f: Finding) => SEVERITY_LABEL[f.severity];
+const groupOf = (p: Problem) => SEVERITY_LABEL[p.lead.severity];
 
-const col = resourceColumns<Finding>();
+const col = resourceColumns<Problem>();
 const columns = col.columns([
-  col.accessor("ruleId", {
+  col.accessor((p) => p.lead.ruleId, {
+    id: "ruleId",
     header: "Rule",
     sortFn: "alphanumeric",
     cell: (info) => {
-      const f = info.row.original;
+      const p = info.row.original;
       return (
         <span className="flex min-w-0 items-center gap-2">
-          <SeverityLabel severity={f.severity} className="sr-only" />
-          <span className="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{f.ruleId}</span>
-          <RowLink className="text-foreground">{f.title}</RowLink>
-          {f.violatesPolicy && <span className="shrink-0 max-md:hidden text-xs text-foreground" title="Flagged: running containers are never stopped">· blocks under {f.violatesPolicy}</span>}
-          {f.exception && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground">· {f.exempt ? "exempt: verified documented exception" : "documented exception"}</span>}
-          {f.awaitingScan && <span className="shrink-0 max-md:hidden text-xs text-muted-foreground" title="The container now runs an image that isn't scanned yet: this finding keeps its status until the scan finishes">· awaiting scan</span>}
+          <SeverityLabel severity={p.lead.severity} className="sr-only" />
+          <ProblemTitle problem={p}>
+            <RowLink className="text-foreground">{p.lead.title}</RowLink>
+          </ProblemTitle>
         </span>
       );
     },
   }),
-  col.accessor("subject", {
+  col.accessor((p) => p.image ?? p.lead.subject, {
+    id: "subject",
     header: "Subject",
     sortFn: "alphanumeric",
-    cell: (info) => <span className="truncate font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
+    cell: (info) => <ProblemSubject problem={info.row.original} />,
   }),
-  col.accessor("statusChangedAt", {
+  col.accessor("since", {
+    id: "statusChangedAt",
     header: "Since",
     sortFn: "alphanumeric",
     cell: (info) => (
@@ -69,10 +71,11 @@ const columns = col.columns([
       </span>
     ),
   }),
-  col.accessor("status", {
+  col.accessor((p) => p.lead.status, {
+    id: "status",
     header: "Status",
     sortFn: "alphanumeric",
-    cell: (info) => <StatusLabel status={info.getValue()} until={info.row.original.acceptedUntil} />,
+    cell: (info) => <ProblemStatus problem={info.row.original} />,
   }),
 ]);
 
@@ -148,7 +151,7 @@ export function PostureView({ envId }: { envId: string }) {
   const statusValue = params.get("status") === "any" ? ANY : (filters.status ?? ["open"]).join(",");
   const statusItems = STATUS_ITEMS.some((i) => i.value === statusValue) ? STATUS_ITEMS : [...STATUS_ITEMS, { value: statusValue, label: statusValue }];
   const hasFilters = Boolean(filters.severity || filters.rule || filters.stack || params.get("status"));
-  const findings = data?.findings ?? [];
+  const problems = useMemo(() => problemsOf(data?.findings ?? []), [data]);
 
   return (
     <>
@@ -283,17 +286,17 @@ export function PostureView({ envId }: { envId: string }) {
         <ResourceTable
           label="Findings"
           columns={columns}
-          data={findings}
+          data={problems}
           grid={GRID}
         narrow={NARROW}
-          getRowId={(f) => f.id}
+          getRowId={(p) => p.key}
           selection={selection}
-          nameOf={(f) => `${f.ruleId} on ${f.subject}`}
-          bar={selection && <AcceptBar envId={envId} selection={selection} findings={findings} />}
+          nameOf={problemName}
+          bar={selection && <AcceptBar envId={envId} selection={selection} problems={problems} />}
           groupOf={groupOf}
           groups={GROUPS}
-          hrefOf={(f) => findingHref(envId, f.id)}
-          onOpen={(f) => setParam("finding", f.id)}
+          hrefOf={(p) => findingHref(envId, p.lead.id)}
+          onOpen={(p) => setParam("finding", p.lead.id)}
           initialSorting={[{ id: "statusChangedAt", desc: false }]}
           empty={
             hasFilters ? (
@@ -321,7 +324,7 @@ export function PostureView({ envId }: { envId: string }) {
         />
       )}
 
-      <FindingSheet envId={envId} findingId={openId} onClose={() => setParam("finding", undefined)} />
+      <FindingSheet envId={envId} findingId={openId} onSelect={(id) => setParam("finding", id)} onClose={() => setParam("finding", undefined)} />
     </>
   );
 }

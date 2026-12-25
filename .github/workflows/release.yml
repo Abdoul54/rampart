@@ -250,7 +250,7 @@ jobs:
           persist-credentials: false
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.6 # the cosign the Dockerfile pins
+          cosign-release: v3.1.7 # the cosign the Dockerfile pins
       - name: Install Trivy (scripts/trivy.lock, checksum + signature)
         run: |
           sh scripts/install-trivy.sh --require-signature

@@ -1,4 +1,5 @@
-import { acceptVulnSchema, scanImageIdSchema, vulnIdSchema, vulnQuerySchema } from "@rampart/shared";
+import { randomUUID } from "node:crypto";
+import { acceptVulnSchema, cancelScansSchema, scanImageIdSchema, vulnIdSchema, vulnQuerySchema } from "@rampart/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../lib/context.ts";
@@ -35,6 +36,28 @@ export function vulnerabilityRoutes(deps: ScannerRouteDeps) {
       c.header("Cache-Control", "no-store");
       return c.json(await scanner.summary(c.req.valid("param").envId));
     })
+    // From the database alone: an agent's scans wait exactly when its host can't be asked.
+    .get("/waiting", requirePermission("scans:read", ENV), validate("param", envParams), (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ scans: scanner.waiting(c.req.valid("param").envId) });
+    })
+    .post(
+      "/waiting/cancel",
+      auditAction("scans.bulk_cancel"),
+      requirePermission("scans:run", ENV),
+      validate("param", envParams),
+      validate("json", cancelScansSchema),
+      (c) => {
+        const { envId } = c.req.valid("param");
+        const { imageIds } = c.req.valid("json");
+        const bulk = randomUUID();
+        annotateAudit(c, { targetType: "environment", targetRef: envId, envId, metadata: { bulk, total: imageIds.length } });
+        const user = c.get("user");
+        const result = scanner.cancelWaiting(envId, imageIds, { id: user?.id ?? "", name: user?.name ?? null, ip: c.get("clientIp") }, bulk);
+        annotateAudit(c, { metadata: result.counts });
+        return c.json({ result });
+      },
+    )
     .get("/images/:imageId", requirePermission("scans:read", ENV), validate("param", imageParams), async (c) => {
       const { envId, imageId } = c.req.valid("param");
       c.header("Cache-Control", "no-store");
@@ -56,10 +79,10 @@ export function vulnerabilityRoutes(deps: ScannerRouteDeps) {
       requirePermission("scans:run", ENV),
       rateLimit({ ...(deps.scanLimit ?? { max: 30, windowMs: 60_000 }), key: (c) => `scan:${c.get("user")?.id ?? ""}` }),
       validate("param", imageParams),
-      (c) => {
+      async (c) => {
         const { envId, imageId } = c.req.valid("param");
         annotateAudit(c, { targetType: "image", targetRef: imageId, envId });
-        const { scan, outcome } = scanner.request(envId, imageId, "manual", { actor: actorOf(c), force: true });
+        const { scan, outcome } = await scanner.requestNow(envId, imageId, actorOf(c));
         annotateAudit(c, { metadata: { scanId: scan.id, outcome, ref: scan.imageRef } });
         return c.json({ scan: scanner.scanView(scan), outcome }, outcome === "queued" ? 202 : 200);
       },

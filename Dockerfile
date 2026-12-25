@@ -3,7 +3,7 @@
 # Rampart: one image, linux/amd64 and linux/arm64.
 #
 #   docker buildx build --builder rampart-builder --platform linux/amd64,linux/arm64 \
-#     --build-arg VERSION=0.8.0 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.8.0 .
+#     --build-arg VERSION=0.8.1 --build-arg REVISION=$(git rev-parse HEAD) -t docker.io/lo119/rampart:0.8.1 .
 #
 # Stages:
 #   build    JS only, on the build machine's platform (no QEMU): the API bundle traced
@@ -17,9 +17,9 @@
 #            drop-privileges.sh) on a read-only root filesystem; writes go to /tmp
 #            (tmpfs) and /data (volume).
 
-ARG NODE_IMAGE=node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
+ARG NODE_IMAGE=node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 ARG DOCKER_CLI_IMAGE=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
-ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d
 
 FROM ${DOCKER_CLI_IMAGE} AS docker-cli
 FROM ${COSIGN_IMAGE} AS cosign

@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, type Db, eq, schema, type StackRow } from "@rampart/db";
-import { blockingKeys, type GateItem, type GateResult, type ImageScanFacts } from "@rampart/policy";
+import { and, type Db, eq, type FindingRow, schema, type StackRow } from "@rampart/db";
+import { acceptanceCovers, blockingKeys, type GateItem, type GateResult, type ImageScanFacts } from "@rampart/policy";
 import {
   type ComposeCheckResult,
   type ComposeAvailability,
@@ -338,19 +338,28 @@ export class StackService {
       envText: input.env,
       policy,
       imageFacts: imageFacts ? (images) => imageFacts(envId, images) : null,
-      accepted: (subject, ruleId) => accepted.has(`${subject}\n${ruleId}`),
+      accepted: (subject, found) => {
+        const acceptance = accepted.get(`${subject}\n${found.ruleId}`);
+        return acceptance !== undefined && acceptanceCovers(acceptance, found);
+      },
     });
   }
 
-  /** Active risk acceptances in an environment, as `subject\nruleId`. */
-  #acceptances(envId: string): Set<string> {
+  /** Active risk acceptances in an environment, by `subject\nruleId`. */
+  #acceptances(envId: string): Map<string, Pick<FindingRow, "detail" | "acceptedSecrets">> {
     const now = this.#now().getTime();
     const rows = this.#db
-      .select({ ruleId: schema.findings.ruleId, targetRef: schema.findings.targetRef, acceptedUntil: schema.findings.acceptedUntil })
+      .select({
+        ruleId: schema.findings.ruleId,
+        targetRef: schema.findings.targetRef,
+        acceptedUntil: schema.findings.acceptedUntil,
+        detail: schema.findings.detail,
+        acceptedSecrets: schema.findings.acceptedSecrets,
+      })
       .from(schema.findings)
       .where(and(eq(schema.findings.environmentId, envId), eq(schema.findings.status, "accepted")))
       .all();
-    return new Set(rows.filter((r) => r.acceptedUntil && r.acceptedUntil.getTime() > now).map((r) => `${r.targetRef}\n${r.ruleId}`));
+    return new Map(rows.filter((r) => r.acceptedUntil && r.acceptedUntil.getTime() > now).map((r) => [`${r.targetRef}\n${r.ruleId}`, r]));
   }
 
   async #assertValid(envId: string, input: { name: string; composeYaml: string; env: string | null }): Promise<void> {

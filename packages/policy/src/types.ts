@@ -154,7 +154,7 @@ export interface ImageScanFacts {
   criticalFixable: string[];
   criticalUnfixed: string[];
   highFixable: string[];
-  secrets: { path: string; title: string }[];
+  secrets: { path: string; title: string; ruleId: string }[];
 }
 
 export interface ImageFacts {

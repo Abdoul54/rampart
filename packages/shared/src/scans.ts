@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BULK_MAX_ITEMS } from "./bulk.ts";
 import { ACCEPT_DEFAULT_DAYS, ACCEPT_MAX_DAYS, csvOf } from "./posture.ts";
 import { parseImageRef } from "./resources.ts";
 
@@ -13,7 +14,8 @@ import { parseImageRef } from "./resources.ts";
 export const VULN_SEVERITIES = ["critical", "high", "medium", "low", "unknown"] as const;
 export type VulnSeverity = (typeof VULN_SEVERITIES)[number];
 
-export const SCAN_STATUSES = ["queued", "scanning", "done", "failed"] as const;
+/** cancelled: taken out of the queue by a user before it ran. */
+export const SCAN_STATUSES = ["queued", "scanning", "done", "failed", "cancelled"] as const;
 export type ScanStatus = (typeof SCAN_STATUSES)[number];
 
 /**
@@ -51,6 +53,12 @@ export interface ScanView {
   /** When the vulnerability DB used for this scan was built. */
   dbUpdatedAt: string | null;
   summary: ScanSummary | null;
+}
+
+/** A scan in an environment's queue. */
+export interface WaitingScan extends ScanView {
+  /** The environment's agent isn't connected: the scan runs once it is, however long that takes. */
+  waitingForAgent: boolean;
 }
 
 /** Vulnerabilities page: one row per image on the host. */
@@ -190,7 +198,8 @@ export interface ScannerStatus {
   };
   queue: {
     running: { scanId: string; imageId: string; imageRef: string | null; trigger: ScanTrigger; startedAt: string }[];
-    queued: { scanId: string; imageId: string; imageRef: string | null; trigger: ScanTrigger }[];
+    /** waitingFor: the environment whose agent it waits for, or null (it waits its turn). */
+    queued: { scanId: string; imageId: string; imageRef: string | null; trigger: ScanTrigger; waitingFor: string | null }[];
   };
   /** Why scans can't run right now, or null. */
   unavailable: string | null;
@@ -203,6 +212,15 @@ export const scanImageIdSchema = z
   .string()
   .regex(/^(?:sha256:)?[a-f0-9]{64}$/, "Invalid image id")
   .transform((s) => (s.startsWith("sha256:") ? s : `sha256:${s}`));
+
+/** Scans to take out of an environment's queue, by image (one scan per image waits at a time). */
+export const cancelScansSchema = z.object({
+  imageIds: z
+    .array(scanImageIdSchema)
+    .min(1, "Select at least one scan")
+    .max(BULK_MAX_ITEMS, `At most ${BULK_MAX_ITEMS} scans at a time`)
+    .transform((ids) => [...new Set(ids)]),
+});
 
 /** CVE-2021-36159, GHSA-xxxx-xxxx-xxxx, or a distro id such as ALAS-2023-123. */
 export const vulnIdSchema = z.string().regex(/^[A-Z][A-Z0-9]{1,15}-[A-Za-z0-9:._-]{1,60}$/, "Not a vulnerability id");

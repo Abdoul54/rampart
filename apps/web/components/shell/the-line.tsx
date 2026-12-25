@@ -17,7 +17,7 @@ import { environmentsQuery } from "@/lib/environments";
 interface LineData {
   /** The counts shown: this environment's, or summed over every readable one. */
   counts: SeverityCounts;
-  /** What the line's length and split come from: this environment, or the worst one. */
+  /** What the line's length and split come from: this environment, or the worst one. Counted per service, like the score. */
   line: { counts: SeverityCounts; score: number };
   /** Said to screen readers: "in this environment", "in 3 environments". */
   scope: string;
@@ -51,7 +51,7 @@ function useLineData(): LineData | null {
   if (envId) {
     const d = canPosture ? posture.data : undefined;
     if (!d?.evaluatedAt) return null;
-    return { counts: d.counts, line: { counts: d.counts, score: d.score }, scope: current ? `in the environment ${current.name}` : "in this environment", env: current?.name ?? null, worst: null, href: `/env/${envId}/posture` };
+    return { counts: d.counts, line: { counts: d.scoreCounts, score: d.score }, scope: current ? `in the environment ${current.name}` : "in this environment", env: current?.name ?? null, worst: null, href: `/env/${envId}/posture` };
   }
   const rows = (fleet.data ?? []).flatMap((r) => (r.openFindings && r.score !== null ? [{ ...r, openFindings: r.openFindings, score: r.score }] : []));
   const worst = [...rows].sort((a, b) => a.score - b.score || b.openFindings.critical - a.openFindings.critical)[0];
@@ -60,7 +60,7 @@ function useLineData(): LineData | null {
   for (const r of rows) for (const s of FINDING_SEVERITIES) counts[s] += r.openFindings[s];
   return {
     counts,
-    line: { counts: worst.openFindings, score: worst.score },
+    line: { counts: worst.scoreCounts ?? worst.openFindings, score: worst.score },
     scope: rows.length === 1 ? "in this environment" : `in ${rows.length} environments`,
     env: null,
     worst: rows.length >= 2 ? worst.name : null,

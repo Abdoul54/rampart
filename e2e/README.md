@@ -25,7 +25,8 @@ They are run by hand before a release or after UI work. **They are not part of C
 | `unsaved` | A new stack, a compose file, a policy and a notification channel with unsaved changes: links, ⌘K, Back and a reload ask first, staying keeps the text, and nothing asks once it's saved |
 | `viewer-phone` | A viewer on a phone (390×844, touch), every page: it fits, nothing is offered that the role can't do, pages it may not open say so and link on; a user's page and the compose editor on a phone |
 | `viewport` | A phone (390×844) and an upright tablet (768×1024), both touch: every page fits (nothing cut off at the panel's edge, no sideways scroll, no overlapping header items, controls and rows at least 44px), lists that fit a phone without a sideways swipe and rows that open their detail, sheets that take the whole phone screen, the sidebar sheet (focus kept inside, Escape, links close it), and the Activity pill during a deploy that lasts about 15 seconds whatever is cached |
-| `agents` | Settings → Environments → Add → Agent: the env file and the Compose / docker run commands, run as shown on a second Docker host, the live waiting state, the agent's details (version, remote address, key fingerprint, Rampart's TLS pin), ⌘K; stopping the agent's own container (its dedicated confirmation) and removing it (the environment's name); a read-only agent with every change disabled and the reason shown; revoke and re-enroll; the dialogs at 390px. Uses the stack's second Docker host (see below) |
+| `agents` | Settings → Environments → Add → Agent: the env file and the Compose / docker run commands, run as shown on a second Docker host, the live waiting state, the agent's details (version, remote address, key fingerprint, Rampart's TLS pin), ⌘K; stopping the agent's own container (its dedicated confirmation) and removing it (the environment's name); a read-only agent with every change disabled and the reason shown; revoke and re-enroll; scans waiting for the agent (listed, kept through a restart of Rampart, one cancelled, the others run when the agent is back, the rest dropped when it's revoked); the dialogs at 390px. Uses the stack's second Docker host (see below) |
+| `image-findings` | One image with a secret in it, used by three services: one row on Posture with who uses it, counted once in the header, on the overview and in ⌘K; each service's own status inside; accepting it for one service, then for the rest from the list, with an audit entry each; a new image with the same secret stays accepted, one with another secret opens it again; the list and the panel on a phone |
 | `motion-tour` | Not a test so much as a recording: animations on, a Playwright video of the sidebar indicator and route transitions, the tab indicator, and the Activity island (a pull and a deploy at once, the panel with live output, Escape, the finished state, folding away). Saved as `e2e/.shots/motion-tour/motion-tour.webm`. If the stack's deploy fails, it prints the kept output |
 
 All flows except `motion-tour` run with `prefers-reduced-motion: reduce`, so transitions can't
@@ -51,7 +52,7 @@ fresh stack:
 
 ```sh
 pnpm e2e:stack up        # dind + API + web on a new data dir; prints the setup token
-pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, bulk, bulk-lists, sessions, crash-recovery, connection, keyboard, unsaved, viewer-phone, viewport, agents, motion-tour
+pnpm e2e policies        # or: setup, users-2fa, palette, notifications, ux-fundamentals, overview, lists, bulk, bulk-lists, sessions, crash-recovery, image-findings, connection, keyboard, unsaved, viewer-phone, viewport, agents, motion-tour
 pnpm e2e:stack down      # stops everything, removes the dind containers and the data
 ```
 
@@ -60,6 +61,7 @@ pnpm e2e:stack down      # stops everything, removes the dind containers and the
 - **Docker**: a `docker:dind` container named `rampart-e2e-dind` (label `rampart.e2e=1`),
   reachable at `tcp://127.0.0.1:23751`. Flows create and remove containers only there,
   never on the host's daemon.
+- **Scans**: `e2e/trivy-stand-in.mjs` instead of Trivy, so nothing is downloaded and the result is the same every time: it finds the secrets an image's `rampart.e2e.secrets` label names. `E2E_TRIVY_BIN` uses a real Trivy.
 - **API**: `apps/api` with `tsx`, on `:3000`, with `DOCKER_HOST` pointing at dind and its
   data in a short temporary directory (`$TMPDIR/rampart-e2e.*`: agents' sockets live in it, and a
   unix socket's path is limited to about 100 characters).
@@ -101,7 +103,7 @@ the value from `e2e/.stack/env`:
 | `--token TOKEN`         | all                         | The setup token the API printed                                                |
 | `--setup-url URL`       | `setup`                     | The whole printed link, `https://host:9443/setup#token=…` (instead of `--token`) |
 | `--expect-banner yes\|no` | `setup`                   | Check the quick-try banner is shown (`yes`) or not (`no`)                      |
-| `--docker-host URL`     | `users-2fa`, `palette`, `policies`, `bulk`, `bulk-lists`, `sessions` | The daemon Rampart manages, for seeding containers                      |
+| `--docker-host URL`     | `users-2fa`, `palette`, `policies`, `bulk`, `bulk-lists`, `image-findings`, `sessions` | The daemon Rampart manages, for seeding containers                      |
 | `--data-dir DIR`        | `users-2fa`, `sessions`     | Rampart's data dir: storage checks, ageing an admin's 2FA grace period, and the upgrade note |
 | `--out DIR`             | all                         | Screenshot folder (default `e2e/.shots/<flow>`)                                |
 | `--chromium PATH`       | all                         | Chromium executable (or `E2E_CHROMIUM`)                                        |

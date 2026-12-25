@@ -2,7 +2,7 @@ import { Alert, AlertDescription, AlertTitle } from "@rampart/ui/components/aler
 import { PageHeader } from "@/components/shell/page-header";
 
 /** Docker unreachable or no access: shown instead of a resource list. */
-export function ResourcesUnavailable({ title, what }: { title: string; what: string }) {
+export function ResourcesUnavailable({ title, what, children }: { title: string; what: string; /** What can still be shown. */ children?: React.ReactNode }) {
   return (
     <>
       <PageHeader title={title} />
@@ -15,6 +15,7 @@ export function ResourcesUnavailable({ title, what }: { title: string; what: str
           </AlertDescription>
         </Alert>
       </div>
+      {children}
     </>
   );
 }

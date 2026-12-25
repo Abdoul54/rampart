@@ -23,6 +23,7 @@ import {
 } from "@/lib/vulnerabilities";
 import { noun, sentence } from "@/lib/words";
 import { CountCell, ScanStatusLabel } from "./parts";
+import { WaitingScans } from "./waiting-scans";
 import { EmptyState } from "@/components/empty-state";
 import { ScannerDbNotice } from "./db-notice";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
@@ -183,7 +184,11 @@ export function VulnerabilitiesView({ envId }: { envId: string }) {
   const canSeeSettings = me.permissions.includes("scans:read");
 
   if (error)
-    return <ResourcesUnavailable title="Vulnerabilities" what="images" />;
+    return (
+      <ResourcesUnavailable title="Vulnerabilities" what="images">
+        <WaitingScans envId={envId} />
+      </ResourcesUnavailable>
+    );
   return (
     <>
       <PageHeader title="Vulnerabilities" />

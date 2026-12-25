@@ -1,4 +1,4 @@
-import type { GateResult } from "@rampart/policy";
+import type { GateResult, SecretRef } from "@rampart/policy";
 import { z } from "zod";
 
 /** Mirrors @rampart/policy (the engine) for the API contract. */
@@ -90,6 +90,16 @@ export interface Finding {
   acceptedUntil: string | null;
   /** Containers violating the rule at the last evaluation. */
   containers: AffectedContainer[];
+  /**
+   * Image rules (RP-I…): the image of the latest evidence. One problem in an
+   * image is listed and counted once (`groupFindings`), however many services
+   * use it. null for the other rules, and until 0.8.1 has evaluated the host.
+   */
+  imageId: string | null;
+  /** What the container calls that image (`nginx:1.27`). */
+  imageRef: string | null;
+  /** RP-I004, while accepted: the secrets the acceptance covers. Another one opens the finding again. */
+  acceptedSecrets: SecretRef[] | null;
   /** Set when this is a documented exception on Rampart's own containers. */
   exception: string | null;
   /** With some exceptions: where the setup without this finding is documented. */
@@ -121,6 +131,14 @@ export interface FindingEvent {
 
 export interface FindingDetail extends Finding {
   history: FindingEvent[];
+  /** Image rules: the open and accepted findings of every service using this image, this one included. */
+  group: Finding[];
+}
+
+/** One of the worst open problems. */
+export interface TopFinding extends Finding {
+  /** "5 services": who else the image problem is about; null when it's this subject alone. */
+  users: string | null;
 }
 
 export type Grade = "A" | "B" | "C" | "D" | "F";
@@ -145,12 +163,14 @@ export interface PostureSummary {
   grade: Grade;
   uncappedGrade: Grade;
   cappedByCritical: boolean;
-  /** Open findings by severity. */
+  /** Open findings by severity, a problem in an image once. */
   counts: SeverityCounts;
+  /** Open findings by severity, once for every service: what the score is made of. */
+  scoreCounts: SeverityCounts;
   statusCounts: Record<FindingStatus, number>;
   subjects: SubjectScore[];
   /** Highest-severity open findings, oldest first. */
-  top: Finding[];
+  top: TopFinding[];
   /** The environment's policy. */
   policy: { id: string; name: string; mode: "warn" | "block" };
   /** Open findings that violate a block-mode policy (flagged, never stopped). */
@@ -181,6 +201,8 @@ export interface ComposeFinding {
   exceptionLink: string | null;
   /** An active risk acceptance on `stack/service` covers it: it doesn't block. */
   accepted: boolean;
+  /** RP-I004: the secrets found, by rule id and path. */
+  secrets?: SecretRef[];
 }
 
 export interface ComposeCheckResult {

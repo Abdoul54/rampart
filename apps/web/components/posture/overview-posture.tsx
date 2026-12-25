@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { findingHref, postureQuery } from "@/lib/posture";
+import { topProblem } from "@/lib/problems";
 import { CountsText, FindingRows, HowCalculated } from "./parts";
 import { ScoreDial } from "./score-dial";
 import { SkeletonRows } from "@rampart/ui/components/skeleton";
@@ -52,7 +53,7 @@ export function OverviewPosture({ envId }: { envId: string }) {
               <HowCalculated summary={data} />
             </span>
           </div>
-          <FindingRows findings={data.top.slice(0, 4)} onOpen={(f) => router.push(findingHref(envId, f.id))} empty="No open findings." />
+          <FindingRows problems={data.top.slice(0, 4).map(topProblem)} onOpen={(id) => router.push(findingHref(envId, id))} empty="No open findings." />
         </>
       )}
     </section>

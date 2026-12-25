@@ -23,7 +23,7 @@ export class EnvironmentService {
   readonly #clients: DockerClients;
   readonly #now: () => Date;
   /** After an environment is deleted (the agents module closes its tunnel and socket). */
-  onRemoved: ((row: EnvironmentRow) => void) | null = null;
+  readonly onRemoved: ((row: EnvironmentRow) => void)[] = [];
   /**
    * The mode an agent environment's agent last reported (the agents module).
    * Display only: the agent's own allowlist enforces it. Rampart uses it to
@@ -148,7 +148,7 @@ export class EnvironmentService {
     // user_roles grants scoped to this environment go with it (ON DELETE CASCADE).
     this.#db.delete(schema.environments).where(eq(schema.environments.id, id)).run();
     this.#monitor.forget(id);
-    this.onRemoved?.(current);
+    for (const removed of this.onRemoved) removed(current);
     return current;
   }
 

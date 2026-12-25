@@ -95,8 +95,8 @@ export function agentEnvironmentRoutes(deps: { agents: AgentService; monitor: He
       (c) => {
         const envId = c.req.param("envId");
         annotateAudit(c, { targetType: "environment", targetRef: envId, envId });
-        const { env, keyFingerprint } = agents.revoke(envId, c.req.valid("json").confirmName);
-        annotateAudit(c, { metadata: { name: env.name, keyFingerprint } });
+        const { env, keyFingerprint, scansDropped } = agents.revoke(envId, c.req.valid("json").confirmName);
+        annotateAudit(c, { metadata: { name: env.name, keyFingerprint, ...(scansDropped ? { scansDropped } : {}) } });
         return c.json({ agent: agents.view(env.id, { canManage: true }) });
       },
     );

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { type FindingFilters, findingsQuery } from "@/lib/posture";
+import { problemsOf } from "@/lib/problems";
 import { FindingSheet } from "./finding-sheet";
 import { FindingRows, FindingRowsSkeleton, ScoreLine } from "./parts";
 import { ErrorText } from "@rampart/ui/components/notice-text";
@@ -39,8 +40,8 @@ export function SubjectFindings({
     <div>
       {data.score && <ScoreLine score={data.score} label={label} />}
       <FindingRows
-        findings={data.findings}
-        onOpen={(f) => setOpen(f.id)}
+        problems={problemsOf(data.findings)}
+        onOpen={setOpen}
         showSubject={showSubject}
         empty="No open findings. Fixed and removed ones are on the Posture page."
       />
@@ -49,7 +50,7 @@ export function SubjectFindings({
           All findings on the Posture page
         </Link>
       </p>
-      <FindingSheet envId={envId} findingId={open} onClose={() => setOpen(null)} />
+      <FindingSheet envId={envId} findingId={open} onSelect={setOpen} onClose={() => setOpen(null)} />
     </div>
   );
 }

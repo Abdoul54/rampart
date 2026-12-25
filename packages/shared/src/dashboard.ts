@@ -73,6 +73,8 @@ export interface FleetRow {
   /** null when the user can't read scans here, or the count isn't known. */
   criticalCves: number | null;
   openFindings: SeverityCounts | null;
+  /** The same, once for every service: what the score is made of. */
+  scoreCounts: SeverityCounts | null;
   containers: ContainerCounts | null;
   /**
    * Set when the numbers come from the last snapshot (environment offline or
@@ -90,6 +92,7 @@ export interface ChangedFinding {
   ruleId: string;
   title: string;
   severity: FindingSeverity;
+  /** `shop/web`, or `nginx:1.27 (5 services)` for a problem in an image. */
   subject: string;
   at: string;
 }

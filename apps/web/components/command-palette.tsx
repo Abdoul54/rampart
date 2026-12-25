@@ -46,7 +46,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useContainerActions } from "@/components/containers/actions";
 import { StatusDot } from "@/components/environments/status";
 import { toast } from "@rampart/ui/components/toast";
@@ -61,6 +61,7 @@ import { imageDisplayName } from "@rampart/shared";
 import { RULES } from "@rampart/policy";
 import { ApiRequestError } from "@/lib/api/errors";
 import { findingHref, findingsQuery, postureApi, postureKeys, SEVERITY_LABEL } from "@/lib/posture";
+import { problemsOf } from "@/lib/problems";
 import { cveHitsQuery, VULN_ID_PATTERN, vulnApi, vulnImageHref, vulnKeys } from "@/lib/vulnerabilities";
 import { reportError } from "@/lib/report-error";
 
@@ -176,7 +177,7 @@ export function CommandPalette() {
     ...findingsQuery(envId ?? "", { status: ["open", "accepted"] }),
     enabled: open && Boolean(envId) && canPosture && search.length > 0,
   });
-  const findings = findingList?.findings ?? [];
+  const problems = useMemo(() => problemsOf(findingList?.findings ?? []), [findingList]);
 
   async function reevaluate() {
     setOpenState(false);
@@ -619,14 +620,15 @@ export function CommandPalette() {
               )}
               {search && canPosture && (
                 <CommandGroup heading="Findings">
-                  {findings.map((f) => (
-                    <CommandItem key={f.id} value={`finding: ${f.ruleId} ${f.title} ${f.subject}`} onSelect={() => go(findingHref(envId ?? "", f.id))}>
+                  {problems.map(({ key, lead, members, image, users }) => (
+                    // Found by the name of any service using the image.
+                    <CommandItem key={key} value={`finding: ${lead.ruleId} ${lead.title} ${image ?? ""} ${members.map((f) => f.subject).join(" ")}`} onSelect={() => go(findingHref(envId ?? "", lead.id))}>
                       <ShieldAlertIcon />
-                      <span className="shrink-0 font-mono text-xs">{f.ruleId}</span>
-                      <span className="truncate">{f.title}</span>
+                      <span className="shrink-0 font-mono text-xs">{lead.ruleId}</span>
+                      <span className="truncate">{lead.title}</span>
                       <CommandShortcut className="truncate font-mono">
-                        {f.subject} · {SEVERITY_LABEL[f.severity]}
-                        {f.status === "accepted" && " · accepted"}
+                        {image ? `${image} (${users})` : lead.subject} · {SEVERITY_LABEL[lead.severity]}
+                        {lead.status === "accepted" && " · accepted"}
                       </CommandShortcut>
                     </CommandItem>
                   ))}

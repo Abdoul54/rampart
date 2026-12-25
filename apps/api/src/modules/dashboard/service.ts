@@ -10,6 +10,8 @@ import {
   type DeployChange,
   type EnvironmentChanges,
   type FleetRow,
+  groupFindings,
+  groupSubject,
   type NewCriticalCve,
   type Onboarding,
   type OnboardingStep,
@@ -100,6 +102,7 @@ export class DashboardService {
         trend: null,
         criticalCves: null,
         openFindings: null,
+        scoreCounts: null,
         containers: null,
         asOf: last?.day ?? null,
       };
@@ -110,6 +113,7 @@ export class DashboardService {
           row.score = summary.score;
           row.grade = summary.grade;
           row.openFindings = summary.counts;
+          row.scoreCounts = summary.scoreCounts;
         }
         if (canScans) row.criticalCves = await this.#scanner.criticalCves(env.id).catch(() => snapshots.at(-1)?.criticalCves ?? null);
       } else if (last) {
@@ -118,6 +122,7 @@ export class DashboardService {
           row.score = last.score;
           row.grade = last.grade;
           row.openFindings = last.findings;
+          row.scoreCounts = last.findings;
         }
         if (canScans) row.criticalCves = last.criticalCves;
       }
@@ -160,23 +165,28 @@ export class DashboardService {
         .where(and(eq(schema.findings.environmentId, envId), gte(schema.findingEvents.at, since)))
         .orderBy(desc(schema.findingEvents.at))
         .all();
-      const item = ({ e, f }: (typeof events)[number]): ChangedFinding => ({
-        id: f.id,
-        ruleId: f.ruleId,
-        title: RULES_BY_ID.get(f.ruleId)?.title ?? f.ruleId,
-        severity: f.severity,
-        subject: f.targetRef,
-        at: e.at.toISOString(),
-      });
-      // A finding opened and fixed within the window shows once in each list; the latest event wins within a list.
-      const unique = (rows: typeof events) => [...new Map(rows.map((r) => [r.f.id, r])).values()];
-      const opened = unique(events.filter((r) => r.e.fromStatus === null));
-      const fixed = unique(events.filter((r) => r.e.toStatus === "fixed"));
+      // A finding opened and fixed within the window shows once in each list; the latest event wins within a
+      // list. A problem in an image shows once, however many services use it.
+      const changed = (rows: typeof events, status: "open" | "fixed"): ChangedFinding[] => {
+        const latest = new Map<string, (typeof events)[number]>();
+        for (const r of rows) if (!latest.has(r.f.id)) latest.set(r.f.id, r);
+        const groups = groupFindings([...latest.values()].map(({ e, f }) => ({ ...f, status, subject: f.targetRef, at: e.at })));
+        return groups.map(({ members }) => ({
+          id: members[0].id,
+          ruleId: members[0].ruleId,
+          title: RULES_BY_ID.get(members[0].ruleId)?.title ?? members[0].ruleId,
+          severity: members[0].severity,
+          subject: groupSubject(members),
+          at: members[0].at.toISOString(),
+        }));
+      };
+      const opened = changed(events.filter((r) => r.e.fromStatus === null), "open");
+      const fixed = changed(events.filter((r) => r.e.toStatus === "fixed"), "fixed");
       const rank = { critical: 0, high: 1, medium: 2, low: 3 } as const;
       const sort = (a: ChangedFinding, b: ChangedFinding) => rank[a.severity] - rank[b.severity] || b.at.localeCompare(a.at);
       findings = {
-        opened: opened.map(item).sort(sort).slice(0, CHANGES_LIST_CAP),
-        fixed: fixed.map(item).sort(sort).slice(0, CHANGES_LIST_CAP),
+        opened: [...opened].sort(sort).slice(0, CHANGES_LIST_CAP),
+        fixed: [...fixed].sort(sort).slice(0, CHANGES_LIST_CAP),
         openedCount: opened.length,
         fixedCount: fixed.length,
       };

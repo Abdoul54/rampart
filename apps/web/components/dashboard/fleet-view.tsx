@@ -145,7 +145,7 @@ const columns = [
             className="flex items-baseline gap-2 text-xs tabular-nums"
             aria-label={`${total} open: ${f.critical} critical, ${f.high} high, ${f.medium} medium, ${f.low} low`}
           >
-            {i.row.original.score !== null && <MiniLine counts={f} score={i.row.original.score} />}
+            {i.row.original.score !== null && <MiniLine counts={i.row.original.scoreCounts ?? f} score={i.row.original.score} />}
             <span className="font-mono text-foreground">{total}</span>
             {f.critical > 0 && (
               <span className="text-severity-critical">

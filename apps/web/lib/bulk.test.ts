@@ -10,6 +10,11 @@ describe("bulkOutcome", () => {
     expect(bulkOutcome("volumes.remove", counts(1))).toEqual({ type: "success", title: "Removed 1 volume", description: null });
   });
 
+  it("has words for scans taken out of the queue", () => {
+    expect(bulkOutcome("scans.cancel", counts(2)).title).toBe("Cancelled 2 scans");
+    expect(bulkOutcome("scans.cancel", counts(0, 1))).toEqual({ type: "warning", title: "No scans cancelled", description: "1 skipped" });
+  });
+
   it("never lets a partial result read as a complete one", () => {
     expect(bulkOutcome("containers.restart", counts(3, 1, 1))).toEqual({
       type: "warning",

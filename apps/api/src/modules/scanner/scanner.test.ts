@@ -144,6 +144,21 @@ describe("scanning", () => {
     expect((await req("viewer", "/vulnerabilities/cves/<script>")).status).toBe(400);
   });
 
+  it("images that arrive together are each scanned under their own name", async () => {
+    const { h, engine, res, scans, idle } = await setup();
+    await h.scanner.syncEnvironments();
+    await waitFor(() => engine.eventStreams.size > 0);
+    const pulled = res.addImage({ tags: ["redis:8"], size: 1_000_000 });
+    const committed = res.addImage({ tags: ["shop-app:1"], size: 1_000_000 });
+    // A pull's event has the tag; an image that was committed or loaded, its id.
+    engine.emitEvent("pull", "redis:8");
+    engine.emitEvent("tag", committed);
+    await waitFor(() => scans(pulled).length === 1 && scans(committed).length === 1, 4000, "both to be queued");
+    await idle();
+    expect(scans(pulled)[0]?.imageRef).toBe("redis:8");
+    expect(scans(committed)[0]?.imageRef).toBe("shop-app:1");
+  });
+
   it("dedupes by image id: a second request joins the queued or running scan", async () => {
     const { h, a, ids, req, scans, idle, hold } = await setup();
     const release = hold();
@@ -178,8 +193,10 @@ describe("scanning", () => {
   });
 
   describe("on an agent's host (the export crosses its tunnel)", () => {
-    const asAgent = (h: ReturnType<typeof createHarness>, envId: string) =>
+    const asAgent = (h: ReturnType<typeof createHarness>, envId: string) => {
       h.db.update(schema.environments).set({ type: "agent" }).where(eq(schema.environments.id, envId)).run();
+      h.scanner.agentLink = () => h; // connected
+    };
 
     it("exports one image per agent at a time, while local scans use the other slots", async () => {
       const { h, a, b, engineB, ids, idle, hold } = await setup({ scanConcurrency: 3 });
@@ -337,7 +354,7 @@ describe("startup and the initial scan", () => {
   it("recovers after a restart: interrupted scans fail, queued ones run, stale temp dirs go", async () => {
     const { h, a, ids, idle, scans } = await setup();
     const at = new Date(h.clock.now);
-    const base = { environmentId: a.id, imageRef: null, repositories: [], repoDigests: [], scanner: "trivy" as const, scannerVersion: null, dbUpdatedAt: null, requestedBy: null, queuedAt: at, startedAt: null, finishedAt: null, error: null, summary: null };
+    const base = { environmentId: a.id, imageRef: null, repositories: [], repoDigests: [], scanner: "trivy" as const, scannerVersion: null, dbUpdatedAt: null, requestedBy: null, queuedAt: at, startedAt: null, finishedAt: null, error: null, lostConnections: 0, summary: null };
     h.db.insert(schema.scans).values({ ...base, id: "11111111-1111-4111-8111-111111111111", imageId: ids.old, status: "scanning", trigger: "manual", startedAt: at }).run();
     h.db.insert(schema.scans).values({ ...base, id: "22222222-2222-4222-8222-222222222222", imageId: ids.leaky, status: "queued", trigger: "event" }).run();
     const tmp = join(h.scanDir, "tmp");

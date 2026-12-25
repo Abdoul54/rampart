@@ -8,23 +8,29 @@ import {
   environmentScore,
   exceptionFields as policyExceptionFields,
   RULES_BY_ID,
+  SECRET_RULE_ID,
+  type SecretRef,
+  secretRefs,
   SEVERITIES,
   scoreFindings,
   subjectOf,
 } from "@rampart/policy";
-import type {
-  AcceptFindingInput,
-  Actor,
-  BulkAcceptFindingsInput,
-  BulkResult,
-  Finding,
-  FindingDetail,
-  FindingSeverity,
-  FindingStatus,
-  FindingsResponse,
-  PostureSummary,
-  ScoreSummary,
-  SubjectScore,
+import {
+  type AcceptFindingInput,
+  type Actor,
+  type BulkAcceptFindingsInput,
+  type BulkResult,
+  countGroups,
+  type Finding,
+  type FindingDetail,
+  type FindingSeverity,
+  type FindingStatus,
+  type FindingsResponse,
+  groupFindings,
+  imageUsers,
+  type PostureSummary,
+  type ScoreSummary,
+  type SubjectScore,
 } from "@rampart/shared";
 import { z } from "zod";
 import { mapDockerError } from "../../lib/docker-call.ts";
@@ -145,6 +151,9 @@ export class PostureService {
       reason: row.reason,
       acceptedUntil: iso(row.acceptedUntil),
       containers: (live?.containers ?? []).map((c) => ({ id: c.id, name: c.name, state: c.state })),
+      imageId: row.imageId,
+      imageRef: row.imageRef,
+      acceptedSecrets: row.status === "accepted" ? row.acceptedSecrets : null,
       ...policyExceptionFields(exception),
       awaitingScan: Boolean(rule?.checkImage && !live && subject?.awaitingScan && (row.status === "open" || row.status === "accepted")),
       exempt,
@@ -182,7 +191,8 @@ export class PostureService {
       .sort((a, b) => a.score - b.score || a.subject.localeCompare(b.subject));
 
     const statusCounts = { open: 0, accepted: 0, fixed: 0, removed: 0 };
-    for (const r of rows) statusCounts[r.status]++;
+    for (const g of groupFindings(rows.filter((r) => r.status !== "open" && r.status !== "accepted"))) statusCounts[g.members[0].status]++;
+    for (const status of ["open", "accepted"] as const) statusCounts[status] = groupFindings(rows.filter((r) => r.status === status)).length;
     const envPolicy = this.policyFor(envId, null);
     const openFindings = this.#findings(envId, open);
     return {
@@ -193,12 +203,16 @@ export class PostureService {
       grade: env.grade,
       uncappedGrade: env.uncappedGrade,
       cappedByCritical: env.cappedByCritical,
-      counts: env.counts,
+      // A problem in an image counts once here; every service using it still loses the points.
+      counts: countGroups(open),
+      scoreCounts: env.counts,
       statusCounts,
       subjects: subjectScores,
-      top: openFindings.slice(0, TOP_COUNT),
+      top: groupFindings(openFindings)
+        .slice(0, TOP_COUNT)
+        .map(({ members }) => ({ ...members[0], users: members.length > 1 ? imageUsers(members) : null })),
       policy: { id: envPolicy.ref.id, name: envPolicy.ref.name, mode: envPolicy.ref.mode },
-      policyViolations: openFindings.filter((f) => f.violatesPolicy !== null).length,
+      policyViolations: groupFindings(openFindings.filter((f) => f.violatesPolicy !== null)).length,
     };
   }
 
@@ -228,7 +242,7 @@ export class PostureService {
       rows = rows.filter((r) => r.project === query.stack);
       scoped = rows;
     }
-    const score = scoped ? scoreOf(scoped) : null;
+    const score = scoped ? { ...scoreOf(scoped), counts: countGroups(scoped.filter((r) => r.status === "open")) } : null;
     if (query.rule) rows = rows.filter((r) => r.ruleId === query.rule);
     if (query.severity) rows = rows.filter((r) => query.severity?.includes(r.severity));
     if (query.status) rows = rows.filter((r) => query.status?.includes(r.status));
@@ -255,6 +269,8 @@ export class PostureService {
       .all()
       .sort((a, b) => b.at.getTime() - a.at.getTime());
     const actors = this.#actors([row.acceptedBy, ...events.map((e) => e.actorId)]);
+    const live = (r: FindingRow) => r.status === "open" || r.status === "accepted";
+    const group = row.imageId && live(row) ? this.#rows(envId).filter((r) => r.ruleId === row.ruleId && r.imageId === row.imageId && live(r)) : [];
     return {
       ...this.#toFinding(row, this.evaluator.state(envId), actors, this.#policies(envId)),
       history: events.map((e) => ({
@@ -265,6 +281,7 @@ export class PostureService {
         reason: e.reason,
         acceptedUntil: iso(e.acceptedUntil),
       })),
+      group: this.#findings(envId, group).sort((a, b) => a.subject.localeCompare(b.subject)),
     };
   }
 
@@ -278,7 +295,8 @@ export class PostureService {
     const until = new Date(now.getTime() + input.days * DAY_MS);
     this.#db.transaction((tx) => {
       tx.update(schema.findings)
-        .set({ status: "accepted", statusChangedAt: now, acceptedBy: actor.id, reason: input.reason, acceptedUntil: until })
+        // A secret is accepted as found now: another one later opens the finding again.
+        .set({ status: "accepted", statusChangedAt: now, acceptedBy: actor.id, reason: input.reason, acceptedUntil: until, acceptedSecrets: row.ruleId === SECRET_RULE_ID ? row.secrets : null })
         .where(eq(schema.findings.id, id))
         .run();
       tx.insert(schema.findingEvents)
@@ -337,7 +355,7 @@ export class PostureService {
    */
   acceptPlanned(
     envId: string,
-    f: { ruleId: string; subject: string; project: string; severity: FindingSeverity; detail: string },
+    f: { ruleId: string; subject: string; project: string; severity: FindingSeverity; detail: string; secrets?: SecretRef[] | undefined },
     input: AcceptFindingInput,
     actor: PostureActor,
   ): { finding: FindingDetail; from: FindingStatus | null; until: Date } {
@@ -350,8 +368,11 @@ export class PostureService {
       .where(and(eq(schema.findings.environmentId, envId), eq(schema.findings.ruleId, f.ruleId), eq(schema.findings.targetRef, f.subject)))
       .get();
     const id = existing?.id ?? randomUUID();
+    // What runs now stays covered if it was accepted; if it wasn't, the next evaluation says so.
+    const covered = existing?.status === "accepted" ? (existing.acceptedSecrets ?? existing.secrets ?? []) : [];
+    const secrets = f.secrets ? { secrets: secretRefs([...(existing?.secrets ?? []), ...f.secrets]), acceptedSecrets: secretRefs([...covered, ...f.secrets]) } : {};
     this.#db.transaction((tx) => {
-      const accepted = { status: "accepted" as const, statusChangedAt: now, acceptedBy: actor.id, reason: input.reason, acceptedUntil: until, severity: f.severity, detail: f.detail };
+      const accepted = { status: "accepted" as const, statusChangedAt: now, acceptedBy: actor.id, reason: input.reason, acceptedUntil: until, severity: f.severity, detail: f.detail, ...secrets };
       if (existing) tx.update(schema.findings).set(accepted).where(eq(schema.findings.id, id)).run();
       else {
         tx.insert(schema.findings)
@@ -372,7 +393,7 @@ export class PostureService {
     const now = this.#now();
     this.#db.transaction((tx) => {
       tx.update(schema.findings)
-        .set({ status: "open", statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null })
+        .set({ status: "open", statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null, acceptedSecrets: null })
         .where(eq(schema.findings.id, id))
         .run();
       tx.insert(schema.findingEvents)

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, type Db, eq, type FindingRow, schema } from "@rampart/db";
 import {
+  acceptanceCovers,
   type ContainerInspect,
   type ContainerRuntime,
   evaluateCompose,
@@ -11,10 +12,13 @@ import {
   RULES_BY_ID,
   type SelfComponent,
   SELF_LABEL,
+  type SecretRef,
+  secretRefs,
   SEVERITIES,
   type Severity,
   type Subject,
   subjectOf,
+  uncoveredSecrets,
 } from "@rampart/policy";
 import { type FindingStatus, imageRepositories } from "@rampart/shared";
 import { parse } from "yaml";
@@ -58,6 +62,16 @@ export interface LiveViolation {
   severity: Severity;
   detail: string;
   containers: LiveContainer[];
+  /** Image rules: the image it's about (of its first container, when a service runs two during an update). */
+  image: ImageOf | null;
+  /** RP-I004: the secrets found, in every image the subject runs. */
+  secrets: SecretRef[] | null;
+}
+
+export interface ImageOf {
+  id: string;
+  /** What the container calls it. */
+  ref: string;
 }
 
 export interface SubjectState {
@@ -91,6 +105,10 @@ export interface Transition {
   to: FindingStatus;
   /** The finding's severity now. */
   severity?: Severity;
+  targetType?: "service" | "container";
+  image?: ImageOf | null;
+  /** An accepted finding opened again for a secret its acceptance wasn't given for: news, unlike one that expired. */
+  newSecret?: boolean;
 }
 
 const rank = (s: Severity) => SEVERITIES.indexOf(s);
@@ -275,7 +293,7 @@ export class PostureEvaluator {
 
     const subjects = new Map<string, SubjectState>();
     const incomplete = new Set<string>();
-    const byImage: { imageId: string; repositories: string[]; entry: SubjectState; container: LiveContainer }[] = [];
+    const byImage: { imageId: string; ref: string; repositories: string[]; entry: SubjectState; container: LiveContainer }[] = [];
     for (const r of results) {
       if (!r.inspect) {
         // Removed between list and inspect: ignore. Otherwise we can't judge this subject now.
@@ -305,7 +323,7 @@ export class PostureEvaluator {
       entry.isSelf ||= container.isSelf;
       entry.component ??= component;
       for (const result of evaluateContainer(inspect, undefined, "runtime" in r ? r.runtime : {})) addViolation(entry, result.ruleId, result.severity, result.detail, [container]);
-      if (inspect.Image) byImage.push({ imageId: inspect.Image, repositories: imageRepositories(inspect.Config.Image ? [inspect.Config.Image] : []), entry, container });
+      if (inspect.Image) byImage.push({ imageId: inspect.Image, ref: inspect.Config.Image || inspect.Image, repositories: imageRepositories(inspect.Config.Image ? [inspect.Config.Image] : []), entry, container });
     }
 
     // Image rules (RP-I…): the image's latest scan counts for every container running it.
@@ -317,7 +335,9 @@ export class PostureEvaluator {
           b.entry.awaitingScan = true;
           continue;
         }
-        for (const result of evaluateImage(f)) addViolation(b.entry, result.ruleId, result.severity, result.detail, [b.container]);
+        for (const result of evaluateImage(f)) {
+          addViolation(b.entry, result.ruleId, result.severity, result.detail, [b.container], { image: { id: b.imageId, ref: b.ref }, secrets: result.secrets ?? null });
+        }
       }
     }
 
@@ -358,19 +378,37 @@ export class PostureEvaluator {
         const byKey = new Map(rows.map((r) => [`${r.ruleId}\n${r.targetRef}`, r]));
         const event = (findingId: string, from: FindingStatus | null, to: FindingStatus, reason: string) =>
           tx.insert(schema.findingEvents).values({ id: randomUUID(), findingId, at: now, fromStatus: from, toStatus: to, actorId: null, reason, acceptedUntil: null }).run();
-        const move = (row: FindingRow, to: FindingStatus, reason: string, extra: Partial<FindingRow> = {}) => {
+        const move = (row: FindingRow, to: FindingStatus, reason: string, extra: Partial<FindingRow> = {}, news: Pick<Transition, "newSecret"> = {}) => {
           tx.update(schema.findings)
-            .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null, ...extra })
+            .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null, acceptedSecrets: null, ...extra })
             .where(eq(schema.findings.id, row.id))
             .run();
           event(row.id, row.status, to, reason);
-          transitions.push({ findingId: row.id, ruleId: row.ruleId, subject: row.targetRef, from: row.status, to, severity: (extra.severity as Severity | undefined) ?? (row.severity as Severity) });
+          transitions.push({
+            findingId: row.id,
+            ruleId: row.ruleId,
+            subject: row.targetRef,
+            from: row.status,
+            to,
+            severity: (extra.severity as Severity | undefined) ?? (row.severity as Severity),
+            targetType: row.targetType,
+            image: extra.imageId ? { id: extra.imageId, ref: extra.imageRef ?? extra.imageId } : null,
+            ...news,
+          });
         };
 
         for (const entry of subjects.values()) {
           for (const [ruleId, v] of entry.violations) {
             const row = byKey.get(`${ruleId}\n${entry.subject.ref}`);
-            const seen = { lastSeenAt: now, severity: v.severity, detail: v.detail, project: entry.subject.project };
+            const seen = {
+              lastSeenAt: now,
+              severity: v.severity,
+              detail: v.detail,
+              project: entry.subject.project,
+              imageId: v.image?.id ?? null,
+              imageRef: v.image?.ref ?? null,
+              secrets: v.secrets,
+            };
             if (!row) {
               const id = randomUUID();
               tx.insert(schema.findings)
@@ -387,11 +425,21 @@ export class PostureEvaluator {
                 })
                 .run();
               event(id, null, "open", "Detected");
-              transitions.push({ findingId: id, ruleId, subject: entry.subject.ref, from: null, to: "open", severity: v.severity });
+              transitions.push({ findingId: id, ruleId, subject: entry.subject.ref, from: null, to: "open", severity: v.severity, targetType: entry.subject.type, image: v.image });
             } else if (row.status === "open") {
               tx.update(schema.findings).set(seen).where(eq(schema.findings.id, row.id)).run();
             } else if (row.status === "accepted" && row.acceptedUntil && row.acceptedUntil > now) {
-              tx.update(schema.findings).set(seen).where(eq(schema.findings.id, row.id)).run();
+              if (acceptanceCovers(row, v)) {
+                // An acceptance from before 0.8.1 learns which secrets it was given for.
+                tx.update(schema.findings)
+                  .set({ ...seen, acceptedSecrets: v.secrets ? (row.acceptedSecrets ?? v.secrets) : null })
+                  .where(eq(schema.findings.id, row.id))
+                  .run();
+              } else {
+                // Only a secret this subject wasn't known to have is news (a planned deploy's acceptance doesn't cover what still runs).
+                const uncovered = row.acceptedSecrets && uncoveredSecrets(v.secrets ?? [], row.acceptedSecrets);
+                move(row, "open", newSecretReason(uncovered), seen, { newSecret: uncovered !== null && uncoveredSecrets(uncovered, row.secrets ?? []).length > 0 });
+              }
             } else {
               const reason = row.status === "accepted" ? "Acceptance expired" : "Violated again";
               move(row, "open", reason, seen);
@@ -447,7 +495,7 @@ export class PostureEvaluator {
             const to: FindingStatus = gone ? "removed" : "open";
             const changed = tx
               .update(schema.findings)
-              .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null })
+              .set({ status: to, statusChangedAt: now, acceptedBy: null, reason: null, acceptedUntil: null, acceptedSecrets: null })
               .where(and(eq(schema.findings.id, row.id), eq(schema.findings.status, "accepted")))
               .run();
             if (changed.changes === 0) continue;
@@ -564,12 +612,28 @@ export class PostureEvaluator {
 
 export const isImageRule = (ruleId: string) => Boolean(RULES_BY_ID.get(ruleId)?.checkImage);
 
-function addViolation(entry: SubjectState, ruleId: string, severity: Severity, detail: string, containers: LiveContainer[]) {
+/** Why an acceptance ended before its date. null: it's from before 0.8.1, which didn't record what it was given for. */
+function newSecretReason(uncovered: SecretRef[] | null): string {
+  if (!uncovered?.length) return "The secrets found aren't the ones that were accepted";
+  const [first] = uncovered;
+  const more = uncovered.length - 1;
+  return `${more ? "Secrets" : "A secret"} the acceptance doesn't cover: ${first?.ruleId} in ${first?.path}${more ? ` and ${more} more` : ""}`;
+}
+
+function addViolation(
+  entry: SubjectState,
+  ruleId: string,
+  severity: Severity,
+  detail: string,
+  containers: LiveContainer[],
+  found: { image: ImageOf | null; secrets: SecretRef[] | null } = { image: null, secrets: null },
+) {
   const existing = entry.violations.get(ruleId);
   if (!existing) {
-    entry.violations.set(ruleId, { severity, detail, containers: [...containers] });
+    entry.violations.set(ruleId, { severity, detail, containers: [...containers], ...found });
     return;
   }
+  if (found.secrets) existing.secrets = secretRefs([...(existing.secrets ?? []), ...found.secrets]);
   if (rank(severity) < rank(existing.severity)) {
     existing.severity = severity;
     existing.detail = detail;

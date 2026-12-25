@@ -231,7 +231,10 @@ export function ScannerSettings({ canUpdate }: { canUpdate: boolean }) {
               {data.queue.queued.map((q, i) => (
                 <Row key={q.scanId} label={`Waiting #${i + 1}`} mono>
                   {q.imageRef ?? q.imageId.slice(7, 19)}{" "}
-                  <Muted>· {TRIGGER_LABEL[q.trigger]}</Muted>
+                  <Muted>
+                    · {TRIGGER_LABEL[q.trigger]}
+                    {q.waitingFor && ` · waiting for the agent of ${q.waitingFor}`}
+                  </Muted>
                 </Row>
               ))}
             </Section>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createDb, IN_MEMORY, runMigrations, schema, seedRoles, sql } from "@rampart/db";
+import { createDb, type Db, IN_MEMORY, runMigrations, schema, seedRoles, sql } from "@rampart/db";
 import type { Role } from "@rampart/shared";
 import { Hono } from "hono";
 import { createApp, mountCore } from "../app.ts";
@@ -27,6 +27,7 @@ import { mkdtempSync } from "node:fs";
 import { createDashboard } from "../modules/dashboard/wire.ts";
 import { createUserManagement } from "../modules/users/wire.ts";
 import { ScannerService } from "../modules/scanner/service.ts";
+import { connectScannerToAgents } from "../modules/scanner/wire.ts";
 import { FakeTrivy } from "./fake-trivy.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -561,9 +562,11 @@ export function createHarness(
     realDocker?: boolean;
     /** The real `docker compose` runner, instead of FakeComposeRunner. */
     realCompose?: boolean;
+    /** A database from an older version (upgrade tests); it's migrated here. Default: a new one. */
+    db?: Db;
   } = {},
 ) {
-  const db = createDb(IN_MEMORY);
+  const db = opts.db ?? createDb(IN_MEMORY);
   runMigrations(db);
   seedRoles(db);
 
@@ -619,7 +622,7 @@ export function createHarness(
   const posture = new PostureService({ db, environments, clients, evaluator, now: () => new Date(clock.now) });
   const trivy = new FakeTrivy();
   const scanDir = mkdtempSync(join(tmpdir(), "rp-scan-"));
-  const scanner = new ScannerService({
+  const scannerDeps = {
     db,
     environments,
     clients,
@@ -634,7 +637,8 @@ export function createHarness(
     },
     now: () => new Date(clock.now),
     log: () => {},
-  });
+  };
+  const scanner = new ScannerService(scannerDeps);
   evaluator.imageFacts = (envId, items) => scanner.imageFacts(envId, items);
   stacks.imageFacts = (envId, items) => scanner.imageFacts(envId, items, { markSeen: false });
   posture.policyFor = (envId, project) => policies.policyForProject(envId, project);
@@ -696,6 +700,7 @@ export function createHarness(
     log: () => {},
   });
   agentsWiring.identity.ensure();
+  connectScannerToAgents(scanner, agentsWiring, environments);
   connectNotificationSources(notify, { monitor, evaluator, scanner, stacks, policies, users, agents: agentsWiring.agents, authEvents });
   evaluator.connectedAgent = (envId) => agentsWiring.tunnels.connected(envId)?.containerId ?? null;
   const deps = {
@@ -914,6 +919,8 @@ export function createHarness(
     notify,
     notifications: notify.notifications,
     agentsWiring,
+    /** For a second scanner on the same database: Rampart after a restart. */
+    scannerDeps,
     agents: agentsWiring.agents,
     tlsState,
     network,

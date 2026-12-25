@@ -210,7 +210,7 @@ export function stackRoutes(deps: StackRouteDeps) {
         if (!found) throw errors.notFound("That finding isn't in the stack's current check");
         const { finding, from, until } = deps.posture.acceptPlanned(
           envId,
-          { ruleId: found.ruleId, subject, project: row.name, severity: found.severity, detail: found.detail },
+          { ruleId: found.ruleId, subject, project: row.name, severity: found.severity, detail: found.detail, secrets: found.secrets },
           { days: input.days, reason: input.reason },
           { id: actor(c).id },
         );

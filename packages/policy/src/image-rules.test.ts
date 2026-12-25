@@ -41,7 +41,7 @@ describe("image rules (RP-I…)", () => {
   });
 
   it("RP-I004: a secret in the image is critical, and the detail names only the rule and path", () => {
-    const r = hit("RP-I004", facts({ secrets: [{ path: "/app/config.env", title: "GitHub Personal Access Token" }] }));
+    const r = hit("RP-I004", facts({ secrets: [{ path: "/app/config.env", title: "GitHub Personal Access Token", ruleId: "github-pat" }] }));
     expect(r).toMatchObject({ severity: "critical", detail: "1 secret: GitHub Personal Access Token in /app/config.env" });
     expect(hit("RP-I004", CLEAN)).toBeNull();
   });
@@ -52,7 +52,7 @@ describe("image rules (RP-I…)", () => {
   });
 
   it("all four together feed the score like any finding", () => {
-    const all = facts({ criticalFixable: ["CVE-1"], criticalUnfixed: ["CVE-2"], highFixable: ["CVE-3"], secrets: [{ path: "/k", title: "Key" }] });
+    const all = facts({ criticalFixable: ["CVE-1"], criticalUnfixed: ["CVE-2"], highFixable: ["CVE-3"], secrets: [{ path: "/k", title: "Key", ruleId: "private-key" }] });
     expect(ids(all)).toEqual(["RP-I001", "RP-I002", "RP-I003", "RP-I004"]);
     // critical 25 + high 10 + medium 4 + medium 4
     const score = scoreFindings(evaluateImage(all).map((r) => r.severity));

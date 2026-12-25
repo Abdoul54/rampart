@@ -17,6 +17,7 @@ import {
   onboardingQuery,
 } from "@/lib/dashboard";
 import { useCan, useMe } from "@/lib/permissions";
+import { queuedNow } from "@/lib/scan-activity";
 import { accountApi } from "@/lib/users";
 import { scannerStatusQuery, vulnerabilitiesQuery } from "@/lib/vulnerabilities";
 import { reportError } from "@/lib/report-error";
@@ -40,7 +41,7 @@ function useScanStep(envId: string | null, active: boolean): { hint: string; hre
   const queue = scanner.data?.queue;
   const first = queue?.running[0];
   if (first) {
-    const more = (queue?.running.length ?? 0) - 1 + (queue?.queued.length ?? 0);
+    const more = queue ? queue.running.length - 1 + queuedNow(queue).length : 0;
     return { hint: `Scanning ${first.imageRef ?? "an image"}, usually under a minute${more > 0 ? `; ${more} more queued` : ""}.`, href: `/env/${envId}/vulnerabilities` };
   }
   if (vulns.data && vulns.data.images.length === 0) {
