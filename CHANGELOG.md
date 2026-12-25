@@ -4,7 +4,9 @@ All notable changes to Rampart. The format follows [Keep a Changelog](https://ke
 
 ## Unreleased
 
-A problem in an image is one finding, and an agent's scans wait for the agent.
+## 0.8.1 (2026-12-25)
+
+A problem in an image is one finding, an agent's scans wait for the agent, and a scan always has its own image's name.
 
 ### Upgrading from 0.8.0
 
