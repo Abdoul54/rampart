@@ -34,7 +34,7 @@ overrides:
   # @vercel/nft (build-time file tracing) -> @mapbox/node-pre-gyp asks for tar ^7,
   # which has 20 advisories fixed only in 8.x. node-pre-gyp loads tar only in its
   # install/package commands, which nft never runs; tar 8 keeps a CommonJS build.
-  "@mapbox/node-pre-gyp>tar": "8.0.2"
+  "@mapbox/node-pre-gyp>tar": "8.1.9"
   # drizzle-kit 0.31 declares the deprecated @esbuild-kit loader (esbuild ~0.18,
   # GHSA-67mh-4wv8-2f99) without loading it; point it at drizzle-kit's own esbuild.
   "@esbuild-kit/core-utils>esbuild": "0.25.12"
